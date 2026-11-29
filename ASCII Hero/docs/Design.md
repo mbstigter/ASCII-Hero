@@ -36,8 +36,8 @@ not like a pixel-art game with ASCII characters placed on top.
   grips limit push-off strength.
 - Platform collision.
 - Smooth horizontal and vertical camera scrolling.
-- One JetPack can be carried and fired by holding the action key. Fuel supplies refill it;
-  it remains equipped when empty. Q drops it, leaving a recoverable pack when fueled or
+- One JetPack can be carried and fired by holding Action1. Fuel supplies refill it;
+  it remains equipped when empty. Action2 drops it, leaving a recoverable pack when fueled or
   a grey shell when empty. The equipped player can walk and climb but cannot jump, crawl,
   hang, clamber or swim; the player can still fall and be affected by water.
 - Health packs are stackable, single-use healing items that leave empty shells after use.

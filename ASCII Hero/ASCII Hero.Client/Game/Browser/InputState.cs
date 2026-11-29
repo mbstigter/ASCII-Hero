@@ -34,17 +34,17 @@ public class InputState
     /// again). See docs/Decisions.md.</summary>
     public bool IsEscapeKeyDown => IsKeyDown("Escape");
 
-    /// <summary>Action is separate from movement and jump.</summary>
-    public bool IsActionKeyDown => IsKeyDown(Preset.Action.Code);
+    /// <summary>Primary action: operate, use or throw selected gear; hold to fire equipped thrust equipment.</summary>
+    public bool IsAction1KeyDown => IsKeyDown(Preset.Action1.Code);
 
-    /// <summary>Enter and the active action and jump keys confirm menus and prompts.</summary>
-    public bool IsConfirmKeyDown => IsKeyDown("Enter") || IsActionKeyDown || IsJumpKeyDown;
+    /// <summary>Secondary action: drop the selected refillable container.</summary>
+    public bool IsAction2KeyDown => IsKeyDown(Preset.Action2.Code);
+
+    /// <summary>Enter and the active primary action and jump keys confirm menus and prompts.</summary>
+    public bool IsConfirmKeyDown => IsKeyDown("Enter") || IsAction1KeyDown || IsJumpKeyDown;
 
     /// <summary>Hold to open the gear ring; releasing all gear keys selects the highlighted item.</summary>
     public bool IsGearRingKeyDown => IsKeyDown("Tab") || IsKeyDown(Preset.GearWheel.Code);
-
-    /// <summary>Drop the selected refillable container.</summary>
-    public bool IsDropKeyDown => IsKeyDown("KeyQ");
 
     /// <summary>Dev/testing shortcut - toggles the FPS debug overlay (see
     /// <see cref="GameLoop.OnFrame"/>). "F" is otherwise unused by any gameplay input.</summary>

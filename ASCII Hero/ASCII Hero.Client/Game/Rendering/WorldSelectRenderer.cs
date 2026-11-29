@@ -68,12 +68,12 @@ public static class WorldSelectRenderer
         var middleWidth = Math.Max(preset.MoveUp.Label.Length, preset.MoveDown.Label.Length);
         var downPadding = (middleWidth - preset.MoveDown.Label.Length) / 2;
         var upPadding = (middleWidth - preset.MoveUp.Label.Length) / 2;
-        var top = new string(' ', "Control: Move: ".Length + preset.MoveLeft.Label.Length + 1 + upPadding)
+        var top = new string(' ', "Move: ".Length + preset.MoveLeft.Label.Length + 1 + upPadding)
             + $"{{{preset.MoveUp.Label}}}";
-        var bottom = $"Control: Move: {{{preset.MoveLeft.Label}}} "
+        var bottom = $"Move: {{{preset.MoveLeft.Label}}} "
             + new string(' ', downPadding) + $"{{{preset.MoveDown.Label}}}"
             + new string(' ', middleWidth - preset.MoveDown.Label.Length - downPadding)
-            + $" {{{preset.MoveRight.Label}}}   Jump: {{{preset.Jump.Label}}}   Action: {{{preset.Action.Label}}}   Gear: {{{preset.GearWheel.Label}}}   Drop: {{Q}}";
+            + $" {{{preset.MoveRight.Label}}}   Jump: {{{preset.Jump.Label}}}   Action1: {{{preset.Action1.Label}}}   Action2: {{{preset.Action2.Label}}}   Gear: {{{preset.GearWheel.Label}}}";
         return [top, bottom];
     }
 

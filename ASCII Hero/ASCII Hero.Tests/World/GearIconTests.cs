@@ -35,12 +35,14 @@ public sealed class GearIconTests
     };
 
     [TestMethod]
-    [DataRow(1)]
-    [DataRow(2)]
-    [DataRow(3)]
-    public void LoadIcon_AcceptsOneToThreeCells(int width)
+    [DataRow(1, 1)]
+    [DataRow(2, 1)]
+    [DataRow(3, 1)]
+    [DataRow(1, 2)]
+    [DataRow(3, 2)]
+    public void LoadIcon_AcceptsOneToThreeCellsAndUpToTwoRows(int width, int height)
     {
-        var frame = Frame(width);
+        var frame = Frame(width, height);
         var gear = new Gear2D("Item", "Item", "icon");
 
         gear.LoadIcon(Asset([frame]));
@@ -53,7 +55,7 @@ public sealed class GearIconTests
     [DataRow(0, 1)]
     [DataRow(4, 1)]
     [DataRow(1, 0)]
-    [DataRow(1, 2)]
+    [DataRow(1, 3)]
     public void LoadIcon_RejectsInvalidDimensions(int width, int height)
     {
         var gear = new Gear2D("Item", "Item", "icon");
@@ -61,7 +63,7 @@ public sealed class GearIconTests
         var error = Assert.ThrowsExactly<FormatException>(() => gear.LoadIcon(Asset([Frame(width, height)])));
 
         Assert.Contains("Item/icon", error.Message);
-        Assert.Contains("one row and one to three cells wide", error.Message);
+        Assert.Contains("one to two rows and one to three cells wide", error.Message);
         Assert.IsNull(gear.IconFrame);
     }
 

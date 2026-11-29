@@ -68,7 +68,7 @@ public class PhysicsSystem
         var resource = item?.Resource;
         var thrust = item?.Sprite.Thrust;
         var wasEquipmentActive = player.IsEquipmentActive;
-        player.IsEquipmentActive = allowEquipmentAction && input.IsActionKeyDown && resource is { Remaining: > 0 } && thrust is not null;
+        player.IsEquipmentActive = allowEquipmentAction && input.IsAction1KeyDown && resource is { Remaining: > 0 } && thrust is not null;
         if (player.IsEquipmentActive)
         {
             player.IsClimbing = false;

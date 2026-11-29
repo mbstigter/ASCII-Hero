@@ -157,7 +157,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     /// <summary>Gear box right of the HUD box: the selected gear's icon and count. The gear ring opens out of it.</summary>
     private readonly UIFrame _hudGearBox = new(col: 38, row: 1, width: 7, height: 4);
 
-    /// <summary>The selected gear's fallback text icon and dimmed "x3" count; sprite icons are drawn separately in the first row.</summary>
+    /// <summary>The selected gear's fallback text icon and dimmed count; sprite icons are drawn over its two rows.</summary>
     private readonly UILabel _hudGearLabel = new(col: 39, row: 2, width: 5, height: 2);
 
     // ---------------------------------------------------------------------------------------
@@ -184,8 +184,8 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
 
     private bool _wasFpsToggleKeyDown;
     private bool _wasObjectCounterToggleKeyDown;
-    private bool _wasActionKeyDown;
-    private bool _wasDropKeyDown;
+    private bool _wasAction1KeyDown;
+    private bool _wasAction2KeyDown;
     private bool _suppressEquipmentAction;
     private bool _wasEscapeKeyDown;
     private bool _wasGearRingKeyDown;
@@ -482,9 +482,9 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         _collision.Reset();
         _collision.ArmPortals(_world);
         _animation.Reset();
-        _wasActionKeyDown = _input.IsActionKeyDown;
-        _wasDropKeyDown = _input.IsDropKeyDown;
-        _suppressEquipmentAction = _input.IsActionKeyDown;
+        _wasAction1KeyDown = _input.IsAction1KeyDown;
+        _wasAction2KeyDown = _input.IsAction2KeyDown;
+        _suppressEquipmentAction = _input.IsAction1KeyDown;
 
         _camera.SnapTo(
             _world.CameraTarget.Position,
@@ -604,12 +604,12 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         }
         _wasGearRingKeyDown = gearRingKeyDown;
 
-        var dropKeyDown = _input.IsDropKeyDown;
-        if (dropKeyDown && !_wasDropKeyDown && _world.PendingTransition == PendingTransition.None)
+        var action2KeyDown = _input.IsAction2KeyDown;
+        if (action2KeyDown && !_wasAction2KeyDown && _world.PendingTransition == PendingTransition.None)
         {
             _world.TryDropContainer();
         }
-        _wasDropKeyDown = dropKeyDown;
+        _wasAction2KeyDown = action2KeyDown;
         HandleActionKeys();
         if (_world.PendingTransition == PendingTransition.None)
         {
@@ -695,17 +695,17 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     }
 
     /// <summary>
-    /// Handles the once-per-press action key: operates a switch, opens a key gate, uses a selected
+    /// Handles the once-per-press Action1 key: operates a switch, opens a key gate, uses a selected
     /// health pack when the player is hurt, or throws the selected gear, in that priority order.
     /// </summary>
     private void HandleActionKeys()
     {
-        var actionKeyDown = _input.IsActionKeyDown;
+        var actionKeyDown = _input.IsAction1KeyDown;
         if (!actionKeyDown)
         {
             _suppressEquipmentAction = false;
         }
-        if (actionKeyDown && !_wasActionKeyDown
+        if (actionKeyDown && !_wasAction1KeyDown
             && (_world.TryOperateSwitch()
                 || _world.TryOperateGate()
                 || InteractionHandler.TryUseHealthPack(_world)
@@ -714,7 +714,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             _suppressEquipmentAction = true;
             _world.ApplyPendingRemovals();
         }
-        _wasActionKeyDown = actionKeyDown;
+        _wasAction1KeyDown = actionKeyDown;
     }
 
     /// <summary>
@@ -822,7 +822,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             {
                 UIRenderer.AddMonochromeIcon(
                     glyphs, iconFrame, selectedGear.IconEmptyChar,
-                    _hudGearLabel.Col, _hudGearLabel.Row, _hudGearLabel.Width, 1,
+                    _hudGearLabel.Col, _hudGearLabel.Row - 1, _hudGearLabel.Width, _hudGearLabel.Height,
                     _colors.Interface.Normal, _colors.Background, panelColor,
                     cellWidth, cellHeight);
             }
@@ -936,7 +936,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     /// Draws the frozen frame with the gear ring on top. Releasing the gear ring key selects the
     /// highlighted gear as the ring starts closing (so the gear box already shows it as the ring
     /// shrinks back into it); once closed, play resumes. Keys still held from the ring don't act
-    /// again in play: a cancelling Escape doesn't ask to exit, and a held action key doesn't use or
+    /// again in play: a cancelling Escape doesn't ask to exit, and a held Action1 doesn't use or
     /// throw the selected gear.
     /// </summary>
     private async Task OnGearRingFrameAsync(double deltaSeconds)
@@ -958,9 +958,9 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
 
         if (_gearRing.IsClosed)
         {
-            _wasActionKeyDown = _input.IsActionKeyDown;
-            _wasDropKeyDown = _input.IsDropKeyDown;
-            _suppressEquipmentAction = _input.IsActionKeyDown;
+            _wasAction1KeyDown = _input.IsAction1KeyDown;
+            _wasAction2KeyDown = _input.IsAction2KeyDown;
+            _suppressEquipmentAction = _input.IsAction1KeyDown;
             _wasEscapeKeyDown = _input.IsEscapeKeyDown;
             _wasGearRingKeyDown = _input.IsGearRingKeyDown;
             _mode = GameMode.Playing;

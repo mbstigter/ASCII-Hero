@@ -741,7 +741,7 @@ the selector box) rather than ordinary Blazor HTML/CSS.
 - Up/Down (or W/S) cycles the control presets from `Global/Settings.ini` (§4.4).
   The two-line control display shows only the selected preset's advertised keys.
   The selection lasts for the session and resets on page reload.
-- Enter, Space, or the selected preset's Jump or Action key confirms the selected world.
+- Enter, Space, or the selected preset's Jump or Action1 key confirms the selected world.
 
 Since this is a Blazor WebAssembly app with no server-side directory listing,
 the set of available worlds cannot be discovered by scanning
@@ -1136,15 +1136,15 @@ supplies remain when their pickup conditions are not met. A placement's own
   (like a missing `Type`). Optional `UseSound = <name>` is played when the key is turned in
   its gate, before the gate's own `OperateSound`. See "Gates, keys and switches" below.
 - `HealthPack` — stackable in the player's `HealthPack` gear slot, even while health is full.
-  The action key consumes one whole pack only when health is below full, leaving its empty clip
+  Action1 consumes one whole pack only when health is below full, leaving its empty clip
   behind. Its required `[Resource]` capacity is the amount of health restored, capped at full;
   capacity 1 restores a full bar. `UseSound` plays on use; `CollectSound` plays on pickup.
-- `JetPack` — a refillable container in the `JetPack` slot. Hold action for thrust. Its sprite
+- `JetPack` — a refillable container in the `JetPack` slot. Hold Action1 for thrust. Its sprite
   requires `[Equipment]`, `[Resource]` with `Type` and `EmptyClip`, and `[Thrust]` (see §4.4).
   `UseSound` plays once when thrust begins.
 - `Container` — a generic refillable item; `Gear` names its slot and the sprite's `[Resource]`
   must declare `Type` and `EmptyClip`. Only one item can occupy that slot; another stays in the
-  world. Press Q with it selected to drop it.
+  world. Press Action2 with it selected to drop it.
 - `Resource` — a one-shot supply with `ResourceType` and positive finite `Amount`. On contact it
   refills a carried matching container with room, regardless of selected slot. If none has room,
   it stays in the world; any amount beyond capacity is lost. For example:
@@ -1195,7 +1195,7 @@ placement. A gate is opened in one of two ways, never both (a gate with both
 `Lock` and `Link` is a load error):
 
 - **By key**: `Lock = <name>`. Pick up a key (`Kind = Collectable`, `Type = Key`) with the
-  same lock name, select the Key gear, and press the preset's action key next to the gate.
+  same lock name, select the Key gear, and press the preset's Action1 key next to the gate.
   Names match case-insensitively. A closed gate opens and an open gate closes, and the gate's
   `OperateSound` plays. The key is never used up, and stays with the player on respawn and across
   portals. Lock names should be unique across a world and all its sub-worlds.
@@ -1203,7 +1203,7 @@ placement. A gate is opened in one of two ways, never both (a gate with both
 
 A *switch* (`Kind = Switch`) is a button or lever: a passable object with an off clip
 (`Clip`) and an on clip (`ClipWhenOn`). The player operates it by standing next to it
-(within one cell) and pressing the action key. It drives every target that has the same
+(within one cell) and pressing Action1. It drives every target that has the same
 `Link` name (a `Gate`, a `Device`, a `FlowZone`, or a `KinematicObject`, which stops while
 off and moves while on). A `Device` is a machine-like object (fan, lamp, pump) that
 swaps between its off and on clips; if it also has `ConveyorDirection`/`ConveyorSpeed`
@@ -1430,7 +1430,7 @@ pick up and throw. It behaves like a `DynamicObject` (falls, bounces by its
 material, settles) and is solid by default. Walking into it picks it up into
 the gear named by its required `Gear` key - but only when that gear is listed
 in `Global/Settings.ini` `[Gear]` (see §4.4); otherwise it is just a loose
-object. The action key throws the carried item (when no switch or gate is next
+object. Action1 throws the carried item (when no switch or gate is next
 to the player) from the side the player last faced. In flight it hurts a
 killable hazard it hits fast enough and cannot be picked up; once it settles it
 can be picked up again, unless it is single-use. While it lies loose, moving
@@ -1907,11 +1907,12 @@ MoveRight = D, KeyD
 MoveUp = W, KeyW
 MoveDown = S, KeyS
 Jump = Spacebar, Space
-Action = J, KeyJ
+Action1 = J, KeyJ
+Action2 = K, KeyK
 GearWheel = Tab, Tab
 ```
 
-All seven bindings are required. The label is displayed exactly as authored;
+All eight bindings are required. The label is displayed exactly as authored;
 use characters available in the game font, including arrow glyphs such as `↑`.
 Labels cannot be empty or contain commas, braces, control characters, or
 supplementary Unicode characters, and the complete two-line display must fit
@@ -1922,9 +1923,10 @@ function, modifier, punctuation, navigation and numpad codes are supported.
 Browser and operating-system shortcuts may intercept some keys.
 
 WASD and the arrows always move, Space always jumps, and Tab always opens the
-gear ring, in addition to the selected preset's bindings. Q drops the selected refillable
-container and is reserved. Each effective key must belong to only one gameplay function;
-Escape is reserved for cancel/exit.
+gear ring, in addition to the selected preset's bindings. Action1 operates switches and
+key gates, uses health packs, throws selected gear, and fires a held jetpack. Action2 drops
+a selected refillable container. Each effective key must belong to only one gameplay
+function; Escape is reserved for cancel/exit. Q is available for a preset to use.
 Enter always confirms menus, even if a preset assigns it to a movement direction
 or the gear wheel; use the other movement keys for menu navigation in that case.
 F and O remain development shortcuts and are not reserved; assigning either will
@@ -1934,11 +1936,16 @@ The `[Gear]` section lists the kinds of gear the player can carry, one per
 line as `Name = SpriteAsset`. The value names the sprite asset, including any
 group folder, just like an `Asset` key in a world object definition. Gear always
 uses that asset's **`icon`** clip, shown in both the HUD gear box and gear ring.
-It must be **exactly one line tall and one to three characters wide**. Its size
+It must be **one or two lines tall and one to three characters wide**. Its size
 is independent of the world sprite: author a separate, simplified drawing of a
 larger object without changing its world clip. The icon is not automatically
-scaled; its authored cells are centered in the available space. Use the normal
-clip filenames: `{AssetName}_icon_characters.txt`,
+scaled; its authored cells are centered horizontally and aligned to the bottom
+of the two-row icon area. A one-line icon sits on the center row. A two-line icon
+uses the top border row and center row, leaving the counter row clear; use glyphs
+with marks low in the character cell for that upper row so they read naturally
+over the border. In the gear ring, its upper row likewise shares the slot's top
+border. Use the normal clip filenames:
+`{AssetName}_icon_characters.txt`,
 `{AssetName}_icon_foregroundcolors.txt` and `{AssetName}_icon_backgroundcolors.txt`.
 The icon holds the clip's `DefaultFrame`; it does not animate. The usual sprite
 folder override and `[ClipFolders]` rules apply: a world-local override of a gear
@@ -1953,9 +1960,10 @@ background cell leaves the gear box or ring backdrop unchanged. Commenting a
 line out switches that gear off everywhere. A `ThrowableObject` names its gear
 with its `Gear` key and can only be picked up when that gear is listed here;
 keys use the gear named `Key`, health packs use `HealthPack`, and jetpacks use
-`JetPack`. The action key throws selected gear, unlocks a matching gate when `Key`
+`JetPack`. Action1 throws selected gear, unlocks a matching gate when `Key`
 is selected, consumes one selected health pack when the player is hurt, or fires
-an equipped jetpack while held. Holding `Tab` opens the gear ring with every listed
+an equipped jetpack while held. Action2 drops a selected refillable container.
+Holding `Tab` opens the gear ring with every listed
 gear in the order listed here; the first is selected at the start of a game.
 
 ```ini

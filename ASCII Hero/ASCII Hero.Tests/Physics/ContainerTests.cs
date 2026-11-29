@@ -257,11 +257,11 @@ public sealed class ContainerTests
         Assert.IsTrue(InteractionHandler.TryUseHealthPack(world));
         var shell = pack;
         Assert.IsFalse(shell.IsCollectable);
-        world.Player.Position = new Vector2D(shell.Position.X, shell.Position.Y - 1);
+        world.Player.Position = new Vector2D(shell.Position.X, shell.Position.Y);
         var glyphs = new WorldRenderer { CellWidthPixels = 1, CellHeightPixels = 1 }
             .BuildFrame(world, new Camera(), 100, 25);
-        var shellIndex = glyphs.FindIndex(g => g.Character == '+' && g.PixelX == shell.Position.X + 1 && g.PixelY == shell.Position.Y);
-        var playerIndex = glyphs.FindIndex(g => g.Character == '|' && g.PixelX == shell.Position.X + 1 && g.PixelY == shell.Position.Y);
+        var shellIndex = glyphs.FindIndex(g => g.Character == '+' && g.PixelX == shell.Position.X + 1 && g.PixelY == shell.Position.Y + 1);
+        var playerIndex = glyphs.FindIndex(g => g.Character == '|' && g.PixelX == shell.Position.X + 1 && g.PixelY == shell.Position.Y + 1);
         Assert.IsGreaterThanOrEqualTo(0, shellIndex);
         Assert.IsGreaterThan(shellIndex, playerIndex);
     }

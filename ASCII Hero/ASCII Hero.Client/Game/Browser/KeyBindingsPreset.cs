@@ -8,12 +8,12 @@ public sealed record KeyBinding(string Label, string Code);
 /// <summary>One advertised binding per function; the standard supplementary keys are applied by InputState.</summary>
 public sealed record KeyBindingsPreset(
     string Name, KeyBinding MoveLeft, KeyBinding MoveRight, KeyBinding MoveUp, KeyBinding MoveDown,
-    KeyBinding Jump, KeyBinding Action, KeyBinding GearWheel)
+    KeyBinding Jump, KeyBinding Action1, KeyBinding Action2, KeyBinding GearWheel)
 {
     // InputState can also be used independently of asset loading, e.g. by physics tests.
     public static KeyBindingsPreset Modern { get; } = new(
         "Modern", new("A", "KeyA"), new("D", "KeyD"), new("W", "KeyW"), new("S", "KeyS"),
-        new("Spacebar", "Space"), new("J", "KeyJ"), new("Tab", "Tab"));
+        new("Spacebar", "Space"), new("J", "KeyJ"), new("K", "KeyK"), new("Tab", "Tab"));
 
     public static IReadOnlyList<KeyBindingsPreset> Load(IniDocument settings)
     {
@@ -54,7 +54,7 @@ public sealed record KeyBindingsPreset(
             }
 
             var preset = new KeyBindingsPreset(name, Read("MoveLeft"), Read("MoveRight"), Read("MoveUp"), Read("MoveDown"),
-                Read("Jump"), Read("Action"), Read("GearWheel"));
+                Read("Jump"), Read("Action1"), Read("Action2"), Read("GearWheel"));
             Validate(preset, section);
             presets.Add(preset);
         }
@@ -80,9 +80,9 @@ public sealed record KeyBindingsPreset(
             ("MoveUp", ["ArrowUp", "KeyW", preset.MoveUp.Code]),
             ("MoveDown", ["ArrowDown", "KeyS", preset.MoveDown.Code]),
             ("Jump", ["Space", preset.Jump.Code]),
-            ("Action", [preset.Action.Code]),
+            ("Action1", [preset.Action1.Code]),
+            ("Action2", [preset.Action2.Code]),
             ("GearWheel", ["Tab", preset.GearWheel.Code]),
-            ("Drop", ["KeyQ"]),
         };
         var owners = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (name, codes) in functions)

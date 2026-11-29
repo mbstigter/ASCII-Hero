@@ -18,13 +18,13 @@ public class GearRingRenderer
     /// <summary>How many rows below the viewport's middle the fully open ring is centered, leaving room above it for the HUD.</summary>
     private const double CenterOffsetRows = 1.0;
 
-    /// <summary>Size of each slot's box, including its border: the icon sits in the single interior row.</summary>
+    /// <summary>Size of each slot's box, including its border; two-row icons may share the top border.</summary>
     private const int TileWidth = 5;
     private const int TileHeight = 3;
 
     private readonly UIFrame _tile = new(col: 0, row: 0, width: TileWidth, height: TileHeight);
 
-    /// <summary>The icon row inside a slot's box.</summary>
+    /// <summary>The single fallback-text icon row inside a slot's box.</summary>
     private readonly UILabel _icon = new(col: 0, row: 0, width: TileWidth - 2, height: 1);
 
     /// <summary>The highlighted slot's name (first line) and count (second line), centered in the ring.</summary>
@@ -73,7 +73,7 @@ public class GearRingRenderer
             {
                 UIRenderer.AddMonochromeIcon(
                     glyphs, iconFrame, slot.IconEmptyChar,
-                    _icon.Col, _icon.Row, _icon.Width, _icon.Height,
+                    _icon.Col, _tile.Row, _icon.Width, 2,
                     interfaceForegroundColor, interfaceBackgroundColor, backColor,
                     cellWidthPixels, cellHeightPixels);
             }

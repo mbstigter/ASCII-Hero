@@ -546,12 +546,12 @@ capture the "why" behind a decision without needing a lengthy narrative.
   slot is always shown; counts remain dimmed, with no "discovered" state.
   `Player2D.SelectedGear` is the slot chosen in the gear ring, or the first slot
   until one is chosen; it does not jump to another slot when it runs empty (the
-  action key then does nothing with it). Health packs are stored in the
+  Action1 key then does nothing with it). Health packs are stored in the
   `HealthPack` slot.
 - **Keys are gear like any other**, carried in the `Key` slot (`Key2D.GearName`;
   not listed = keys can't be picked up), not in a separate key list or the HUD.
   The key slot must be selected to unlock a gate; the gate then still checks that
-  the slot holds a key for its lock. This keeps "the action key uses the selected
+  the slot holds a key for its lock. This keeps "Action1 uses the selected
   gear" true for every gear. The active settings list Key, Rock, HealthPack and
   JetPack slots; unused placeholder slots are not shown.
 - **Equipped items declare movement permissions and pose replacements.** Their sprite
@@ -562,7 +562,7 @@ capture the "why" behind a decision without needing a lengthy narrative.
   Motion Modes); its active clip is separate from the player pose. `[Equipment.Poses]` can
   replace the normal airborne `Jump` pose even
   when jump input is forbidden. Generic `[Thrust]` equipment uses its per-item resource
-  while held action adds mass-scaled upward force and displays the active clip; its optional
+  while held Action1 adds mass-scaled upward force and displays the active clip; its optional
   use sound plays once when thrust begins. An empty container remains equipped and retains
   its movement restrictions. The JetPack permits walk and climb but not crawl, jump, hang,
   clamber or swim.
@@ -570,7 +570,7 @@ capture the "why" behind a decision without needing a lengthy narrative.
   HUD display; each `Collectable2D` owns its remaining amount across world changes.
   Refillable containers name a resource type and empty clip and are limited to one item
   per gear slot. Matching one-shot supplies refill a carried container with room, capped
-  at capacity; excess is lost. Q drops a selected container, which keeps its contents and
+  at capacity; excess is lost. Action2 drops a selected container, which keeps its contents and
   can be picked up again, empty ones too (showing their empty clip), so they can be refilled. Health packs
   remain stackable and non-refillable: successful use consumes one whole pack, which
   stays in the world as an empty, spent object; excess healing is lost. Drops and spent
@@ -588,8 +588,8 @@ capture the "why" behind a decision without needing a lengthy narrative.
   cells, in `[Gear]` order clockwise from the top, with the highlighted one's name
   (normal interface color) and `x` count (dark) in the middle, like the gear box. It grows out of the gear box and shrinks back into it
   (`GearRingScreen.OpenSeconds`/`CloseSeconds`). Left/Right moves the highlight
-  (wrapping); releasing all gear keys takes the highlighted gear and `Esc` cancels - the
-  action key does nothing in the ring. Keys still held when it closes are not read
+  (wrapping); releasing all gear keys takes the highlighted gear and `Esc` cancels -
+  Action1 does nothing in the ring. Keys still held when it closes are not read
   as fresh presses in play, so a cancelling `Esc` does not open the exit prompt.
   Grid-snapped boxes were chosen over a drawn circle because the font has no
   glyphs for smooth curves.
@@ -601,13 +601,13 @@ capture the "why" behind a decision without needing a lengthy narrative.
   ring is fully open, so it stays lit while the ring moves). The difference is
   only that world select draws no box around unselected worlds, while the ring
   draws every slot in a dark box.
-- **The action key does one thing per press, in priority order:** operate a switch,
+- **Action1 does one thing per press, in priority order:** operate a switch,
   open/close a key gate in reach, use a selected health pack when health is below
-  full, or throw from the selected gear. Held action also fires selected jetpack
+  full, or throw from the selected gear. Held Action1 also fires selected jetpack
   equipment unless that press operated another action; a key held when the ring closes
   must be released first. A health pack is used whole and consumed
   only on successful healing; its resource determines how much it restores, capped at
-  full health. Selecting it or pressing the action key at full health leaves it in
+  full health. Selecting it or pressing Action1 at full health leaves it in
   inventory. A thrown item appears just in front of the player,
   on the side the player last faced, at head height, flying off at the object's
   `ThrowSpeed`/`ThrowAngle` plus the player's velocity, and is refused (keeping
@@ -617,7 +617,7 @@ capture the "why" behind a decision without needing a lengthy narrative.
   Zero means weightless; weight-scaled patrol caps then give no force, except
   an unlimited cap, which stays unlimited.
 - **A world load seeds key-edge history from the keys currently held**
-  (`PhysicsSystem.Reset(InputState)`, `_wasActionKeyDown`), so a key held
+  (`PhysicsSystem.Reset(InputState)`, `_wasAction1KeyDown`/`_wasAction2KeyDown`), so a key held
   through loading is never read as a fresh press.
 - **`GameLoop.Stop()` is a flag checked after every await** in startup, world
   loading and frame processing; nothing new reaches the browser adapters once
@@ -650,7 +650,7 @@ capture the "why" behind a decision without needing a lengthy narrative.
   `Key` is removed on pickup and goes into the `Key` gear slot (inert without a
   `Lock` name or that slot; the lock name lives on `Key2D`, not on
   `Body2D`); a `Gate2D` with a matching `Lock` is opened by the selected preset's
-  action key when the player is within one cell of it with the Key gear selected;
+  Action1 when the player is within one cell of it with the Key gear selected;
   the same press closes it again (refused while a solid moving body is in the gate).
   Keys are permanent (never used up) and carry across worlds, so lock names must be
   unique across a world and its sub-worlds. Key gates stay key-only (no `Link`).
@@ -861,12 +861,13 @@ capture the "why" behind a decision without needing a lengthy narrative.
   loading the full playable world).
 - **Control presets are authored in `Global/Settings.ini` and chosen on world selection.**
   Up/Down cycles the ordered list, starting with its first entry on page load; the choice
-  lasts for the session only. The screen advertises each preset's labels. The preset's
-  key codes supplement the always-active WASD, arrows, Space and Tab; conflicts between
-  gameplay functions and Escape are rejected. Enter confirms menus, not gameplay by
-  default. F and O remain debug shortcuts even if a preset uses them.
+  lasts for the session only. The screen advertises each preset's labels, including Action1
+  (interaction, throw and held jetpack thrust) and Action2 (drop selected refillable
+  container). The preset's key codes supplement the always-active WASD, arrows, Space and
+  Tab; conflicts between gameplay functions and Escape are rejected. Enter confirms menus,
+  not gameplay by default. F and O remain debug shortcuts even if a preset uses them.
 - **`Esc` asks before leaving a world.** During play it freezes the game behind an
-  "Exit Game?" prompt: Enter or the active Jump or Action key confirms and returns to
+  "Exit Game?" prompt: Enter or the active Jump or Action1 key confirms and returns to
   world selection, a second `Esc` cancels. Menu and end-screen confirmations accept
   the same keys.
 

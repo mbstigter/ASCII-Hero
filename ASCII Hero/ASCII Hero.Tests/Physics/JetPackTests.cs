@@ -48,7 +48,7 @@ public sealed class JetPackTests
         world.Player.Position = new Vector2D(15, 8);
         world.Player.Velocity = Vector2D.Zero;
         var input = new InputState();
-        input.KeyDown(input.Preset.Action.Code);
+        input.KeyDown(input.Preset.Action1.Code);
         var physics = new PhysicsSystem();
         physics.Step(world, input, 0.1);
         Assert.IsTrue(world.Player.IsEquipmentActive);
@@ -62,7 +62,7 @@ public sealed class JetPackTests
         Assert.AreEqual('N', visual.Frame.Fore[2, 0]);
         visual.AdvanceAnimation(0.1);
         Assert.AreEqual('M', visual.Frame.Fore[2, 0]);
-        input.KeyUp(input.Preset.Action.Code);
+        input.KeyUp(input.Preset.Action1.Code);
         physics.Step(world, input, 0.1);
         Assert.AreEqual(9.95, pack.Resource.Remaining, 1e-9);
         Assert.AreEqual("worn", world.Player.UpdateAttachedEquipment()!.Clip.Name);
@@ -78,17 +78,17 @@ public sealed class JetPackTests
         world.DrainPendingSounds();
         var input = new InputState();
         var physics = new PhysicsSystem();
-        input.KeyDown(input.Preset.Action.Code);
+        input.KeyDown(input.Preset.Action1.Code);
         physics.Step(world, input, 0.01, allowEquipmentAction: false);
         Assert.IsEmpty(world.DrainPendingSounds());
         physics.Step(world, input, 0.01);
         CollectionAssert.AreEqual(new[] { "JetPackBurn" }, world.DrainPendingSounds().ToArray());
         physics.Step(world, input, 0.01);
         Assert.IsEmpty(world.DrainPendingSounds());
-        input.KeyUp(input.Preset.Action.Code);
+        input.KeyUp(input.Preset.Action1.Code);
         physics.Step(world, input, 0.01);
         Assert.IsEmpty(world.DrainPendingSounds());
-        input.KeyDown(input.Preset.Action.Code);
+        input.KeyDown(input.Preset.Action1.Code);
         physics.Step(world, input, 0.01);
         CollectionAssert.AreEqual(new[] { "JetPackBurn" }, world.DrainPendingSounds().ToArray());
         pack.Resource!.Consume(pack.Resource.Remaining);
@@ -111,7 +111,7 @@ public sealed class JetPackTests
         control.Player.Position = world.Player.Position;
         new PhysicsSystem().Step(control, new InputState(), 0.1);
         var input = new InputState();
-        input.KeyDown(input.Preset.Action.Code);
+        input.KeyDown(input.Preset.Action1.Code);
         new PhysicsSystem().Step(world, input, 0.1);
         Assert.AreEqual(control.Player.Velocity.Y - 2.75, world.Player.Velocity.Y, 1e-9);
         Assert.AreEqual(0, pack.Resource.Remaining, 1e-9);
@@ -168,7 +168,7 @@ public sealed class JetPackTests
             collision.Resolve(world, PhysicsConstants.FixedPhysicsStepSeconds);
         }
         Assert.IsTrue(world.Player.IsGrounded);
-        input.KeyDown(input.Preset.Action.Code);
+        input.KeyDown(input.Preset.Action1.Code);
         for (var i = 0; i < 30; i++)
         {
             physics.Step(world, input, PhysicsConstants.FixedPhysicsStepSeconds);
@@ -300,7 +300,7 @@ public sealed class JetPackTests
         world.Player.Position = new Vector2D(15, 8);
         var input = new InputState();
         var physics = new PhysicsSystem();
-        input.KeyDown(input.Preset.Action.Code);
+        input.KeyDown(input.Preset.Action1.Code);
         input.KeyDown(input.Preset.MoveRight.Code);
         for (var i = 0; i < 30; i++)
         {
@@ -356,7 +356,7 @@ public sealed class JetPackTests
         Assert.IsTrue(world.Player.TrySelectGear(gear));
         pack.Resource!.Consume(7);
         var input = new InputState();
-        input.KeyDown(input.Preset.Action.Code);
+        input.KeyDown(input.Preset.Action1.Code);
         new PhysicsSystem().Step(world, input, 0.1, allowEquipmentAction: false);
         Assert.AreEqual(3, pack.Resource.Remaining, 1e-9);
         Assert.IsFalse(world.Player.IsEquipmentActive);

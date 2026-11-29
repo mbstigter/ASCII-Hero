@@ -36,8 +36,11 @@ public sealed class ShippedWorldsTests
         CollectionAssert.AreEqual(expectedArray, world.Player.Gear.Select(gear => gear.IconClipName).ToArray());
         Assert.IsTrue(world.Player.Gear.All(gear => gear.IconFrame is not null));
         var healthPackIcon = world.Player.Gear.Single(gear => gear.Name == "HealthPack").IconFrame!;
-        CollectionAssert.AreEqual(expectedArray0, Enumerable.Range(0, healthPackIcon.Width).Select(col => healthPackIcon.Fore[0, col]).ToArray());
-        CollectionAssert.AreEqual(expectedArray1, Enumerable.Range(0, healthPackIcon.Width).Select(col => healthPackIcon.Back[0, col]).ToArray());
+        Assert.AreEqual(2, healthPackIcon.Height);
+        Assert.AreEqual('⁔', healthPackIcon.Chars[0, 1]);
+        Assert.AreEqual('^', healthPackIcon.Fore[0, 1]);
+        CollectionAssert.AreEqual(expectedArray0, Enumerable.Range(0, healthPackIcon.Width).Select(col => healthPackIcon.Fore[1, col]).ToArray());
+        CollectionAssert.AreEqual(expectedArray1, Enumerable.Range(0, healthPackIcon.Width).Select(col => healthPackIcon.Back[1, col]).ToArray());
         Assert.AreEqual("PlayerHurt", world.Player.HurtSoundName);
         Assert.AreEqual("PlayerKill", world.Player.KillSoundName);
         var hurt = world.Sounds.Definitions.Single(sound => sound.Name == "PlayerHurt");

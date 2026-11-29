@@ -68,6 +68,48 @@ public sealed class GearIconRenderingTests
     }
 
     [TestMethod]
+    public void AddMonochromeIcon_BottomAlignsOneRowOnHudCenterRow()
+    {
+        var frame = new SpriteFrame
+        {
+            Chars = new[,] { { 'X' } },
+            Fore = new[,] { { '^' } },
+            Back = new[,] { { ' ' } },
+        };
+        var glyphs = new List<Glyph>();
+
+        UIRenderer.AddMonochromeIcon(
+            glyphs, frame, emptyChar: ' ',
+            col: 10, row: 1, width: 3, height: 2,
+            interfaceForegroundColor: "#ffaa00", interfaceBackgroundColor: "#000000", backColor: null,
+            cellWidthPixels: 8, cellHeightPixels: 16);
+
+        Assert.AreEqual(32.0, glyphs.Single().PixelY);
+    }
+
+    [TestMethod]
+    public void AddMonochromeIcon_DrawsTwoRowsOnHudTopAndCenterRows()
+    {
+        var frame = new SpriteFrame
+        {
+            Chars = new[,] { { 'A' }, { 'B' } },
+            Fore = new[,] { { '^' }, { '^' } },
+            Back = new[,] { { ' ' }, { ' ' } },
+        };
+        var glyphs = new List<Glyph>();
+
+        UIRenderer.AddMonochromeIcon(
+            glyphs, frame, emptyChar: ' ',
+            col: 10, row: 1, width: 3, height: 2,
+            interfaceForegroundColor: "#ffaa00", interfaceBackgroundColor: "#000000", backColor: null,
+            cellWidthPixels: 8, cellHeightPixels: 16);
+
+        Assert.AreEqual("AB", string.Concat(glyphs.Select(glyph => glyph.Character)));
+        Assert.AreEqual(16.0, glyphs[0].PixelY);
+        Assert.AreEqual(32.0, glyphs[1].PixelY);
+    }
+
+    [TestMethod]
     public void AddMonochromeIcon_CustomEmptyCharPreservesBackgroundOnlyCells()
     {
         var frame = new SpriteFrame

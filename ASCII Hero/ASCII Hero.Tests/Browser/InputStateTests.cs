@@ -61,12 +61,12 @@ public sealed class InputStateTests
             var input = new InputState();
             input.KeyDown(code);
             Assert.IsFalse(input.IsConfirmKeyDown, code);
-            Assert.IsFalse(input.IsActionKeyDown, code);
+            Assert.IsFalse(input.IsAction1KeyDown, code);
             Assert.IsFalse(input.IsJumpKeyDown, code);
         }
         var enter = new InputState();
         enter.KeyDown("Enter");
-        Assert.IsFalse(enter.IsActionKeyDown);
+        Assert.IsFalse(enter.IsAction1KeyDown);
     }
 
     [TestMethod]

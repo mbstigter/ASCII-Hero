@@ -49,7 +49,7 @@ public static class UIRenderer
         double cellWidthPixels, double cellHeightPixels)
     {
         var iconCol = col + Math.Max(0, Math.Floor((width - frame.Width) / 2.0));
-        var iconRow = row + Math.Max(0, Math.Floor((height - frame.Height) / 2.0));
+        var iconRow = row + Math.Max(0, height - frame.Height);
         for (var y = 0; y < frame.Height; y++)
         {
             for (var x = 0; x < frame.Width; x++)

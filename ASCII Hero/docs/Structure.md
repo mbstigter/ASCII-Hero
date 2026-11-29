@@ -815,8 +815,9 @@ The live game state and the entity types that make it up.
   for each gameplay function.
 - **`InputState`** - tracks held keyboard codes and exposes game-oriented queries.
   The selected preset supplements always-active WASD, arrow keys, Space and Tab;
-  Enter additionally confirms menus. `IsUpKeyDown` and `IsJumpKeyDown` remain
-  separate, so `Hang`/`Climb` can distinguish pulling in from launching.
+  Action1 confirms menus, while Action2 drops a selected refillable container only in play.
+  Enter also confirms menus. `IsUpKeyDown` and `IsJumpKeyDown` remain separate, so
+  `Hang`/`Climb` can distinguish pulling in from launching.
 
 ### Audio
 
@@ -1021,8 +1022,8 @@ large jumps after e.g. a tab switch):
    the frozen world frame is redrawn, with the HUD and `GearRingRenderer.AddRing` on top, while
    `GearRingScreen.Update` handles the keys; releasing `Tab` selects compatible gear as the
    ring starts closing (an incompatible selection plays `CannotEquip` and retains the old slot).
-   Once it has closed the action, Escape and gear ring key edges are re-seeded from the held
-   keys and `Playing` resumes. A later fresh action-key press uses one
+   Once it has closed, Action1, Action2, Escape and gear ring key edges are re-seeded from
+   the held keys and `Playing` resumes. A later fresh Action1 press uses one
    selected health pack to restore up to its resource amount, unless already full; selecting
    the pack alone never consumes it. A dev/testing FPS overlay (`InputState.IsFpsToggleKeyDown`, bound to `F`) can be
    toggled on top of the HUD, showing a smoothed frames-per-second reading computed each

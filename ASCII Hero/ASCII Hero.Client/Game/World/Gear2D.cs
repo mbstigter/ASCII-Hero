@@ -49,7 +49,7 @@ public sealed class Gear2D
 
     public char IconEmptyChar { get; private set; } = ' ';
 
-    /// <summary>Loads and validates this slot's single-row monochrome icon frame.</summary>
+    /// <summary>Loads and validates this slot's monochrome icon frame, up to two rows tall.</summary>
     public void LoadIcon(SpriteAsset asset)
     {
         if (IconClipName is null)
@@ -69,9 +69,9 @@ public sealed class Gear2D
         }
 
         var frame = clip.Frames[clip.DefaultFrame];
-        if (frame.Width is < 1 or > 3 || frame.Height != 1)
+        if (frame.Width is < 1 or > 3 || frame.Height is < 1 or > 2)
         {
-            throw new FormatException($"Gear slot '{Name}' monochrome icon '{asset.Name}/{IconClipName}' must be one row and one to three cells wide.");
+            throw new FormatException($"Gear slot '{Name}' monochrome icon '{asset.Name}/{IconClipName}' must be one to two rows and one to three cells wide.");
         }
 
         for (var row = 0; row < frame.Height; row++)

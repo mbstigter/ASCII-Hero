@@ -65,7 +65,7 @@ This page is a tour of what the engine lets you build. For exact syntax, see
 | `KinematicHazard` | A hazard that moves like a `KinematicObject`, such as a saw blade or laser |
 | `Collectable` | A non-solid pickup with a configurable effect |
 | `Gate` | A door or hatch: solid while closed, passable while open. Opened by a key or a switch |
-| `Switch` | A button or lever the player operates with the action key |
+| `Switch` | A button or lever the player operates with Action1 |
 | `Device` | A machine such as a fan, lamp or pump that a switch turns on and off |
 | `FlowZone` | A moving medium, such as a river or a wind tunnel |
 
@@ -78,11 +78,11 @@ This page is a tour of what the engine lets you build. For exact syntax, see
 - `WorldEnd` finishes the world.
 - `Key` opens the gate with the same `Lock` (see below).
 - `HealthPack` is stored in the player's `HealthPack` gear slot when picked up, even at full
-  health. Select it with `Tab` and press the action key to consume one whole pack and restore full
+  health. Select it with `Tab` and press Action1 to consume one whole pack and restore full
   health; at full health the action does nothing and keeps the pack. Used packs leave empty shells.
-- `JetPack` is a refillable container: only one can be carried, holding action uses fuel, and
-  matching fuel supplies refill it. Q drops the selected container; it keeps its contents and can
-  be picked up again, also when empty (showing its empty look), so it can be refuelled.
+- `JetPack` is a refillable container: only one can be carried, holding Action1 uses fuel, and
+  matching fuel supplies refill it. Action2 drops the selected container; it keeps its contents and
+  can be picked up again, also when empty (showing its empty look), so it can be refuelled.
   Supplies stay put when there is no matching container with room. Drops and used health packs
   persist between sub-worlds but reset on a new world selection.
 
@@ -95,7 +95,7 @@ behind as a permanent "already used" marker, for example a lit checkpoint.
   with the first frame closed and the last frame open. It becomes passable while open and
   uses the closed frame's shape for closing collision, refusing to close over a solid moving object.
 - **Keys.** A key carries a `Lock` name and toggles a matching gate when the player selects
-  the Key gear and presses the action key beside it. The key is never used up.
+  the Key gear and presses Action1 beside it. The key is never used up.
 - **Switches.** A switch drives every gate, device, flow zone or kinematic object with the same
   `Link` name. Switches can toggle or latch on; a blocked linked gate prevents the whole operation.
 
@@ -123,7 +123,7 @@ behind as a permanent "already used" marker, for example a lit checkpoint.
 
 ### Throwing and gear
 
-- **Throwable objects.** Walk into a `ThrowableObject` to pick it up; the action key throws
+- **Throwable objects.** Walk into a `ThrowableObject` to pick it up; Action1 throws
   it (when no switch is in reach) in the direction the player last faced, at its own
   speed and angle. It bounces and settles by its material, and hurts an enemy it hits fast
   enough. Once it lies loose, enemies walk through it instead of pushing it along.
@@ -131,7 +131,8 @@ behind as a permanent "already used" marker, for example a lit checkpoint.
   lands; a single-use one is gone after its first hit or landing.
 - **Gear.** Carried items are kept as gear, listed game-wide in `Global/Settings.ini`
   `[Gear]`. Each slot references a monochrome sprite clip; the HUD gear box and ring render
-  the same icon with the active interface colors and show its count (e.g. `x3`).
+  the same icon with the active interface colors and show its count (e.g. `x3`). Action1
+  interacts with the selected gear; Action2 drops a selected refillable container.
 - **Gear ring.** Hold `Tab` to pause the game and open a ring of all listed gear out of the
   box. Left/Right picks a gear, the chosen box glowing; release `Tab` to take it or press
   `Esc` to cancel. Empty slots remain visible with a dim count.
