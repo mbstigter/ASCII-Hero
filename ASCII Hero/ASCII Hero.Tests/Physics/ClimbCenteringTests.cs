@@ -18,7 +18,7 @@ public sealed class ClimbCenteringTests
     private static async Task<(World2D World, Player2D Player, Body2D Climbable)> GrabClimbableOffCentreAsync()
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "TheMountains");
-        var climbable = world.Objects.First(body => body.IsStatic && body.IsClimbable && body.Size.Y > body.Size.X);
+        var climbable = world.Objects.First(body => body.IsImmovable && body.IsClimbable && body.Size.Y > body.Size.X);
         var player = world.Player;
         player.Position = new Vector2D(
             x: climbable.Position.X + climbable.Size.X / 2 - player.Size.X / 2 + StartOffset,

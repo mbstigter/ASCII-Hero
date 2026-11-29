@@ -422,7 +422,10 @@ everything in §2.1-§2.5: whichever clip is currently selected for the active
 pose/facing combination still authors its own frames, `EmptyChar`,
 materials, and its own resolved `[Animation]`/`[Animation.{clipName}]` timing
 exactly as described above — a pose/facing pair is simply *which clip* is
-currently active, not a new kind of clip content.
+currently active, not a new kind of clip content. For the player, stance is the
+stored `Walk` or `Crawl` choice; the resolved pose also depends on the player's
+situation and equipped item, so it can be `Climb`, `Jump` or an equipment pose.
+Pose changes also update collision shape from the selected frame.
 
 Declared via an optional `[Poses]` section in `settings.ini`:
 
@@ -735,8 +738,10 @@ the selector box) rather than ordinary Blazor HTML/CSS.
   scrolls once the selection would otherwise land outside the visible
   slots, at which point it shifts by one thumbnail so the selection stays
   visible.
-- Confirming (Enter, Space, E or Left Control) starts `GameLoop` with
-  the selected world.
+- Up/Down (or W/S) cycles the control presets from `Global/Settings.ini` (§4.4).
+  The two-line control display shows only the selected preset's advertised keys.
+  The selection lasts for the session and resets on page reload.
+- Enter, Space, or the selected preset's Jump or Action key confirms the selected world.
 
 Since this is a Blazor WebAssembly app with no server-side directory listing,
 the set of available worlds cannot be discovered by scanning
@@ -905,17 +910,18 @@ Span = 6
 ```
 
 A `Kind` value of `DynamicObject` marks a placement as a body that moves
-under its own velocity/gravity (a `DynamicObject2D`, e.g. a bouncing ball),
-reading `GravityAffected` (default `true`), `Restitution` (default `1.0`),
-and `InitialVelocityX`/`InitialVelocityY` (default `0`) to configure its
-initial motion:
+under its own velocity and forces (a `DynamicObject2D`, e.g. a bouncing ball).
+Dynamic bodies are affected by gravity by default; set `GravityAffected = false`
+only for deliberately weightless objects. Otherwise upward patrol force, buoyancy
+or other forces must physically oppose gravity when a body remains aloft.
+`Restitution` (default `1.0`) and `InitialVelocityX`/`InitialVelocityY`
+(default `0`) configure its initial motion:
 
 ```ini
 [BouncingBall]
 Asset = Ball
 Clip = medium
 Kind = DynamicObject
-GravityAffected = false
 Restitution = 1.0
 InitialVelocityX = 14
 InitialVelocityY = 10
@@ -932,18 +938,14 @@ world should use this), `StaticObject` (immovable terrain, e.g. a platform),
 `ThrowableObject` (a `DynamicObject` the player can pick up and throw, see
 "Throwable objects" below),
 `KinematicObject` (moves at a prescribed velocity, easing to rest at route ends - never
-affected by gravity, restitution, or `GravityAffected`/`Restitution` keys),
-`DynamicHazard` (a hazard that moves like a `DynamicObject`, e.g. a toxic leaf or a
-patrolling creature, and damages the player on contact), `KinematicHazard` (a hazard that
-moves like a `KinematicObject`, e.g. a saw blade or laser), `StaticHazard` (a non-moving
-hazard, e.g. spikes), `Collectable` (a non-solid, non-moving item removed from the world
-when the player contacts it), and the switchable `Gate`, `Switch`, `Device` and `FlowZone`
-(see their own sections below). `KinematicObject`/`KinematicHazard`/`DynamicHazard`/
-`StaticHazard`/`Collectable` placements read the same
-`GravityAffected`/`Restitution`/`InitialVelocityX`/`InitialVelocityY` keys as
-`DynamicObject` where applicable (`KinematicObject`/`KinematicHazard` ignore
-`GravityAffected`/`Restitution` entirely, `StaticHazard`/`Collectable` ignore all of them
-since they never move):
+affected by gravity or restitution), `DynamicHazard` (a hazard that moves like a
+`DynamicObject`, e.g. a toxic leaf or a patrolling creature, and damages the player on
+contact), `KinematicHazard` (a hazard that moves like a `KinematicObject`, e.g. a saw blade
+or laser), `StaticHazard` (a non-moving hazard, e.g. spikes), `Collectable` (a non-solid,
+non-moving item removed from the world when the player contacts it), and the switchable
+`Gate`, `Switch`, `Device` and `FlowZone` (see their own sections below).
+`DynamicObject`, `ThrowableObject` and `DynamicHazard` use ordinary dynamic
+physics. `Collectable`, kinematic and static kinds do not:
 
 ```ini
 [Coin]
@@ -1015,7 +1017,6 @@ PatrolInitialDirectionX = Right
 Asset = FlyingCreature
 Clip = fly_idle
 Kind = DynamicHazard
-GravityAffected = true
 PatrolMaxForceY = 2
 PatrolMinY = 4
 PatrolMaxY = 12
@@ -1116,10 +1117,10 @@ CameraTarget = true
 A `Kind = Collectable` placement must set a `Type` key choosing what picking
 it up actually does — there is no default variant; an omitted or unrecognized
 `Type` makes the collectable inert (no effect, not removed, no player state
-changed) on pickup. Every variant below is removed from the world on pickup;
-a placement's own `EffectPersists = true` (see below) leaves its pickup
-effect behind in its place afterward as a permanent "already used" marker,
-instead of the effect fading away like an ordinary pickup:
+changed) on pickup. Successful pickups are removed from the world; containers and
+supplies remain when their pickup conditions are not met. A placement's own
+`EffectPersists = true` (see below) leaves its pickup effect behind as a permanent
+"already used" marker, instead of fading away like an ordinary pickup:
 
 - `Diamond` — adds 1 to the score (used for diamonds).
 - `Ring` — counts one ring and adds 5 to the score. Every `RingsPerLife`
@@ -1134,10 +1135,39 @@ instead of the effect fading away like an ordinary pickup:
   `Lock = <name>` key naming the lock it opens; a key without `Lock` is inert
   (like a missing `Type`). Optional `UseSound = <name>` is played when the key is turned in
   its gate, before the gate's own `OperateSound`. See "Gates, keys and switches" below.
-- `HealthPack` — picked up into the player's `HealthPack` gear slot and removed from the world,
-  even while health is full. Selecting it does not use it; the action key consumes one whole pack
-  and restores full health only when health is below full. Optional `UseSound = <name>` plays
-  when the pack is consumed; `CollectSound` remains the pickup sound.
+- `HealthPack` — stackable in the player's `HealthPack` gear slot, even while health is full.
+  The action key consumes one whole pack only when health is below full, leaving its empty clip
+  behind. Its required `[Resource]` capacity is the amount of health restored, capped at full;
+  capacity 1 restores a full bar. `UseSound` plays on use; `CollectSound` plays on pickup.
+- `JetPack` — a refillable container in the `JetPack` slot. Hold action for thrust. Its sprite
+  requires `[Equipment]`, `[Resource]` with `Type` and `EmptyClip`, and `[Thrust]` (see §4.4).
+  `UseSound` plays once when thrust begins.
+- `Container` — a generic refillable item; `Gear` names its slot and the sprite's `[Resource]`
+  must declare `Type` and `EmptyClip`. Only one item can occupy that slot; another stays in the
+  world. Press Q with it selected to drop it.
+- `Resource` — a one-shot supply with `ResourceType` and positive finite `Amount`. On contact it
+  refills a carried matching container with room, regardless of selected slot. If none has room,
+  it stays in the world; any amount beyond capacity is lost. For example:
+
+```ini
+[Supply]
+Asset = Supply
+Kind = Collectable
+Type = Resource
+ResourceType = Fuel
+Amount = 10
+```
+
+A dropped container retains its exact contents and can be collected after separation, also
+when empty (it then shows its empty clip), so it can be refilled. A used health pack instead
+stays in the world as a noncollectable empty clip.
+These objects remain when travelling between sub-worlds, but a new session from world
+selection starts fresh.
+
+A collectable placement may set an optional `Motion` key (`Static`, `Kinematic` or `Dynamic`) saying whether
+it stays put, follows a prescribed motion, or falls and settles under gravity (and can be pushed). The default is `Static`,
+except `JetPack` and `Container`, which default to `Dynamic` because the player can drop them.
+`Motion` is only read for `Kind = Collectable`; any other `Kind` that sets it fails loading.
 
 ```ini
 [Ring]
@@ -1165,7 +1195,7 @@ placement. A gate is opened in one of two ways, never both (a gate with both
 `Lock` and `Link` is a load error):
 
 - **By key**: `Lock = <name>`. Pick up a key (`Kind = Collectable`, `Type = Key`) with the
-  same lock name, select the Key gear, and press the action key (`E` or `Enter`) next to the gate.
+  same lock name, select the Key gear, and press the preset's action key next to the gate.
   Names match case-insensitively. A closed gate opens and an open gate closes, and the gate's
   `OperateSound` plays. The key is never used up, and stays with the player on respawn and across
   portals. Lock names should be unique across a world and all its sub-worlds.
@@ -1323,7 +1353,7 @@ Entry = FromCellar
 | Key | Event |
 |-----|-------|
 | `CollectSound` | A typed collectable or throwable is picked up. An untyped collectable is inert. |
-| `UseSound` | A key is used on a gate, a health pack is consumed to heal, or a throwable is thrown. |
+| `UseSound` | A key is used on a gate, a health pack is consumed to heal, a throwable is thrown, or a thrust-equipped collectable starts firing. |
 | `HitSound` | A throwable physically impacts a surface, object or world edge, at or above 1 cell/second closing speed. |
 | `OperateSound` | A switch is operated, or a linked gate, device, flow zone or kinematic object is operated by a switch; a gate also plays it when operated by a key. Timers are silent. |
 | `HurtSound` | The player or a killable hazard takes damage and survives. |
@@ -1861,6 +1891,45 @@ FontHeightPixels = 32
   pixel constant — so it adapts automatically to whichever font size is
   configured.
 
+The required `[KeyBindingsPresets]` section lists control presets in selection
+order; the first is the default. Each identifier names a `[KeyBindings.<identifier>]`
+section, while its value is the preset's name. Add an entry and matching section
+for another preset. Each function has a display label followed by a browser
+`KeyboardEvent.code` for the physical key, separated by a comma:
+
+```ini
+[KeyBindingsPresets]
+Example = Example
+
+[KeyBindings.Example]
+MoveLeft = A, KeyA
+MoveRight = D, KeyD
+MoveUp = W, KeyW
+MoveDown = S, KeyS
+Jump = Spacebar, Space
+Action = J, KeyJ
+GearWheel = Tab, Tab
+```
+
+All seven bindings are required. The label is displayed exactly as authored;
+use characters available in the game font, including arrow glyphs such as `↑`.
+Labels cannot be empty or contain commas, braces, control characters, or
+supplementary Unicode characters, and the complete two-line display must fit
+`ViewportColumns`. Key codes are case-sensitive physical key identifiers, not
+characters typed; for example, `KeyA` refers to a key position even on a
+keyboard layout that labels it differently. Common letter, digit, arrow,
+function, modifier, punctuation, navigation and numpad codes are supported.
+Browser and operating-system shortcuts may intercept some keys.
+
+WASD and the arrows always move, Space always jumps, and Tab always opens the
+gear ring, in addition to the selected preset's bindings. Q drops the selected refillable
+container and is reserved. Each effective key must belong to only one gameplay function;
+Escape is reserved for cancel/exit.
+Enter always confirms menus, even if a preset assigns it to a movement direction
+or the gear wheel; use the other movement keys for menu navigation in that case.
+F and O remain development shortcuts and are not reserved; assigning either will
+also toggle its debug overlay. Invalid presets fail loading with an error identifying the setting.
+
 The `[Gear]` section lists the kinds of gear the player can carry, one per
 line as `Name = SpriteAsset`. The value names the sprite asset, including any
 group folder, just like an `Asset` key in a world object definition. Gear always
@@ -1883,17 +1952,101 @@ an empty foreground cell uses the interface background color, while an empty
 background cell leaves the gear box or ring backdrop unchanged. Commenting a
 line out switches that gear off everywhere. A `ThrowableObject` names its gear
 with its `Gear` key and can only be picked up when that gear is listed here;
-keys use the gear named `Key`, and health packs use `HealthPack`. The action key
-throws selected gear, unlocks a matching gate when `Key` is selected, or consumes
-one selected health pack to restore full health when the player is hurt. Holding
-`Tab` opens the gear ring with every listed gear in the order listed here; the
-first is selected at the start of a game.
+keys use the gear named `Key`, health packs use `HealthPack`, and jetpacks use
+`JetPack`. The action key throws selected gear, unlocks a matching gate when `Key`
+is selected, consumes one selected health pack when the player is hurt, or fires
+an equipped jetpack while held. Holding `Tab` opens the gear ring with every listed
+gear in the order listed here; the first is selected at the start of a game.
 
 ```ini
 [Gear]
 GearA = SpriteA
 GearB = Group/SpriteB
 ```
+
+A wearable item's sprite settings may define the following equipment rules:
+
+```ini
+[Equipment]
+AllowedMovement = Walk, Climb
+WornClip = worn
+ActiveClip = active
+
+[Equipment.Poses]
+Jump = EquipmentPose
+
+[Equipment.Offsets]
+Walk_left = 3, 0
+Walk_right = -1, 0
+Walk_idle = 1, 0, Behind
+Climb_left = 3, 0
+Climb_right = -1, 0
+Climb_idle = 1, 0, Front
+Shimmy_left = 3, 0
+Shimmy_right = -1, 0
+Shimmy_idle = 1, 0, Front
+EquipmentPose_left = 2, 0
+EquipmentPose_right = 0, 0
+```
+
+`AllowedMovement` is a comma-separated allow-list of `Walk`, `Crawl`, `Jump`,
+`Climb`, `Hang`, `Clamber` and `Swim`. Jump permits initiating ground, grip and
+wall jumps; falling remains possible even without it. Selecting a populated item
+in an incompatible movement is refused with a sound; an empty selection imposes no
+restrictions. If an item is picked up while its empty slot is selected in an
+incompatible movement, it becomes equipped once the player returns to a compatible one.
+`[Equipment.Poses]` maps normal player pose names to replacement player poses;
+`Jump` is the airborne pose even when the player did not jump. Declare replacement
+poses in the player sprite's `[Poses]`. `WornClip` is required; `ActiveClip` is
+optional and displays during the item's active use. Both are loaded from the gear
+sprite. `[Equipment.Offsets]` places the held item relative to the player in
+whole cells, for each reachable displayed pose and left/right facing. Climb also
+requires `Shimmy` offsets when the player sprite has that pose. Each value is
+`x, y` optionally followed by `Front` or `Behind` (default `Behind`), the side of the
+player the item is drawn on. An optional `_idle` entry (e.g. `Walk_idle`) is used when
+the player faces the viewer or faces up or down (idle, climbing, shimmying): typically
+idle is centered `Behind` and climb and shimmy, where the player faces away, are
+centered `Front`. Without an `_idle` entry the last left or right facing is used.
+A replacement airborne pose (e.g. `JetPack`) faces left or right by the direction pressed, keeps that
+facing while the player is still drifting sideways after the key is released (as swimming
+does), and uses its `_idle` clip and offset (e.g. `JetPack_idle`) once the sideways speed
+has died away. While thrusting with no direction held the player brakes its sideways drift,
+so this happens within a moment.
+Missing player poses, offsets or clips fail loading. The held item is the real item
+and never adds collision geometry while worn.
+
+Items can define a per-item resource independently of equipment. Each pickup starts
+with its own full capacity, which travels with that item between worlds:
+
+```ini
+[Resource]
+Capacity = 10
+Display = Percent
+Type = Fuel
+EmptyClip = empty
+
+[Thrust]
+Acceleration = 55
+ConsumptionPerSecond = 0.5
+```
+
+`Capacity` is a positive finite number in units appropriate to the item. `Display`
+controls the selected item's gear-box label: `Count` (the default) shows the number
+of items, `Percent` shows the remaining percentage of this item, and `Amount` shows
+its remaining resource to two decimal places. The gear ring always shows item count.
+`Type` identifies a refillable resource such as Fuel or Ammo; it requires `EmptyClip`,
+a clip on the same sprite. Empty equipped items use that clip as their attachment, so
+its dimensions should suit both the world and worn placement. A health pack has no
+refill type: its required `EmptyClip` is left behind on use and its whole resource is
+spent on healing, discarding any amount beyond full health.
+
+`[Thrust]` requires both `[Resource]` and `[Equipment]`; both `Acceleration` (cells
+per second squared) and `ConsumptionPerSecond` (resource units per second of held
+thrust) must be positive finite numbers. An empty container remains carried and its
+movement restrictions remain in effect. A partially fueled final physics step applies
+proportional thrust. A collectable's optional `UseSound` plays once when thrust starts,
+not continuously while held. Switch/gate operations take priority over thrust for that
+key press. Supplies can refill an Ammo resource, but projectile firing is not implemented.
 
 ### 4.5 `Global/SoundLibrary.ini`
 

@@ -60,8 +60,8 @@ public class EffectInstance2D : Body2D
 
     /// <summary>
     /// Whether this instance keeps existing/rendering (holding its clip's last frame) once its
-    /// lifetime timer reaches zero, instead of being removed from the world - used for a killed
-    /// hazard's permanent husk. Defaults to false (an ordinary effect that plays once and vanishes).
+    /// lifetime timer reaches zero, instead of being removed from the world - used for a collectable's
+    /// permanent used marker. Defaults to false (an ordinary effect that plays once and vanishes).
     /// </summary>
     public bool PersistsAfterPlayback { get; set; }
 
@@ -73,7 +73,7 @@ public class EffectInstance2D : Body2D
 
     public EffectInstance2D()
     {
-        IsStatic = true;
+        MotionMode = MotionMode.Static;
         IsPassable = true;
     }
 

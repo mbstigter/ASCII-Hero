@@ -734,8 +734,10 @@ Lock = RedDoor               ; (optional) a key without a lock name does nothing
 ### 10.6 HealthPack
 
 Picked up into the player's `HealthPack` gear slot, even at full health. Select it and press the
-action key to consume one whole pack and restore full health; at full health it is not consumed.
-`CollectSound` plays on pickup; optional `UseSound` plays when the pack is consumed.
+action key to consume one whole pack and restore its resource amount of health, up to full;
+at full health it is not consumed. Its sprite requires `[Resource] Capacity` (1 restores a full
+health bar) and `EmptyClip`, which is left behind after use. `CollectSound` plays on pickup;
+optional `UseSound` plays when the pack is consumed.
 
 ```ini
 [HealthPack]
@@ -745,6 +747,16 @@ Clip = default
 Type = HealthPack
 UseSound = HealthUse
 ```
+
+### 10.7 Refillable containers and supplies
+
+A `JetPack` uses the JetPack gear slot; a generic `Container` requires `Gear` naming its
+slot. Both require a sprite resource `Type` and `EmptyClip`; only one can be carried in
+that slot. Q drops the selected container, which keeps its contents and can be picked up
+again, also when empty (it then shows its empty clip), so it can be refilled. One-shot `Resource` pickups
+require `ResourceType` matching the container's resource type and a positive `Amount`.
+They refill a carried container up to capacity, discarding excess, and stay in the world
+if no matching container has room. See AssetFormat §4.4 for sprite settings.
 
 ---
 

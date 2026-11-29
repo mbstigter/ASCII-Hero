@@ -46,7 +46,8 @@ This page is a tour of what the engine lets you build. For exact syntax, see
 - **Camera control.** The camera follows the player by default. Mark any body with
   `CameraTarget = true` to follow that instead.
 - **World-selection screen.** Each world can ship an optional (animated) ASCII thumbnail and a
-  title. Worlds are listed in `Worlds.ini`.
+  title. Worlds are listed in `Worlds.ini`. Up/Down changes the control preset; preset
+  definitions are editable in `Global/Settings.ini`.
 - **Per-world overrides.** A world can override or extend sprites, the color palette, materials
   and sounds. It needs only its own files, and everything else falls back to `Global/`.
 
@@ -78,7 +79,12 @@ This page is a tour of what the engine lets you build. For exact syntax, see
 - `Key` opens the gate with the same `Lock` (see below).
 - `HealthPack` is stored in the player's `HealthPack` gear slot when picked up, even at full
   health. Select it with `Tab` and press the action key to consume one whole pack and restore full
-  health; at full health the action does nothing and keeps the pack.
+  health; at full health the action does nothing and keeps the pack. Used packs leave empty shells.
+- `JetPack` is a refillable container: only one can be carried, holding action uses fuel, and
+  matching fuel supplies refill it. Q drops the selected container; it keeps its contents and can
+  be picked up again, also when empty (showing its empty look), so it can be refuelled.
+  Supplies stay put when there is no matching container with room. Drops and used health packs
+  persist between sub-worlds but reset on a new world selection.
 
 Add `EffectClip` to play an animation on pickup. Add `EffectPersists = true` to leave the effect
 behind as a permanent "already used" marker, for example a lit checkpoint.
@@ -112,8 +118,8 @@ behind as a permanent "already used" marker, for example a lit checkpoint.
   squash or a thrown object takes some of it; a hit it survives plays its `HurtEffectClip`
   and `HurtSound` and gives it a short safe moment, and a squashed survivor bounces the
   player off. When its health runs out it is defeated for good, leaving its `died`
-  clip behind as a corpse; a flying or falling enemy's corpse drops to the floor and stays,
-  and everything passes through it.
+  clip behind as harmless remains; a flying or falling enemy's remains drop to the floor and stay,
+  and everything passes through them.
 
 ### Throwing and gear
 
@@ -178,7 +184,8 @@ behind as a permanent "already used" marker, for example a lit checkpoint.
 - **Flowing media.** A `FlowZone` makes a medium move, such as a river or a wind tunnel.
 - **No tunnelling.** Fast-moving bodies are simulated in smaller steps so they do not pass
   through thin walls.
-- **Tunable per placement:** `Restitution`, `GravityAffected`, and `InitialVelocityX`/`Y`.
+- **Tunable per placement:** `Restitution`, `InitialVelocityX`/`Y`, and the exceptional
+  `GravityAffected` opt-out; gravity is enabled by default on dynamic bodies.
 - **Custom materials.** Add your own, for example a low-friction `Ice`, to the global library
   or to a single world.
 

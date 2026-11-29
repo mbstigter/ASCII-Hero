@@ -140,6 +140,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     // Woosh sounds as the gear ring opens and closes (see Global/SoundLibrary.ini).
     private const string GearRingOpenSoundName = "GearRingOpenWoosh";
     private const string GearRingCloseSoundName = "GearRingCloseWoosh";
+    private const string CannotEquipSoundName = "CannotEquip";
 
     // ---------------------------------------------------------------------------------------
     // HUD (top-left): frame, text row and health bar, with the gear box to its right
@@ -184,6 +185,8 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     private bool _wasFpsToggleKeyDown;
     private bool _wasObjectCounterToggleKeyDown;
     private bool _wasActionKeyDown;
+    private bool _wasDropKeyDown;
+    private bool _suppressEquipmentAction;
     private bool _wasEscapeKeyDown;
     private bool _wasGearRingKeyDown;
 
@@ -198,6 +201,8 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
 
         var globalSettingsContent = await assetFileProvider.TryReadTextAsync($"{AssetPathResolver.GlobalRoot}/Settings.ini");
         var globalSettings = IniDocument.Parse(globalSettingsContent ?? string.Empty);
+        var presets = KeyBindingsPreset.Load(globalSettings);
+        _input.Preset = presets[0];
         var fontFamily = globalSettings.TryGetValue("Render", "FontFamily") ?? RenderConstants.DefaultFontFamily;
         var viewportColumns = IniValueParser.TryParseInt(globalSettings.TryGetValue("Render", "ViewportColumns"), out var parsedColumns)
             ? parsedColumns
@@ -215,6 +220,13 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         if (!IniValueParser.TryParseInt(globalSettings.TryGetValue("Render", "FontHeightPixels"), out var fontHeightPixels))
         {
             throw new InvalidOperationException("Global/Settings.ini is missing a required [Render] FontHeightPixels value.");
+        }
+        foreach (var preset in presets)
+        {
+            if (WorldSelectRenderer.ControlsLines(preset).Max(UIRenderer.GetVisibleLength) > viewportColumns)
+            {
+                throw new InvalidOperationException($"Controls for preset '{preset.Name}' do not fit the configured viewport width.");
+            }
         }
 
         if (_isStopped)
@@ -250,7 +262,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         }
 
         var visibleSlotCount = WorldSelectRenderer.ComputeVisibleSlotCount(_viewportWidthCells, worlds.Count);
-        _worldSelect = new WorldSelectScreen(worlds, visibleSlotCount);
+        _worldSelect = new WorldSelectScreen(worlds, visibleSlotCount, presets);
         _mode = GameMode.WorldSelecting;
     }
 
@@ -405,9 +417,10 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     private async Task OnWorldSelectingFrameAsync(double deltaSeconds)
     {
         var previousSelectedIndex = _worldSelect.SelectedIndex;
+        var previousPresetIndex = _worldSelect.SelectedPresetIndex;
         _worldSelect.Update(_input, deltaSeconds);
 
-        if (_worldSelect.SelectedIndex != previousSelectedIndex)
+        if (_worldSelect.SelectedIndex != previousSelectedIndex || _worldSelect.SelectedPresetIndex != previousPresetIndex)
         {
             soundPlayer.Play(MenuMoveSoundName);
         }
@@ -470,6 +483,8 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         _collision.ArmPortals(_world);
         _animation.Reset();
         _wasActionKeyDown = _input.IsActionKeyDown;
+        _wasDropKeyDown = _input.IsDropKeyDown;
+        _suppressEquipmentAction = _input.IsActionKeyDown;
 
         _camera.SnapTo(
             _world.CameraTarget.Position,
@@ -545,7 +560,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
                 // No error screen exists; log to the browser console and return to world selection.
                 Console.Error.WriteLine($"Failed to load world '{_worldSelect.SelectedWorld.WorldName}': {ex}");
                 _mode = GameMode.WorldSelecting;
-                _worldSelect.ResetConfirmation();
+                _worldSelect.ResetConfirmation(_input);
             }
             finally
             {
@@ -581,6 +596,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             && _world.Player.Gear.Count > 0)
         {
             _wasGearRingKeyDown = true;
+            _world.Player.IsEquipmentActive = false;
             _gearRing.Open(_world.Player.Gear, _world.Player.SelectedGear, _input);
             _mode = GameMode.GearRing;
             soundPlayer.Play(GearRingOpenSoundName);
@@ -588,6 +604,12 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         }
         _wasGearRingKeyDown = gearRingKeyDown;
 
+        var dropKeyDown = _input.IsDropKeyDown;
+        if (dropKeyDown && !_wasDropKeyDown && _world.PendingTransition == PendingTransition.None)
+        {
+            _world.TryDropContainer();
+        }
+        _wasDropKeyDown = dropKeyDown;
         HandleActionKeys();
         if (_world.PendingTransition == PendingTransition.None)
         {
@@ -679,12 +701,17 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     private void HandleActionKeys()
     {
         var actionKeyDown = _input.IsActionKeyDown;
+        if (!actionKeyDown)
+        {
+            _suppressEquipmentAction = false;
+        }
         if (actionKeyDown && !_wasActionKeyDown
             && (_world.TryOperateSwitch()
                 || _world.TryOperateGate()
                 || InteractionHandler.TryUseHealthPack(_world)
                 || _world.TryThrow()))
         {
+            _suppressEquipmentAction = true;
             _world.ApplyPendingRemovals();
         }
         _wasActionKeyDown = actionKeyDown;
@@ -706,7 +733,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             var substepSeconds = PhysicsConstants.FixedPhysicsStepSeconds / substeps;
             for (var i = 0; i < substeps; i++)
             {
-                _physics.Step(_world, _input, substepSeconds);
+                _physics.Step(_world, _input, substepSeconds, allowEquipmentAction: !_suppressEquipmentAction);
                 _collision.Resolve(_world, substepSeconds);
                 _world.ApplyPendingRemovals();
             }
@@ -726,7 +753,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         var maxSpeed = 0.0;
         foreach (var body in _world.Objects)
         {
-            if (body is IPhysicsBody movingBody && !body.IsStatic)
+            if (body is IPhysicsBody movingBody && body.IsDynamic)
             {
                 var speed = Math.Max(Math.Abs(movingBody.Velocity.X), Math.Abs(movingBody.Velocity.Y) + gravityGain);
                 maxSpeed = Math.Max(maxSpeed, speed);
@@ -779,7 +806,17 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             _hudGearLabel.Lines.Add(selectedGear.IconFrame is null
                 ? selectedGear.Count > 0 ? icon : "{" + icon + "}"
                 : string.Empty);
-            _hudGearLabel.Lines.Add("{" + CenterIn("x" + selectedGear.Count, _hudGearLabel.Width) + "}");
+            var amount = "x" + selectedGear.Count;
+            if (selectedGear.TryPeek(out var item) && item is Collectable2D { Resource: { } resource } && item.Sprite.Resource is { } definition)
+            {
+                amount = definition.Display switch
+                {
+                    ResourceDisplay.Percent => $"{Math.Ceiling(resource.Remaining / resource.Capacity * 100)}%",
+                    ResourceDisplay.Amount => resource.Remaining.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture),
+                    _ => amount
+                };
+            }
+            _hudGearLabel.Lines.Add("{" + CenterIn(amount, _hudGearLabel.Width) + "}");
             UIRenderer.AddLabel(glyphs, _hudGearLabel, cellWidth, cellHeight);
             if (selectedGear.IconFrame is { } iconFrame)
             {
@@ -849,7 +886,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         }
         else if (_endScreenKeysReleased)
         {
-            _worldSelect.ResetConfirmation();
+            _worldSelect.ResetConfirmation(_input);
             _mode = GameMode.WorldSelecting;
             return;
         }
@@ -884,7 +921,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         }
         else if (_endScreenKeysReleased)
         {
-            _worldSelect.ResetConfirmation();
+            _worldSelect.ResetConfirmation(_input);
             _mode = GameMode.WorldSelecting;
             return;
         }
@@ -915,17 +952,15 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
 
         if (_gearRing.IsClosing && !wasClosing)
         {
-            if (_gearRing.Confirmed)
-            {
-                _world.Player.SelectedGear = _gearRing.SelectedSlot;
-            }
-
-            soundPlayer.Play(GearRingCloseSoundName);
+            var accepted = !_gearRing.Confirmed || _world.Player.TrySelectGear(_gearRing.SelectedSlot);
+            soundPlayer.Play(accepted ? GearRingCloseSoundName : CannotEquipSoundName);
         }
 
         if (_gearRing.IsClosed)
         {
             _wasActionKeyDown = _input.IsActionKeyDown;
+            _wasDropKeyDown = _input.IsDropKeyDown;
+            _suppressEquipmentAction = _input.IsActionKeyDown;
             _wasEscapeKeyDown = _input.IsEscapeKeyDown;
             _wasGearRingKeyDown = _input.IsGearRingKeyDown;
             _mode = GameMode.Playing;

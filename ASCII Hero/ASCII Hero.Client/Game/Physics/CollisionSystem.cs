@@ -129,7 +129,7 @@ public class CollisionSystem
             // bodies' collision response can react to it - e.g. a kinematic platform) without
             // itself being resolved as a mover: it never appears in the solids pairing loop,
             // world-bounds check, or moving-body-vs-moving-body pairing.
-            if (body is not IPhysicsBody movingBody || body.IsStatic)
+            if (body is not IPhysicsBody movingBody || !body.IsDynamic)
             {
                 continue;
             }
@@ -142,7 +142,7 @@ public class CollisionSystem
 
         // A solid is any static, non-passable body - a plain wall, a kinematic platform, or
         // static terrain generally.
-        var solids = world.Objects.Where(body => body.IsStatic && !body.IsPassable).ToList();
+        var solids = world.Objects.Where(body => body.IsImmovable && !body.IsPassable).ToList();
 
         // Broad phase: bucket solids into a spatial grid once per frame so each moving body only
         // has to test collision against nearby solids, not every solid in the world - see
@@ -301,7 +301,7 @@ public class CollisionSystem
             {
                 if (bodyBase.IsSleeping)
                 {
-                    if (solid is not IPhysicsBody || !BoundsOverlap(bodyBase, solid))
+                    if (solid.MotionMode != MotionMode.Kinematic || !BoundsOverlap(bodyBase, solid))
                     {
                         continue;
                     }
@@ -338,9 +338,9 @@ public class CollisionSystem
     /// </remarks>
     private void ResolveClimbingAndHanging(World2D world)
     {
-        var climbables = world.Objects.Where(body => body.IsStatic && body.IsClimbable).ToList();
+        var climbables = world.Objects.Where(body => body.IsImmovable && body.IsClimbable).ToList();
 
-        var hangables = world.Objects.Where(body => body.IsStatic && body.IsHangable).ToList();
+        var hangables = world.Objects.Where(body => body.IsImmovable && body.IsHangable).ToList();
 
         foreach (var body in world.Objects)
         {
@@ -470,8 +470,15 @@ public class CollisionSystem
     private void ResolveHazardsAndCollectables(World2D world)
     {
         var hazards = world.Objects.OfType<IHazardBody>().Where(hazard => hazard.IsHarmful).Cast<Body2D>().ToList();
-        var collectables = world.Objects.OfType<ICollectableBody>().Cast<Body2D>().ToList();
+        var collectables = world.Objects.OfType<ICollectableBody>().Where(item => item.IsCollectable).Cast<Body2D>().ToList();
         var throwables = world.Objects.OfType<ThrowableObject2D>().ToList();
+        foreach (var dropped in collectables.OfType<Collectable2D>())
+        {
+            if (dropped.IsAwaitingSeparation && !Overlaps(world.Player, dropped))
+            {
+                dropped.IsAwaitingSeparation = false;
+            }
+        }
 
         foreach (var thrown in throwables)
         {
@@ -493,7 +500,7 @@ public class CollisionSystem
         // to world.Objects, and hazards can be queued for removal mid-loop.
         foreach (var body in world.Objects.ToList())
         {
-            if (body is not IPhysicsBody movingBody || body is CorpseObject2D)
+            if (body is not IPhysicsBody movingBody || body.MotionMode == MotionMode.Static || IsInertMover(body))
             {
                 continue;
             }
@@ -507,8 +514,8 @@ public class CollisionSystem
 
                 // A killable hazard landed on hard enough (closing speed at or above its
                 // KillImpactSpeed) is a stomp: it loses the stomper's StompDamage, and dies when
-                // that empties its health (its own effect, if configured, persisting as a husk when
-                // EffectPersists is set). The contact is recorded, so a stomper resting on a hazard
+                // that empties its health (it is then defeated and stays as remains when EffectPersists is set,
+                // otherwise it is removed). The contact is recorded, so a stomper resting on a hazard
                 // that survived is not hurt by it on the next frame. Any other contact direction, a
                 // gentler landing, or a non-killable hazard falls through to the ordinary
                 // hazard-contact handling below. A hazard's own effect is reserved for its death,
@@ -564,7 +571,9 @@ public class CollisionSystem
 
             foreach (var collectable in collectables)
             {
-                if (movingBody is not ICollectorBody || !Overlaps(movingBody, collectable))
+                if (movingBody is not ICollectorBody || ReferenceEquals(body, collectable)
+                    || collectable is Collectable2D { IsAwaitingSeparation: true }
+                    || !Overlaps(movingBody, collectable))
                 {
                     continue;
                 }
@@ -671,7 +680,7 @@ public class CollisionSystem
     /// moving body, or a static body that is not passable - the same split the solids and
     /// mover-pair passes in <see cref="Resolve"/> use.
     /// </summary>
-    private static bool IsSolidHazard(Body2D hazard) => !hazard.IsStatic || !hazard.IsPassable;
+    private static bool IsSolidHazard(Body2D hazard) => hazard.IsDynamic || !hazard.IsPassable;
 
     /// <summary>
     /// A solid hazard is touched only through a surface contact the solver resolved this frame -
@@ -1425,14 +1434,24 @@ public class CollisionSystem
 
     /// <summary>
     /// Whether two moving bodies skip collision response with each other entirely (no push, no
-    /// wake). A <see cref="ThrowableObject2D"/> that is not in flight and a moving hazard pass
-    /// through each other, so a patrolling hazard never shoves a loose throwable along; a thrown
-    /// one stays solid against hazards, so it still hits and bounces off them. A
-    /// <see cref="CorpseObject2D"/> is ignored by every other moving body.
+    /// wake). A collector passes through a collectable so overlap can pick it up, while other
+    /// movers can still push the item. A <see cref="ThrowableObject2D"/> that is not in flight and
+    /// a moving hazard pass through each other; a thrown one stays solid so it can hit. An inert
+    /// mover (see <see cref="IsInertMover"/>) is ignored by every other moving body.
     /// </summary>
     internal static bool IgnoresMoverCollision(Body2D a, Body2D b) =>
-        a is CorpseObject2D || b is CorpseObject2D
+        IsInertMover(a) || IsInertMover(b)
+        || a is ICollectorBody && b is ICollectableBody { IsCollectable: true }
+        || b is ICollectorBody && a is ICollectableBody { IsCollectable: true }
         || IsLooseThrowableAgainstHazard(a, b) || IsLooseThrowableAgainstHazard(b, a);
+
+    /// <summary>
+    /// A dynamic body that is passable and not a live collectable: it still falls and rests on terrain, but takes
+    /// no part in collisions with other moving bodies or in hazard and collectable contacts (a spent item, a
+    /// defeated hazard's body).
+    /// </summary>
+    internal static bool IsInertMover(Body2D body) =>
+        body.IsDynamic && body.IsPassable && body is not ICollectableBody { IsCollectable: true };
 
     private static bool IsLooseThrowableAgainstHazard(Body2D throwable, Body2D hazard) =>
         throwable is ThrowableObject2D { IsThrown: false } && hazard is IHazardBody;

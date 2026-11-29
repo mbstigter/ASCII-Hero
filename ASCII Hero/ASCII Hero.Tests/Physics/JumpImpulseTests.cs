@@ -40,7 +40,7 @@ public sealed class JumpImpulseTests
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "MovingClimbables");
         var player = world.Player;
-        var floor = world.Objects.First(body => body.IsStatic && !body.IsPassable && body.CollisionRects.Count > 0);
+        var floor = world.Objects.First(body => body.IsImmovable && !body.IsPassable && body.CollisionRects.Count > 0);
         floor.Friction = 0;
         player.AddContact(ContactType.SurfaceBottom, floor);
         player.Velocity = new Vector2D(0, 100);
@@ -116,7 +116,7 @@ public sealed class JumpImpulseTests
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "MovingClimbables");
         var player = world.Player;
-        var wall = world.Objects.First(body => body.IsStatic && !body.IsPassable && body.CollisionRects.Count > 0);
+        var wall = world.Objects.First(body => body.IsImmovable && !body.IsPassable && body.CollisionRects.Count > 0);
         player.Friction = 1;
         wall.Friction = friction;
         var playerRect = player.CollisionRects[0];
@@ -263,7 +263,7 @@ public sealed class JumpImpulseTests
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "MovingClimbables");
         var player = world.Player;
-        var wall = world.Objects.First(body => body.IsStatic && !body.IsPassable && body.CollisionRects.Count > 0);
+        var wall = world.Objects.First(body => body.IsImmovable && !body.IsPassable && body.CollisionRects.Count > 0);
         world.Objects.RemoveAll(body => body != player && body != wall);
         player.Friction = 1;
         wall.Friction = 1;
@@ -292,7 +292,7 @@ public sealed class JumpImpulseTests
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "MovingClimbables");
         var player = world.Player;
-        var wall = world.Objects.First(body => body.IsStatic && !body.IsPassable && body.CollisionRects.Count > 0);
+        var wall = world.Objects.First(body => body.IsImmovable && !body.IsPassable && body.CollisionRects.Count > 0);
         var playerRect = player.CollisionRects[0];
         var wallRect = wall.CollisionRects[0];
         player.Position += new Vector2D(wallRect.Left - playerRect.Right + 0.01, wallRect.Top - playerRect.Bottom + 0.5);
@@ -383,7 +383,7 @@ public sealed class JumpImpulseTests
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "MovingClimbables");
         var player = world.Player;
-        var wall = world.Objects.First(body => body.IsStatic && !body.IsPassable && body.CollisionRects.Count > 0);
+        var wall = world.Objects.First(body => body.IsImmovable && !body.IsPassable && body.CollisionRects.Count > 0);
         var playerRect = player.CollisionRects[0];
         var wallRect = wall.CollisionRects[0];
         player.Position += new Vector2D(wallRect.Left - playerRect.Right + 0.01, wallRect.Top - playerRect.Bottom + 0.5);
@@ -407,7 +407,7 @@ public sealed class JumpImpulseTests
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "MovingClimbables");
         var player = world.Player;
-        var wall = world.Objects.First(body => body.IsStatic && !body.IsPassable && body.CollisionRects.Count > 0);
+        var wall = world.Objects.First(body => body.IsImmovable && !body.IsPassable && body.CollisionRects.Count > 0);
         var playerRect = player.CollisionRects[0];
         var wallRect = wall.CollisionRects[0];
         player.Position += new Vector2D(wallRect.Left - playerRect.Right + 0.01, wallRect.Top - playerRect.Bottom + 0.5);
@@ -435,7 +435,7 @@ public sealed class JumpImpulseTests
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "MovingClimbables");
         var player = world.Player;
-        var wall = world.Objects.First(body => body.IsStatic && !body.IsPassable && body.CollisionRects.Count > 0);
+        var wall = world.Objects.First(body => body.IsImmovable && !body.IsPassable && body.CollisionRects.Count > 0);
         var playerRect = player.CollisionRects[0];
         var wallRect = wall.CollisionRects[0];
         player.Position += new Vector2D(wallRect.Left - playerRect.Right + 0.01, wallRect.Top - playerRect.Bottom + 0.5);
@@ -454,7 +454,7 @@ public sealed class JumpImpulseTests
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "MovingClimbables");
         var player = world.Player;
-        var wall = world.Objects.First(body => body.IsStatic && !body.IsPassable && body.CollisionRects.Count > 0);
+        var wall = world.Objects.First(body => body.IsImmovable && !body.IsPassable && body.CollisionRects.Count > 0);
         player.Position = new Vector2D(wall.Position.X - 20, wall.Position.Y - 20);
         player.AddContact(ContactType.SurfaceRight, wall);
         player.Velocity = Vector2D.Zero;

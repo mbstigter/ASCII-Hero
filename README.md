@@ -23,13 +23,18 @@ Built with C# and .NET 10 (Blazor WebAssembly). It needs no server, plugins or i
 
 ## Controls
 
-| Action | Keys |
-|---|---|
-| Move, climb, crouch | Arrow keys or `W` `A` `S` `D` |
-| Jump | `Space` or `Left Ctrl` |
-| Action (keys, buttons, levers) | `Enter` or `E` |
+Choose a control preset with Up/Down or W/S on the world-selection screen.
+The choice lasts until the page is reloaded.
 
-`Escape` opens the Exit Game prompt.
+| Action | Modern (default) | Retro |
+|---|---|---|
+| Move, climb, crouch | `W` `A` `S` `D` | Arrow keys |
+| Jump | `Space` | `Z` |
+| Action (keys, buttons, levers) | `J` | `X` |
+| Gear wheel | `Tab` | `Tab` |
+
+Arrow keys, WASD, Space and Tab also work with either preset. `Enter` confirms
+menus, and `Escape` opens the Exit Game prompt.
 
 ## Running it locally
 
@@ -62,6 +67,13 @@ Start with the docs:
 - [Architecture](ASCII%20Hero/docs/Architecture.md): how the engine is organized
 - [Structure](ASCII%20Hero/docs/Structure.md): components and key flows
 - [Decisions](ASCII%20Hero/docs/Decisions.md): the current design and architecture decisions
+
+### Versioning and releases
+
+The version is set in `ASCII Hero/ASCII Hero.Client/ASCII Hero.Client.csproj`.
+Increment the minor version for a meaningful batch of features or gameplay changes,
+and the patch version for fixes and small refinements. For a milestone, tag the
+merged commit (for example `v0.5.1`) and write brief GitHub release notes.
 
 ## Credits
 

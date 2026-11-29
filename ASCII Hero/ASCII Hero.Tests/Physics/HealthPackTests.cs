@@ -55,8 +55,12 @@ public sealed class HealthPackTests
     {
         var (world, pack, gear) = await LoadWithHealthPackAsync();
         gear.Add(pack);
-        gear.Add(new Collectable2D { Type = CollectableType.HealthPack, UseSoundName = "HealthUse" });
-        gear.Add(new Collectable2D { Type = CollectableType.HealthPack, UseSoundName = "HealthUse" });
+        for (var i = 0; i < 2; i++)
+        {
+            var other = new Collectable2D { UseSoundName = "HealthUse" };
+            other.Spawn(pack.Sprite, pack.Clip.Name, 0, pack.Position, CollectableType.HealthPack);
+            gear.Add(other);
+        }
         world.Player.SelectedGear = gear;
         world.Player.Health = 0.9;
 

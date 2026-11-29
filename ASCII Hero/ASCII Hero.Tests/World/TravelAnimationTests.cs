@@ -154,7 +154,7 @@ public sealed class TravelAnimationTests
     {
         var sprite = await LoadAsync("[Animation]\nCellsPerFrame = 2\nFrameDurationSeconds = 0.01");
         var walker = new DynamicObject2D();
-        walker.Spawn(sprite, "run_right", frameIndex: 0, position: new Vector2D(0, 0), velocity: new Vector2D(0, 0), gravityAffected: false);
+        walker.Spawn(sprite, "run_right", frameIndex: 0, position: new Vector2D(0, 0), velocity: new Vector2D(0, 0));
 
         walker.AdvanceAnimation(10.0);
         Assert.AreEqual(0, FrameIndexOf(walker), "A stopped (e.g. blocked) body holds its frame.");
@@ -173,7 +173,7 @@ public sealed class TravelAnimationTests
     {
         var sprite = await LoadAsync("[Animation]\nCellsPerFrame = 1");
         var floater = new DynamicObject2D();
-        floater.Spawn(sprite, "run_right", frameIndex: 0, position: new Vector2D(0, 0), velocity: new Vector2D(12, 0), gravityAffected: false);
+        floater.Spawn(sprite, "run_right", frameIndex: 0, position: new Vector2D(0, 0), velocity: new Vector2D(12, 0));
         floater.CurrentFlow = new Vector2D(12, 0);
 
         floater.AdvanceAnimation(1.0);

@@ -36,6 +36,11 @@ not like a pixel-art game with ASCII characters placed on top.
   grips limit push-off strength.
 - Platform collision.
 - Smooth horizontal and vertical camera scrolling.
+- One JetPack can be carried and fired by holding the action key. Fuel supplies refill it;
+  it remains equipped when empty. Q drops it, leaving a recoverable pack when fueled or
+  a grey shell when empty. The equipped player can walk and climb but cannot jump, crawl,
+  hang, clamber or swim; the player can still fall and be affected by water.
+- Health packs are stackable, single-use healing items that leave empty shells after use.
 - Climbables and hangables can move (along a path), and can have a running
   surface (horizontal or vertical, like a conveyor). The player holds on by grip and is
   carried along. When a running surface carries the player past its end, the grip simply
@@ -56,24 +61,8 @@ not like a pixel-art game with ASCII characters placed on top.
 
 ## Planned / Future Work
 
-- **Grab debounce isn't per surface.** The climb/hang re-grab blocks in
-  `PhysicsSystem` (see [Decisions.md](Decisions.md)) apply to any surface of
-  that kind, not just the one let go of. They are released as soon as the grab
-  key is let go, so a fresh press always works; but keeping the key held
-  through a jump onto a different climbable/hangable that is reached before the
-  first one is cleared doesn't grab it. A per-surface block is still to be
-  designed if that turns out to matter in play.
-- **Material-driven feedback.** Friction, restitution and density already come from
-  named materials (see [Decisions.md](Decisions.md)). Still open: a distinct
-  sound or visual cue per material on contact.
 - **Chase behavior for `DynamicHazard`.** Patrol (grounded and flying) is done; a
   hazard that chases the player is still to design.
 - **Enhance sprites**, especially Crawl and Clamber, which currently feel
   underdeveloped compared to Walk/Hang - consider adding a third animation
   frame for these (and other) animated clips.
-- **Show load errors in the game (low priority).** A world that fails to load
-  (e.g. a `Link` with no matching switch) only reports the reason in the
-  browser console and silently returns to world selection. Consider showing
-  the message on screen, e.g. on the world selection screen.
-- **Respawn has no invulnerability window.** Revisit if respawning next to a
-  hazard feels unfair.

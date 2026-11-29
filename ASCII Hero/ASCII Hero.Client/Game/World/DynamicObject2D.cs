@@ -22,15 +22,6 @@ public class DynamicObject2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAf
     private double _patrolBlockedSecondsX;
     private double _patrolBlockedSecondsY;
 
-    /// <summary>Current velocity, in world cells per second.</summary>
-    public Vector2D Velocity { get; set; }
-
-    /// <summary>Whether this object is subject to normal world gravity.</summary>
-    public bool GravityAffected { get; set; } = true;
-
-    /// <summary>Whether this object is subject to ambient-medium buoyancy/drag.</summary>
-    public bool MediumAffected { get; set; } = true;
-
     /// <summary>Whether this object is currently patrolling (see <see cref="SetPatrol"/>).</summary>
     public bool IsPatrolling { get; set; }
 
@@ -146,16 +137,15 @@ public class DynamicObject2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAf
 
     public DynamicObject2D()
     {
-        IsStatic = false;
+        MotionMode = MotionMode.Dynamic;
     }
 
     /// <summary>Assigns the loaded sprite asset/clip/frame, initial position and velocity.</summary>
-    public void Spawn(SpriteAsset sprite, string clipName, int frameIndex, Vector2D position, Vector2D velocity, bool gravityAffected, int span = 0)
+    public void Spawn(SpriteAsset sprite, string clipName, int frameIndex, Vector2D position, Vector2D velocity, int span = 0)
     {
         SetFrame(sprite, clipName, frameIndex, span);
         Position = position;
         Velocity = velocity;
-        GravityAffected = gravityAffected;
     }
 
     /// <summary>

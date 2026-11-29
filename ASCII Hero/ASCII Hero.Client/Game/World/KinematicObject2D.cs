@@ -7,10 +7,10 @@ namespace ASCII_Hero.Client.Game.World;
 /// A kinematic body (e.g. a patrolling moving platform) in the usual physics-engine sense: it
 /// drives its own prescribed motion from <see cref="Velocity"/> every frame - never gravity or
 /// force integration like <see cref="DynamicObject2D"/>/<see cref="DynamicHazard2D"/>, and never
-/// input like <see cref="Player2D"/> - yet <see cref="Body2D.IsStatic"/> is true, so
+/// input like <see cref="Player2D"/> - yet <see cref="Body2D.IsImmovable"/> is true, so
 /// <see cref="Physics.CollisionSystem"/> never itself corrects this body's own position/velocity
 /// in response to a collision; it only ever affects the *other* side (see
-/// <see cref="Body2D.IsStatic"/>'s own doc comment). This combination - static (immune to
+/// <see cref="Body2D.IsImmovable"/>'s own doc comment). This combination - static (immune to
 /// collision response) plus a real <see cref="IPhysicsBody.Velocity"/> other bodies can react to -
 /// is what lets a resting rider be carried by/dragged along a moving platform via the same
 /// friction/restitution math used against ordinary stationary terrain (see
@@ -43,9 +43,6 @@ public class KinematicObject2D : Body2D, IPhysicsBody, ILinkTarget
         }
     }
 
-    /// <summary>Current velocity, in world cells per second. Constant unless patrolling or changed externally.</summary>
-    public Vector2D Velocity { get; set; }
-
     /// <summary>
     /// Left bound of this body's horizontal patrol range, in world cells, or null if this body
     /// doesn't patrol on the X axis at all (its horizontal velocity component then simply stays
@@ -72,7 +69,7 @@ public class KinematicObject2D : Body2D, IPhysicsBody, ILinkTarget
 
     public KinematicObject2D()
     {
-        IsStatic = true;
+        MotionMode = MotionMode.Kinematic;
     }
 
     /// <summary>Assigns the loaded sprite asset/clip/frame, initial position and constant velocity.</summary>

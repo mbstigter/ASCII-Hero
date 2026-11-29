@@ -48,14 +48,25 @@ public sealed class InputStateTests
     }
 
     [TestMethod]
-    public void IsConfirmKeyDown_ActionOrJumpKeys()
+    public void IsConfirmKeyDown_ActionOrJumpKeysAndMenuEnter()
     {
-        foreach (var code in new[] { "Enter", "KeyE", "Space", "ControlLeft" })
+        foreach (var code in new[] { "Enter", "KeyJ", "Space" })
         {
             var input = new InputState();
             input.KeyDown(code);
             Assert.IsTrue(input.IsConfirmKeyDown, code);
         }
+        foreach (var code in new[] { "KeyE", "ControlLeft" })
+        {
+            var input = new InputState();
+            input.KeyDown(code);
+            Assert.IsFalse(input.IsConfirmKeyDown, code);
+            Assert.IsFalse(input.IsActionKeyDown, code);
+            Assert.IsFalse(input.IsJumpKeyDown, code);
+        }
+        var enter = new InputState();
+        enter.KeyDown("Enter");
+        Assert.IsFalse(enter.IsActionKeyDown);
     }
 
     [TestMethod]

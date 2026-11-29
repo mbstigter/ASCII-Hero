@@ -138,8 +138,7 @@ capture the "why" behind a decision without needing a lengthy narrative.
   iteration (an impulse per rectangle would count one physical contact several
   times and inflate e.g. jump height). Remaining overlap along another axis is
   left for a later solver iteration.
-- **A kinematic body** (`KinematicObject2D`) is static-for-collision-response
-  (never pushed) but moves at a prescribed velocity, and a resting body
+- **A kinematic body** (`KinematicObject2D`) is immovable (never pushed) but moves at a prescribed velocity, and a resting body
   matches that velocity in the platform's reference frame. This alone - no
   extra carry/re-seat mechanism - makes a resting rider follow a moving
   platform on both axes, because the player's own movement is force-based
@@ -226,8 +225,8 @@ capture the "why" behind a decision without needing a lengthy narrative.
   applying continuously everywhere outside a placed volume. A placed volume of the same
   density as `Air` also displaces the fallback (only a strictly less dense one is
   skipped), so an `Air`-material volume can be a medium in its own right (e.g. a wind
-  tunnel). Only bodies implementing `IMediumAffected` (mirroring `IGravityAffected`)
-  receive these forces; `CurrentMedium` itself is still resolved/exposed for every body
+  tunnel). Only bodies implementing `IMediumAffected` receive these forces;
+  `CurrentMedium` itself is still resolved/exposed for every body
   regardless, for future systems (e.g. a swim pose) to read.
 - **A flowing medium is a `FlowZone2D`, not a separate force source.** A `FlowZone`
   placement is a `TwoStateObject2D` and `ILinkTarget` (like `Gate2D`) that is also a
@@ -461,8 +460,9 @@ capture the "why" behind a decision without needing a lengthy narrative.
   KinematicObject2D`, `DynamicHazard2D : DynamicObject2D`). Patrol and pose
   behavior live on the object, so a harmless body can patrol too.
 - **`DynamicObject2D` (and so `DynamicHazard2D`) patrols via its own mass-scaled force**
-  (`IPatrolBody`), independently on the X and/or Y axis. Gravity is an ordinary force with
-  no patrol special case; each axis has its own gain (`PatrolForceMultiplierX`/`Y`),
+  (`IPatrolBody`), independently on the X and/or Y axis. Gravity is an ordinary force, enabled
+  by default but explicitly switchable off per dynamic placement for deliberately weightless
+  objects; it has no patrol special case. Each axis has its own gain (`PatrolForceMultiplierX`/`Y`),
   cruise speed and force cap (`PatrolMaxForceX`, default unlimited, and `PatrolMaxForceY`,
   default 0 = no vertical thrust). Caps only limit force, never switch an axis on or off.
   An axis with no range holds its spawn position via a spring target speed; fliers stay
@@ -522,8 +522,7 @@ capture the "why" behind a decision without needing a lengthy narrative.
 - **Killable hazards have health that mirrors the player's.** `Health` (default 1),
   a post-hit safe window (`GameDefaults.DefaultHazardRecoverySeconds`, 0.5 s) with a following
   `HurtEffectClip` and `HurtSound`, and death at 0. There is no stun: a hurt hazard
-  keeps moving and can still hurt the player, unless its `Damage` is 0: then it is harmless to touch (no sound, no effect) yet still killable. Death is permanent (removed; the
-  `EffectPersists` husk stays; a moving `DynamicHazard2D` leaves it as a decorative `CorpseObject2D` physics body that falls and rests on the floor and that all other bodies pass through, other hazards a static `EffectInstance2D`). A squash takes the killer's `StompDamage` (default 1),
+  keeps moving and can still hurt the player, unless its `Damage` is 0: then it is harmless to touch (no sound, no effect) yet still killable. Death is permanent: with an `EffectPersists` remains clip the same hazard object stays as harmless, passable remains (see Motion Modes); otherwise it is removed after its effect. A squash takes the killer's `StompDamage` (default 1),
   so the defaults keep the one-squash kill.
 - **Throwables are ordinary dynamic objects** (`ThrowableObject2D : DynamicObject2D`).
   They bounce and settle by material; there is no faked rolling. A thrown one hurts
@@ -553,20 +552,43 @@ capture the "why" behind a decision without needing a lengthy narrative.
   not listed = keys can't be picked up), not in a separate key list or the HUD.
   The key slot must be selected to unlock a gate; the gate then still checks that
   the slot holds a key for its lock. This keeps "the action key uses the selected
-  gear" true for every gear. The active settings list only the Key, Rock and
-  HealthPack slots; unused placeholder slots are not shown.
+  gear" true for every gear. The active settings list Key, Rock, HealthPack and
+  JetPack slots; unused placeholder slots are not shown.
+- **Equipped items declare movement permissions and pose replacements.** Their sprite
+  `[Equipment]` allow-list gates actions, not falling or passive medium physics.
+  A selected nonempty item is equipped only when compatible with the current movement;
+  selection from an incompatible movement is refused. Per-pose/facing attachment entries
+  place the held item itself on the player (offset plus `Front` or `Behind` drawing; see
+  Motion Modes); its active clip is separate from the player pose. `[Equipment.Poses]` can
+  replace the normal airborne `Jump` pose even
+  when jump input is forbidden. Generic `[Thrust]` equipment uses its per-item resource
+  while held action adds mass-scaled upward force and displays the active clip; its optional
+  use sound plays once when thrust begins. An empty container remains equipped and retains
+  its movement restrictions. The JetPack permits walk and climb but not crawl, jump, hang,
+  clamber or swim.
+- **Resources belong to individual collected items.** `[Resource]` defines capacity and
+  HUD display; each `Collectable2D` owns its remaining amount across world changes.
+  Refillable containers name a resource type and empty clip and are limited to one item
+  per gear slot. Matching one-shot supplies refill a carried container with room, capped
+  at capacity; excess is lost. Q drops a selected container, which keeps its contents and
+  can be picked up again, empty ones too (showing their empty clip), so they can be refilled. Health packs
+  remain stackable and non-refillable: successful use consumes one whole pack, which
+  stays in the world as an empty, spent object; excess healing is lost. Drops and spent
+  items persist across sub-world transitions but reset with a new world-selection session. The same
+  resource mechanism can represent ammunition, but projectile firing is not implemented.
 - **Gear is shown in its own gear box, chosen in the gear ring.** The HUD box
   itself never shows gear; a fixed gear box right of it (`GameLoop._hudGearBox`)
-  always shows the selected gear's monochrome sprite icon and dimmed count as
-  `x3` (the same `x` form as the ring). Both surfaces render the same loaded
+  shows the selected gear's monochrome sprite icon and dimmed count as `x3`,
+  or the current item's resource percentage or amount when configured.
+  The ring always shows item counts. Both surfaces render the same loaded
   `IconFrame` through `UIRenderer.AddMonochromeIcon`. Holding
-  `Tab` (`InputState.IsGearRingKeyDown`, browser focus move suppressed in
-  game-interop.js) opens the gear ring (`GameMode.GearRing`, game paused like the
-  exit prompt): one small dark box per slot around a circle, snapped to whole
+  the gear key (Tab or the preset key, `InputState.IsGearRingKeyDown`) opens the
+  gear ring (`GameMode.GearRing`, game paused like the exit prompt): one small
+  dark box per slot around a circle, snapped to whole
   cells, in `[Gear]` order clockwise from the top, with the highlighted one's name
   (normal interface color) and `x` count (dark) in the middle, like the gear box. It grows out of the gear box and shrinks back into it
   (`GearRingScreen.OpenSeconds`/`CloseSeconds`). Left/Right moves the highlight
-  (wrapping); releasing `Tab` takes the highlighted gear and `Esc` cancels - the
+  (wrapping); releasing all gear keys takes the highlighted gear and `Esc` cancels - the
   action key does nothing in the ring. Keys still held when it closes are not read
   as fresh presses in play, so a cancelling `Esc` does not open the exit prompt.
   Grid-snapped boxes were chosen over a drawn circle because the font has no
@@ -581,9 +603,12 @@ capture the "why" behind a decision without needing a lengthy narrative.
   draws every slot in a dark box.
 - **The action key does one thing per press, in priority order:** operate a switch,
   open/close a key gate in reach, use a selected health pack when health is below
-  full, or throw from the selected gear. A health pack is used whole and consumed
-  only on successful healing; selecting it or pressing the action key at full
-  health leaves it in inventory. A thrown item appears just in front of the player,
+  full, or throw from the selected gear. Held action also fires selected jetpack
+  equipment unless that press operated another action; a key held when the ring closes
+  must be released first. A health pack is used whole and consumed
+  only on successful healing; its resource determines how much it restores, capped at
+  full health. Selecting it or pressing the action key at full health leaves it in
+  inventory. A thrown item appears just in front of the player,
   on the side the player last faced, at head height, flying off at the object's
   `ThrowSpeed`/`ThrowAngle` plus the player's velocity, and is refused (keeping
   the item) when that spot is blocked.
@@ -624,8 +649,8 @@ capture the "why" behind a decision without needing a lengthy narrative.
   the pickup sound;
   `Key` is removed on pickup and goes into the `Key` gear slot (inert without a
   `Lock` name or that slot; the lock name lives on `Key2D`, not on
-  `Body2D`); a `Gate2D` with a matching `Lock` is opened by the action key
-  (`E`/`Enter`) when the player is within one cell of it with the Key gear selected;
+  `Body2D`); a `Gate2D` with a matching `Lock` is opened by the selected preset's
+  action key when the player is within one cell of it with the Key gear selected;
   the same press closes it again (refused while a solid moving body is in the gate).
   Keys are permanent (never used up) and carry across worlds, so lock names must be
   unique across a world and its sub-worlds. Key gates stay key-only (no `Link`).
@@ -670,10 +695,8 @@ capture the "why" behind a decision without needing a lengthy narrative.
 ## Player Movement & Input
 
 - **`Up` (directional) and `Jump` (action) are always distinct inputs**, even
-  for the ordinary ground jump.
-- **Two full, independent key sets** are supported for local co-op/preference
-  - "Player 1" (arrows + `Space` + `Enter` as action) and "Player 2" (`WASD` + `Left Ctrl`
-    + `E` as action).
+  for the ordinary ground jump. The selected control preset supplements fixed
+  movement, jump and gear keys as described under world selection.
 - **"Stance" is the stored choice, "pose" is the displayed result.** The
   player's `Stance` (`Walk` = upright/stretched, `Crawl` = compact/clamber) is
   the only stored state (`IsClambering` is derived from it while hanging).
@@ -836,7 +859,86 @@ capture the "why" behind a decision without needing a lengthy narrative.
 - **World selection is a strict `GameMode` state machine** backed by a
   `Global/Worlds.ini` catalog (world metadata/thumbnails loaded without
   loading the full playable world).
+- **Control presets are authored in `Global/Settings.ini` and chosen on world selection.**
+  Up/Down cycles the ordered list, starting with its first entry on page load; the choice
+  lasts for the session only. The screen advertises each preset's labels. The preset's
+  key codes supplement the always-active WASD, arrows, Space and Tab; conflicts between
+  gameplay functions and Escape are rejected. Enter confirms menus, not gameplay by
+  default. F and O remain debug shortcuts even if a preset uses them.
 - **`Esc` asks before leaving a world.** During play it freezes the game behind an
-  "Exit Game?" prompt: any confirm key (`InputState.IsConfirmKeyDown`: Enter, E, Space or
-  Left Control) confirms and returns to the world-select screen, a second `Esc` cancels.
-  Menu and end-screen confirmations accept the same keys.
+  "Exit Game?" prompt: Enter or the active Jump or Action key confirms and returns to
+  world selection, a second `Esc` cancels. Menu and end-screen confirmations accept
+  the same keys.
+
+## Motion Modes
+
+- **One physical thing is one object for its whole life.** A collectable lying in the
+  world, held in a gear slot, worn, dropped and spent is the same `Collectable2D`
+  instance (as a `ThrowableObject2D` is across world, gear and flight). Stand-in objects
+  (a worn visual, a dropped copy, a dead-hazard copy) each had to copy state across and needed
+  hard-coded type checks in rendering, collision and spawning; one instance cannot get
+  out of step with itself. Worn, spent, dropped and defeated are therefore not types or
+  modes but situations derived from the mode, the data (`Resource.Remaining <= 0`,
+  `IsDefeated`) and which place owns the instance.
+- **Motion is a mode on `Body2D`, not a class.** `MotionMode` is `Static` (never moves),
+  `Kinematic` (prescribed motion; carries and pushes others, is never pushed), `Dynamic`
+  (forces and collisions; can sleep) or `Attached` (held by a gear slot: no physics, no
+  collisions, not in `World.Objects`). `IsImmovable` (Static or Kinematic: never pushed)
+  and `IsDynamic` are the two questions systems ask. Velocity, the `GravityAffected`
+  opt-out and medium response live in `Body2D`, so any body can be Dynamic when its
+  situation needs it (a dropped pickup falls) without becoming a different class.
+  Gravity stays a separate property and is never switched off to emulate a mode.
+- **A resting body sleeps; it is not frozen to Static.** Sleeping already makes a settled
+  body cheap and wakes it when something touches it, whereas a mode change would have to
+  be reversed by hand.
+- **The Object/Hazard class pairs are kept and not merged.** The
+  Static/Kinematic/Dynamic object and hazard classes keep their own behavior (force-based
+  patrol, prescribed patrol, switch links), and `_objects.ini` `Kind` values keep
+  selecting the class. Each `Kind` has a default mode. A `Collectable` is Static except
+  the droppable refillable Types (`JetPack`, `Container`), which are Dynamic by default
+  so a placed one behaves like one the player dropped instead of floating in the air. An
+  optional `Motion` key (`Static`, `Kinematic`, `Dynamic`) overrides this for Collectables
+  only; `Attached` is never a placement value because it describes ownership by a gear
+  slot, not a place in the world.
+- **The slot owns a carried item.** An item is in exactly one place: `World.Objects` or a
+  `Gear2D` slot, so it cannot be duplicated or lost between the two. `Gear2D.Add`
+  attaches it; `Collectable2D.Drop` makes it Dynamic and puts it back at the player with
+  the player's velocity. The player derives the selected equipment from its slot each
+  frame (`UpdateAttachedEquipment`); the item itself is animated and drawn.
+- **A dropped item is not collected again until the collector has left it.** The
+  `IsAwaitingSeparation` flag on `Collectable2D` is cleared by the overlap pass once the
+  collector no longer overlaps it; without it a drop would be picked straight back up.
+  This is the same idea as the climb re-grab suppression; thrown-ness and hit recovery
+  stay separate concerns.
+- **`IsPassable` on a Dynamic body skips mover-versus-mover collision** (the body still
+  lands and rests on terrain), so it is a permanent property rather than a special case
+  per type. A used-up item or a defeated hazard is such an inert body.
+- **A refillable container stays collectable when empty; a health pack does not.** A
+  dropped empty jetpack can be picked up again and refilled, because refuelling is a
+  normal way to use it. A used health pack is one-shot, so it is spent (`Spend`: not
+  collectable, passable, empty clip) and stays in the world as the same object.
+- **A defeated hazard stays in place as the same object.** With an `EffectPersists`
+  clip, `Defeat(clip)` makes it harmless and passable and plays that clip. A static
+  hazard stays Static, a dynamic hazard keeps only its vertical velocity so a killed
+  airborne one falls and rests, and a kinematic hazard becomes Static where it
+  stopped: kinematic hazards are machines, which break rather than die. Without a
+  persistent effect the hazard is removed after its transient effect.
+- **Draw order is two layers, `Behind` and `Normal`, not a z-order.** Behind bodies are
+  drawn first, in list order, then Normal ones. Terrain and collectables default to
+  Behind and movers to Normal, so a collectable that becomes Dynamic stays behind the
+  player. The layer is a property of the body, independent of its mode.
+- **Worn equipment is drawn immediately before or after the player, per pose.** The
+  sprite's `[Equipment.Offsets]` entry `{Pose}_{left|right|idle}` gives `x, y` and an
+  optional `Front` or `Behind` (default Behind). The player decides which side faces the
+  viewer: standing idle faces the viewer, so the pack hangs centered behind; climbing and
+  shimmying face away, so it sits centered in front; walking and flying sideways are a side
+  offset, behind, while flying with no sideways speed faces the viewer like standing. Flying facing follows velocity like swimming
+  (no platform carry to mislead it): releasing the key keeps the drift direction while the player is still drifting. Thrusting
+  with no key held aims the horizontal motor at a standstill, like a hovering hazard's patrol motor, so the drift
+  brakes within a moment and the player faces the viewer again; without thrust, airborne momentum is untouched. A sprite without an `_idle` entry falls back to the last horizontal
+  facing.
+- **`EffectInstance2D` is only for effects that are not an object's own body:**
+  transient visuals (pickup fades, hurt sparks) and the persistent markers left by
+  collectables such as checkpoints and world ends.
+
+

@@ -6,9 +6,6 @@ namespace ASCII_Hero.Client.Game.World;
 /// <summary>The player-controlled character, backed by the loaded "Player" sprite asset.</summary>
 public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected, ICollectorBody, IKillerBody, IClimberBody, IHangerBody, ISwimmerBody, IPosedBody, IMotorBody, IHurtableBody
 {
-    /// <summary>Current velocity, in world cells per second.</summary>
-    public Vector2D Velocity { get; set; }
-
     /// <summary>Wall push-off awaiting the next animation/sound update.</summary>
     internal bool WallJumpPending { get; set; }
 
@@ -29,20 +26,6 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
 
     /// <inheritdoc/>
     public bool IsSwimming { get; set; }
-
-    /// <summary>
-    /// The player is always subject to normal world gravity - including while
-    /// <see cref="IsClimbing"/>/<see cref="IsHanging"/>: the grip on the climbable/hangable carries the
-    /// weight instead (see <see cref="Physics.PhysicsSystem.UpdateMotorForce"/>), limited by the
-    /// combined friction of hands and surface, with an equal and opposite reaction on a finite-mass
-    /// gripped body. <see cref="IsSwimming"/> likewise keeps gravity, offset by the ambient
-    /// buoyancy force (<see cref="IMediumAffected"/>, always-on, separate from this flag); the
-    /// swim motor force only adds player-directed thrust on top of that.
-    /// </summary>
-    public bool GravityAffected => true;
-
-    /// <summary>The player is always subject to ambient-medium buoyancy/drag.</summary>
-    public bool MediumAffected => true;
 
     /// <summary>
     /// The player's deliberately chosen stance: "Walk" (upright / stretched) or "Crawl" (compact -
@@ -194,6 +177,92 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
 
     private Gear2D? _selectedGear;
 
+    /// <summary>The selected equipment item, if it is compatible with the current movement.</summary>
+    public Body2D? EquippedItem
+    {
+        get
+        {
+            if (SelectedGear is not { } gear || !gear.TryPeek(out var item) || item.Sprite?.Equipment is not { } equipment)
+            {
+                return null;
+            }
+            return CanEquip(equipment) ? item : null;
+        }
+    }
+
+    public EquipmentDefinition? Equipment => EquippedItem?.Sprite.Equipment;
+
+    public bool IsEquipmentActive { get; set; }
+
+    /// <summary>Whether the attached equipment is drawn in front of the player (e.g. while climbing, facing away from the viewer) instead of behind.</summary>
+    public bool IsEquipmentInFront { get; private set; }
+
+    /// <summary>
+    /// Positions the selected equipment, which stays the one item held in its gear slot, on the player
+    /// for the current pose and facing: the clip (worn, firing or empty) and the offset and draw side
+    /// come from the item's <c>[Equipment.Offsets]</c> entry <c>{Pose}_{left|right|idle}</c>. An idle (or
+    /// vertically facing) player uses the <c>_idle</c> entry, else the side it last faced. Returns null when
+    /// nothing is equipped.
+    /// </summary>
+    public Body2D? UpdateAttachedEquipment()
+    {
+        if (EquippedItem is not { } item || item.Sprite.Equipment is not { } equipment)
+        {
+            IsEquipmentInFront = false;
+            return null;
+        }
+
+        var clipName = item is Collectable2D { Resource.Remaining: <= 0 } && item.Sprite.Resource?.EmptyClip is { } emptyClip
+            ? emptyClip
+            : IsEquipmentActive && equipment.ActiveClip is { Length: > 0 } activeClip
+                ? activeClip : equipment.WornClip;
+        item.SetClip(clipName);
+
+        var lastSide = LastFacingX < 0 ? "left" : "right";
+        var side = ResolvedFacing switch { Facing.Left => "left", Facing.Right => "right", _ => "idle" };
+        var key = $"{ResolvedPose}_{side}";
+        if (!equipment.AttachmentOffsets.TryGetValue(key, out var attachment))
+        {
+            key = $"{ResolvedPose}_{lastSide}";
+            if (side != "idle" || !equipment.AttachmentOffsets.TryGetValue(key, out attachment))
+            {
+                throw new InvalidOperationException($"Equipment '{item.Sprite.Name}' has no attachment offset for '{ResolvedPose}_{side}'.");
+            }
+        }
+
+        item.Position = new Vector2D(Position.X + attachment.X, Position.Y + attachment.Y);
+        IsEquipmentInFront = attachment.InFront;
+        return item;
+    }
+
+    public bool AllowsMovement(string movement) => Equipment?.AllowedMovement.Contains(movement) ?? true;
+
+    private bool CanEquip(EquipmentDefinition equipment)
+    {
+        var movement = IsClimbing ? "Climb" : IsHanging ? (IsClambering ? "Clamber" : "Hang")
+            : IsSwimming ? "Swim" : IsGrounded ? Stance : null;
+        return movement is null || equipment.AllowedMovement.Contains(movement);
+    }
+
+    public bool TrySelectGear(Gear2D gear)
+    {
+        if (!Gear.Contains(gear))
+        {
+            throw new ArgumentException("The selected gear must be one of the player's own gear slots.", nameof(gear));
+        }
+        if (gear.TryPeek(out var item) && item.Sprite?.Equipment is { } equipment && !CanEquip(equipment))
+        {
+            return false;
+        }
+        SelectedGear = gear;
+        IsEquipmentActive = false;
+        if (Sprite is not null)
+        {
+            UpdatePose();
+        }
+        return true;
+    }
+
     /// <summary>
     /// The gear slot the action key uses (throwing an item, operating a gate with a key, or using a
     /// health pack), shown in the HUD's gear box: the one picked in the gear ring or, until one is
@@ -282,7 +351,7 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
 
     public Player2D()
     {
-        IsStatic = false;
+        MotionMode = MotionMode.Dynamic;
     }
 
     /// <summary>Every pose <see cref="UpdatePose"/> can resolve; a posed player sprite must declare all of them.</summary>
@@ -310,14 +379,15 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
 
     /// <summary>
     /// Resolves and applies the player's pose (see <see cref="IPosedBody"/>) from its current
-    /// pose/climbing/hanging/swimming state - vertical facing (via
+    /// stance, climbing/hanging/swimming state and equipment - vertical facing (via
     /// <see cref="Body2D.ResolveVerticalFacing()"/>, reading <see cref="Body2D.MoveIntentY"/>)
     /// while climbing, since climbing has no horizontal facing at all; horizontal facing (via the
     /// shared <see cref="Body2D.ResolveHorizontalFacing()"/>) from <see cref="Body2D.MoveIntentX"/>
     /// for every other intent-driven pose - the same intent-based rule <see cref="DynamicHazard2D"/>
     /// uses (set from its own patrol-direction decision instead of raw key input), now that both
-    /// bodies share one "facing follows intent, not velocity" mechanism. Swimming is the one
-    /// deliberate exception - see the facing resolution below.
+    /// bodies share one "facing follows intent, not velocity" mechanism. Swimming and flying with a
+    /// replacement airborne pose (a jetpack) are the deliberate exceptions - see the facing
+    /// resolution below and <see cref="ResolveDriftFacing"/>.
     /// </summary>
     public void UpdatePose()
     {
@@ -339,31 +409,53 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
             : !IsGrounded ? "Jump"
             : Stance;
         // Facing is resolved from the player's own raw move input intent (see MoveIntentX),
-        // never from Velocity.X, for every pose except Swim - velocity is influenced by whatever
+        // never from Velocity.X, for every pose except Swim (and an equipment-replaced airborne pose,
+        // see below) - velocity is influenced by whatever
         // the player is standing/riding on (a moving platform's carry, or leftover momentum for a
         // frame or two after leaving one), none of which reflects the player's own facing intent.
         // Swimming has no such platform-carry ambiguity and, unlike every other pose, is
         // deliberately requested by the user to read as "swimming left/right" for as long as
         // there's meaningful horizontal drift/momentum, even while only Up/Down is currently held
         // (e.g. still coasting sideways from an earlier stroke while now thrusting to surface) -
-        // so it intentionally uses the actual horizontal Velocity.X (via the existing
-        // velocity-based ResolveHorizontalFacing(double) overload, otherwise only used for
+        // so it intentionally uses the actual horizontal Velocity.X (via ResolveDriftFacing, which
+        // wraps the velocity-based ResolveHorizontalFacing(double) overload, otherwise only used for
         // climbing's vertical axis) rather than raw intent, falling back to vertical facing only
-        // once horizontal speed decays below GameDefaults.SwimHorizontalFacingDeadzone - i.e.
+        // once horizontal speed decays below GameDefaults.HorizontalFacingVelocityDeadzone - i.e.
         // genuinely moving (near-)straight up/down with no material horizontal component at all.
         var facing = IsClimbing ? ResolveVerticalFacing()
-            : IsSwimming ? (Math.Abs(Velocity.X) > GameDefaults.SwimHorizontalFacingDeadzone
-                ? ResolveHorizontalFacing(Velocity.X)
-                : ResolveVerticalFacing())
+            : IsSwimming ? ResolveDriftFacing(fallback: ResolveVerticalFacing())
             : ResolveHorizontalFacing();
         if (MoveIntentX != 0)
         {
             LastFacingX = Math.Sign(MoveIntentX);
         }
 
+        if (Equipment?.PoseReplacements.TryGetValue(resolvedPose, out var replacement) == true)
+        {
+            resolvedPose = replacement;
+            // A replaced airborne pose (flying with a jetpack) has no platform carry to mislead
+            // velocity, so like swimming it keeps facing the way it is still drifting after the
+            // key is released; pressing a direction always wins, and below the deadzone it
+            // faces the viewer.
+            if (MoveIntentX == 0)
+            {
+                facing = ResolveDriftFacing(fallback: Facing.Idle);
+            }
+        }
         SetPose(Sprite, resolvedPose, facing);
         ResolvedPose = resolvedPose;
+        ResolvedFacing = facing;
     }
+
+    /// <summary>
+    /// Left or right by the actual horizontal <see cref="Body2D.Velocity"/> (shared by swimming and
+    /// jetpack flight, which have no platform carry to mislead it), or <paramref name="fallback"/>
+    /// once the speed is inside <see cref="GameDefaults.HorizontalFacingVelocityDeadzone"/>.
+    /// </summary>
+    private Facing ResolveDriftFacing(Facing fallback) =>
+        Math.Abs(Velocity.X) > GameDefaults.HorizontalFacingVelocityDeadzone
+            ? ResolveHorizontalFacing(Velocity.X)
+            : fallback;
 
     /// <summary>Style of the climbable grabbed when the current climb began; kept so crossing another style mid-climb doesn't switch pose.</summary>
     private ClimbStyle? _gripClimbStyle;
@@ -376,11 +468,14 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
     }
 
     /// <summary>
-    /// The pose actually being shown after <see cref="UpdatePose"/> resolved it ("Walk", "Crawl",
-    /// "Jump", "Climb", "Shimmy", "Hang", "Clamber" or "Swim"), as opposed to <see cref="Stance"/>, which only ever
-    /// holds "Walk"/"Crawl". Used to pick the pose's own movement sound.
+    /// The pose selected by <see cref="UpdatePose"/> from movement state and equipment, as opposed
+    /// to <see cref="Stance"/>, which holds "Walk" or "Crawl". Used to select the sprite clip,
+    /// collision shape, attachment offset and movement sound.
     /// </summary>
     public string ResolvedPose { get; private set; } = "Walk";
+
+    /// <summary>The facing <see cref="UpdatePose"/> resolved for the current pose; left, right, up, down or idle.</summary>
+    public Facing ResolvedFacing { get; private set; } = Facing.Idle;
 
     /// <summary>
     /// What the player's limbs push against: the climbable/hangable it grips (including that

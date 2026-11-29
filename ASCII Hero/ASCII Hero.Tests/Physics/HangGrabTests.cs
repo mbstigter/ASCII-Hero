@@ -106,7 +106,7 @@ public sealed class HangGrabTests
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "RopesAndVines");
         var player = world.Player;
-        var hangable = world.Objects.First(body => body.IsStatic && body.IsHangable && body.GetCarryVelocity().X == 0);
+        var hangable = world.Objects.First(body => body.IsImmovable && body.IsHangable && body.GetCarryVelocity().X == 0);
         hangable.Friction = friction;
         var hangableRect = hangable.CollisionRects.OrderBy(rect => rect.Top).First();
         var playerRects = player.CollisionRects;
@@ -289,7 +289,7 @@ public sealed class HangGrabTests
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "RopesAndVines");
         var player = world.Player;
-        var pipe = world.Objects.First(body => body.IsStatic && body.IsHangable && body.GetCarryVelocity().X == 0);
+        var pipe = world.Objects.First(body => body.IsImmovable && body.IsHangable && body.GetCarryVelocity().X == 0);
         world.Objects.RemoveAll(body => body != player && body != pipe);
         player.Friction = 1;
         pipe.Friction = friction;

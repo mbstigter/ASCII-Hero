@@ -36,7 +36,8 @@ prerendering - using its own `wwwroot/index.html` (separate from the host's
 `RootComponents` registration added to the client's `Program.cs`. A GitHub
 Actions workflow (`.github/workflows/deploy-gh-pages.yml`) selects the .NET 10
 SDK, restores the WebAssembly workload needed for AOT, and publishes this
-standalone build to GitHub Pages on every push to `master`.
+standalone build to GitHub Pages on every push to `master`. The world-selection
+screen displays the client project's version and, when available, a short commit ID.
 
 Start-up shows a green "Loading..." message throughout: first from `index.html`, then (once
 `Home.razor` mounts) from an overlay in `Home.razor` that stays until `GameLoop.StartAsync`
@@ -115,18 +116,22 @@ palettes, materials) from disk/HTTP into in-memory game objects.
   `Global/Settings.ini` `[Gear]`, requesting its `icon` clip, to the same
   per-asset clip union it collects for world placements, so each gear icon is
   loaded once and shared by the HUD box and ring. An asset's optional
-  `[ClipFolders]` section (see docs/AssetFormat.md §2.7) lets a busy multi-stance
-  asset (e.g. `Player`) group its clips' files into per-stance subfolders
+  `[ClipFolders]` section (see docs/AssetFormat.md §2.7) lets a busy multi-pose
+  asset (e.g. `Player`) group its clips' files into per-pose subfolders
   instead of one flat folder - purely a file-layout convenience, invisible
   to every other caller/consumer of a loaded clip. A clip with a `TintColor`
   but no `_characters.txt` loads as one blank cell (a glow-only effect,
   e.g. an enemy's `hurt`); any other clip without one fails to load.
+- **`EquipmentDefinition` / `ResourceDefinition` / `ThrustDefinition`** - parse
+  sprite-authored movement permissions, pose replacements, attachment offsets, resource
+  capacity and continuous thrust. Equipment clips are loaded with the sprite; world
+  loading checks player poses and offsets, and thrust requires equipment and a resource.
 - **`SpriteAsset` / `SpriteClip` / `SpriteFrame`** - the in-memory result of
   loading, and the game's one representation of "what a game object looks
   like": a `SpriteAsset` is one named asset (e.g. `Player`, `Ball`) holding
   every clip it defines (e.g. `walk_idle`, `walk_left`) plus asset-wide
   metadata (its own empty-char, default colors, optional
-  stance/facing map). A `SpriteClip` is one named clip, holding one or more
+  pose/facing map). A `SpriteClip` is one named clip, holding one or more
   `SpriteFrame`s in sequence plus resolved animation timing (duration, loop
   mode, default start frame) and its tile axis (from `[Layout.{clip}]`,
   falling back to `[Layout]`). A `SpriteFrame` is the actual drawable/
@@ -185,7 +190,7 @@ The live game state and the entity types that make it up.
   grouped at the end of `Body2D.cs`) - the base class for anything living in the world at
   a floating-point position, backed by a loaded sprite frame. Derives its size and
   collision shape once from the active frame's actual (non-empty) glyph data, handles
-  animation frame advancement and stance/facing pose switching, and exposes the
+  animation frame advancement and pose/facing switching, and exposes the
   per-instance `IsPassable`/`IsClimbable`/`IsHangable` flags that let any static placement
   opt into those behaviors without a dedicated subclass, plus `ConveyorVelocity` (a moving
   surface on a body that stays put, e.g. a conveyor or running rope) and
@@ -196,7 +201,7 @@ The live game state and the entity types that make it up.
   - `Player2D` - the player-controlled character; implements the mover,
 	gravity, collector, and killer capabilities (below), plus the climbing
 	(`IClimberBody`) and hanging (`IHangerBody`) capabilities (see Physics
-	below), plus `IPosedBody` (its `UpdatePose()` resolves stance+facing from
+	below), plus `IPosedBody` (its `UpdatePose()` resolves pose and facing from
 	its own state, called explicitly by `PhysicsSystem.Step` rather than
 	through the generic per-frame dispatch below) and `IMotorBody` (its
 	locomotion "motor" force, computed each frame by `PhysicsSystem.
@@ -236,14 +241,14 @@ The live game state and the entity types that make it up.
   - `DynamicObject2D` - a non-player object driven by velocity and,
 	optionally, gravity, bouncing off world bounds/platforms according to its
 	restitution (e.g. the bouncing ball).
-  - `KinematicObject2D` - a static-for-collision-response (`IsStatic`) body
+  - `KinematicObject2D` - an immovable (`IsImmovable`, `MotionMode.Kinematic`) body
 	(e.g. a moving platform) that still implements `IPhysicsBody` with a
 	real, self-driven `Velocity` - a "kinematic body" in the usual
 	physics-engine sense: it drives its own prescribed motion every frame via
 	`Move(deltaSeconds)` (never gravity/force integration), and other bodies
 	collide against/are carried by it, but it is never itself pushed,
 	bounced, or halted by anything it touches (see `CollisionSystem` and
-	`Body2D.IsStatic`). Supports independent optional per-axis back-and-forth
+	`Body2D.IsImmovable`). Supports independent optional per-axis back-and-forth
 	patrol (`PatrolMinX`/`PatrolMaxX`/`PatrolSpeedX`,
 	`PatrolMinY`/`PatrolMaxY`/`PatrolSpeedY` - either, both, or neither axis
 	may be configured) at a prescribed velocity that eases to rest at each
@@ -257,20 +262,36 @@ The live game state and the entity types that make it up.
 	(and animate through) its sprite's directional clips (e.g.
 	`move_left`/`move_right`) from
 	behavior is not yet implemented.
-  - `Collectable2D` - a static, non-solid item whose `Type` determines what
-	happens when a collector touches it (`CollectableType`: `Ring`/`Diamond`/
-	`Checkpoint`/`WorldEnd`/`Key`/`HealthPack`, set from the placement's optional
-	`Type` ini key; absent = inert) - see `InteractionHandler.OnCollected` for
-	per-type pickup behavior. A health pack is stored in the player's `HealthPack`
-	gear slot, then consumed whole by an action-key press when the player is hurt.
+  - `Collectable2D` - a non-solid item whose `MotionMode` is Static by default, Dynamic
+	(it falls and settles, can sleep) for the refillable `JetPack`/`Container` Types or an
+	optional `Motion = Dynamic` placement key, or `Attached` while held in a `Gear2D` slot.
+	Its `Type` determines what happens when a
+	collector touches it (`CollectableType`: `Ring`/`Diamond`/`Checkpoint`/`WorldEnd`/`Key`/
+	`HealthPack`/`JetPack`/`Container`/`Resource`, set from
+	the placement's optional `Type` ini key; absent = inert) - see `InteractionHandler.OnCollected`.
+	`ItemResource` retains each item's remaining resource. Matching one-shot supplies refill
+	a carried container with room; refillable container slots hold at most one item. An item
+	is one instance for its whole life and lives in exactly one place, `World.Objects` or a
+	gear slot (`Gear2D.Add` calls `Attach`). A used health pack becomes spent (`Spend`: not
+	collectable, passable, plays its empty clip) and is added back to the world. Q invokes
+	`World2D.TryDropContainer`: the container (empty ones too) is `Drop`ped (Dynamic, showing its
+	world clip or its empty clip, `IsAwaitingSeparation`) and becomes collectable again after
+	separating from the player, so it can be refilled. A spent or dropped item draws `DrawLayer.Behind`.
+	These world objects survive cached sub-world transitions. An equipped collectable with
+	thrust consumes resource while action is held; its use sound is queued once at activation.
+	Depletion retains the item and its restrictions, and displays its empty clip. Equipment
+	permissions gate movement and select replacement player poses; the selected item itself
+	is placed by `Player2D.UpdateAttachedEquipment` (clip, `{Pose}_{left|right|idle}` offset,
+	and `IsEquipmentInFront`), animated by `AnimationSystem` and drawn by `WorldRenderer`
+	immediately before or after the player, without collision.
 	`Checkpoint`/`WorldEnd` typically set `EffectPersists = true` so their pickup
 	effect remains in the removed collectable's place as a permanent "already used"
-	marker, the same way a killed hazard's effect can persist as a husk (a killed
-	`DynamicHazard2D` instead leaves a `CorpseObject2D`, a passable gravity-affected
-	body that drops to the floor).
+	marker, the same way a killed hazard can stay behind as remains (see
+	`IKillableBody.Defeat`: the killed hazard itself stays as harmless, passable remains; a
+	defeated kinematic hazard becomes Static and a defeated `DynamicHazard2D` keeps falling).
   - `EffectInstance2D` - a purely cosmetic, non-collidable body that plays a
 	short visual effect clip (a pickup fade, a kill "crumble") and then
-	either self-removes or persists as a permanent decorative husk. An
+	either self-removes or persists as a permanent decorative marker. An
 	effect may follow a target body (the player's own effects always do),
 	staying at its clip's offset and optionally tinting the target.
   - **Capability interfaces** - behavior is selected by interface, never by concrete type; a
@@ -279,10 +300,11 @@ The live game state and the entity types that make it up.
   real per-instance state:
   - `IPhysicsBody` - participates in physics integration and collision
 	(position, velocity, size, grounded state, collision shape).
-  - `IGravityAffected` - can optionally opt out of gravity via a
-	`GravityAffected` flag.
+  - `IGravityAffected` - marks a force-integrated dynamic body and exposes its
+	`GravityAffected` toggle, which defaults to true. Kinematic bodies omit the
+	capability because prescribed motion controls them.
   - `IMediumAffected` - can optionally opt out of ambient-medium buoyancy/
-	drag via a `MediumAffected` flag, mirroring `IGravityAffected`. Every
+	drag via a `MediumAffected` flag. Every
 	`Body2D` still has its `CurrentMedium` resolved and exposed each frame
 	regardless (see `PhysicsSystem` below) - only the force application
 	itself is gated on this capability.
@@ -308,13 +330,16 @@ The live game state and the entity types that make it up.
 	caps only limit force and never toggle an axis. With `PatrolStayOnPlatform`
 	the X range is refreshed each frame from the static/kinematic solid in the
 	body's `SurfaceBottom` contacts (last range kept while airborne).
-  - `IPosedBody` - resolves and applies its own sprite pose (stance +
-	facing) once per frame via `UpdatePose()`, called by `PhysicsSystem` after
+  - `IPosedBody` - resolves and applies its own sprite pose and facing
+	once per frame via `UpdatePose()`, called by `PhysicsSystem` after
 	velocity/position are integrated for the frame (mirroring how a body owns
 	`IPatrolBody.UpdatePatrolDirection()` while `PhysicsSystem` only calls it
 	at the right moment). `Body2D.ResolveHorizontalFacing(velocityX)` is the
 	one shared rule every horizontally-facing implementer (`Player2D`,
-	`DynamicHazard2D`) derives `Facing.Left`/`Right`/`Idle` from.
+	`DynamicHazard2D`) derives `Facing.Left`/`Right`/`Idle` from. `Player2D`
+	faces by input intent, except swimming and a jetpack's airborne pose, which
+	follow the actual drift via `ResolveDriftFacing` (deadzone
+	`GameDefaults.HorizontalFacingVelocityDeadzone`).
   - `IHazardBody` - damages the player on contact by its `Damage` (default
 	1 = a full bar); the actual damage is applied by
 	`InteractionHandler.OnHazardHit`, which deducts it from
@@ -350,7 +375,7 @@ The live game state and the entity types that make it up.
 	`World2D.ParseGearSlots` and carried over between worlds. `World2D.LoadAsync` loads the
 	configured asset's `icon` clip through `SpriteLoader`; `Gear2D.LoadIcon` validates the one-row,
 	one-to-three-cell icon and its `EmptyChar`/`^` color layers. The slot holds the picked-up
-	`ThrowableObject2D` instances, `Key2D` keys, or stored `HealthPack` collectables themselves,
+	`ThrowableObject2D` instances, `Key2D` keys and collectable gear instances themselves,
 	and is always shown in the gear ring. `Player2D.SelectedGear` is the slot chosen in the gear
 	ring, or the first slot until one is chosen.
   - `IEffectTrigger` - can optionally name a cosmetic effect clip
@@ -437,9 +462,9 @@ The live game state and the entity types that make it up.
   duplicating a simultaneous airborne transition. Also resolves the player's stance - the stored, deliberately chosen
   upright/stretched (`Walk`) vs. compact (`Crawl`, shown as `Clamber` while hanging)
   choice, `Player2D.Stance`, toggled by input on the ground only and forced back to `Walk`
-  whenever airborne without a climb/hang grip - and its pose, the displayed result
-  (`Player2D.ResolvedPose`, derived each frame by `UpdatePose` from the stance plus the
-  situation: Climb, Hang/Clamber, Swim, or a visual-only "Jump" pose while airborne). It
+  whenever airborne without a climb/hang grip - and its pose, the resolved sprite state
+  (`Player2D.ResolvedPose`, derived by `UpdatePose` from stance, situation and equipment:
+  Climb, Hang/Clamber, Swim, or Jump while airborne, potentially replaced by an item pose). It
   engages climbing/hanging (via `IClimberBody`/`IHangerBody`, generically) from the
   previous frame's `IsTouchingClimbable`/`IsTouchingHangable` (set by `CollisionSystem`):
   climbing requires a deliberate up/down key press while touching a climbable surface
@@ -478,10 +503,10 @@ The live game state and the entity types that make it up.
   `Shimmy` when the gripped surface's `ClimbStyle` is `Shimmy` and the sprite declares that
   pose (see `Player2D.ResolveClimbPose`). Both climbing and hanging resolve their own dedicated poses
   instead of the "Jump" swap - `Climb` (whose `Facing` is resolved along the vertical axis
-  instead of horizontal, since it's a vertically-moving stance - see
-  `SpriteAsset.Facing`/`StanceDefinition` - so its `Idle`/`Up`/`Down` clips distinguish
+  instead of horizontal, since it's a vertically-moving pose - see
+  `Facing`/`PoseDefinition` - so its `Idle`/`Up`/`Down` clips distinguish
   idle head-sway from actually climbing purely from whether up/down is currently held, the
-  same role `Left`/`Right` play for every horizontally-moving stance) and
+  same role `Left`/`Right` play for every horizontally-moving pose) and
   `Hang`/`Clamber`.
 - **`CollisionSystem`** - resolves axis-aligned bounding box collisions:
   moving bodies against solid static terrain, moving bodies against each
@@ -688,13 +713,13 @@ The live game state and the entity types that make it up.
   current viewport rect, so a world larger than the viewport doesn't do
   per-cell work for the off-screen portion every frame; physics, collision,
   and animation are unaffected by this and keep simulating every body
-  regardless of visibility. Game objects are drawn in two passes - every
-  static body first, then every non-static body - rather than in
-  `world.Objects`' own order (just the placement grid's row-by-row scan
-  order), so a static body (e.g. a passable body of water) can never paint
-  over a mover (a ball, the player, a hazard) that happens to be placed
-  earlier in the grid than it; `Passable` only ever affects collision, never
-  draw order. An optional per-world foreground layer (`World2D.ForegroundChars`/
+  regardless of visibility. Game objects are drawn in two passes by `Body2D.DrawLayer`:
+  `Behind` bodies first (terrain, collectables, spent and dropped items), then `Normal` bodies
+  (movers, the player). Within each pass their `world.Objects` order is retained, so static
+  water cannot paint over a mover and a spent item cannot cover the player. The player's
+  attached equipment is drawn immediately before or after the player (`IsEquipmentInFront`).
+  `Passable` only affects collision, not draw order.
+  An optional per-world foreground layer (`World2D.ForegroundChars`/
   `ForegroundFore`/`ForegroundBack`, mirroring the background layer but empty
   by default) is then drawn last, on top of every object regardless of
   static/mover - purely visual decoration (prison bars, foliage overhang, ...)
@@ -785,14 +810,13 @@ The live game state and the entity types that make it up.
   measured by the browser), resizes the canvas element to
   `columns/rows * cellSize`, and draws a frame's glyphs. No other game code
   talks to JavaScript directly.
-- **`InputState`** - tracks which keyboard keys are currently held down and exposes them
-  as game-oriented queries (`IsLeftKeyDown`, `IsUpKeyDown`, etc.), so gameplay code never
-  depends on raw DOM key codes. Two full, independent key sets are supported for local
-  co-op/preference - "Player 1" (arrow keys + `Space`, action `Enter`) and "Player 2"
-  (`WASD` + `Left Ctrl`, action `E`) - rather than one shared movement set plus one shared
-  jump key. `IsUpKeyDown` and `IsJumpKeyDown` are deliberately never combined into one
-  query anywhere, even for the ordinary ground jump - see `PhysicsSystem` above for why
-  (`Hang`/`Climb` both need to tell "pull in"/"climb" apart from "let go and launch").
+- **`KeyBindingsPreset`** - loads and validates the ordered control presets in
+  `Global/Settings.ini`, including the labels and physical keyboard codes advertised
+  for each gameplay function.
+- **`InputState`** - tracks held keyboard codes and exposes game-oriented queries.
+  The selected preset supplements always-active WASD, arrow keys, Space and Tab;
+  Enter additionally confirms menus. `IsUpKeyDown` and `IsJumpKeyDown` remain
+  separate, so `Hang`/`Climb` can distinguish pulling in from launching.
 
 ### Audio
 
@@ -815,9 +839,10 @@ The live game state and the entity types that make it up.
   currently selected, how many thumbnail slots are visible, and the scrolled
   window (`ScrollOffset`) that keeps the selection centered in the middle
   slot once there are enough worlds on both sides. Edge-triggers Left/Right
-  (so holding the key doesn't repeat every frame) and exposes `Confirmed`
-  once the action key is pressed. Also keeps `TitleScrollSeconds`, the time
-  since the current selection was made (reset on every selection change).
+  for worlds and Up/Down for the ordered control presets (wrapping in either
+  direction), applies the chosen preset to `InputState`, and exposes `Confirmed`
+  when a confirm key is pressed. The choice persists until page reload. Also keeps
+  `TitleScrollSeconds`, reset on each world selection change.
 
 - **`GearRingScreen`** - state and input for the gear ring (`GameMode.GearRing`): the
   gear slots on the ring, the highlighted `SelectedIndex` and how long it has stood still
@@ -876,11 +901,13 @@ The live game state and the entity types that make it up.
    - Loads every world's lightweight `WorldSummary` up front via
 	 `WorldCatalog.LoadAllAsync` (reading `Global/Worlds.ini` for the world
 	 list, then each world's title + thumbnail only, not a full `World2D`).
+   - Loads and validates the control presets from `Global/Settings.ini` and
+	 selects the first; their control labels must fit the configured viewport.
    - Initializes `CanvasBridge`, which sets up the canvas at the configured
 	 `[Render]` cell size and returns it as `CellMetrics`.
    - Builds the initial `WorldSelectScreen` (how many thumbnail slots fit the
-	 viewport width, defaulting
-	 and puts `GameLoop` into its `WorldSelecting` `GameMode`.
+	 viewport width and the first configured control preset) and puts `GameLoop`
+		into its `WorldSelecting` `GameMode`.
 4. From here, `OnFrame` drives the world-selection screen (see below) until
    the player confirms a world, at which point `GameLoop` switches to its
    `LoadingWorld` `GameMode`, creates a `UIBar` sized to
@@ -953,8 +980,7 @@ large jumps after e.g. a tab switch):
    to `WorldEnd` for `GameLoop` to act on. Collectables (and hazards) with an
    effect clip (e.g. a
    collectable with `EffectPersists = true`) spawn their pickup effect as a
-   permanent husk in their place, the same way a killed hazard's effect can
-   persist. `World2D.ApplyPendingRemovals`
+   permanent marker in their place. `World2D.ApplyPendingRemovals`
    (removes anything queued for removal - a picked-up collectable, a killed hazard, an expired
    effect - deferred from the systems above so nothing mutates the object
    list mid-iteration) likewise runs after every fixed step, not just once
@@ -978,7 +1004,7 @@ large jumps after e.g. a tab switch):
    runs once per real frame, for the same reason as Animation above.
 4. **Render** - `WorldRenderer.BuildFrame` converts the current world and camera view into
    a flat glyph list - culled to the camera's current viewport rect (see Rendering above)
-   - in background, static-object, non-static-object, foreground order. `GameLoop.OnFrame`
+   - in the same Behind / Normal / foreground draw order described under Rendering above. `GameLoop.OnFrame`
    then appends the HUD's own glyphs (`UIRenderer.AddFrame`/`AddLabel`/`AddBar` for
    `_hudBox`/ `_hudText`/`_hudBar`) to that same list, so the HUD is always drawn last -
    on top of the foreground layer and everything else - before
@@ -990,14 +1016,15 @@ large jumps after e.g. a tab switch):
    `World2D.Player.Lives`/`.Rings`/`.Score` on its first row; its second row is a
    "Health:" caption followed by the `_hudBar` gauge (`Player2D.Health`). A separate gear
    box (`_hudGearBox`/`_hudGearLabel`) right of the HUD box always shows
-   `Player2D.SelectedGear`'s `icon` clip in the normal interface tint and a dimmed `x` count;
-   keys and health packs are gear too. Pressing `Tab` during play switches to `GameMode.GearRing`: like `ConfirmExit`,
+   `Player2D.SelectedGear`'s `icon` clip in the normal interface tint and a dimmed `x` count,
+   or the selected item's resource percentage or amount as configured. Pressing `Tab` during play switches to `GameMode.GearRing`: like `ConfirmExit`,
    the frozen world frame is redrawn, with the HUD and `GearRingRenderer.AddRing` on top, while
-   `GearRingScreen.Update` handles the keys; releasing `Tab` sets `Player2D.SelectedGear` as the
-   ring starts closing, and once it has closed the action, Escape and gear ring key edges are
-   re-seeded from the held keys and `Playing` resumes. A later fresh action-key press uses one
-   selected health pack to refill health, unless already full; selecting the pack alone never
-   consumes it. A dev/testing FPS overlay (`InputState.IsFpsToggleKeyDown`, bound to `F`) can be
+   `GearRingScreen.Update` handles the keys; releasing `Tab` selects compatible gear as the
+   ring starts closing (an incompatible selection plays `CannotEquip` and retains the old slot).
+   Once it has closed the action, Escape and gear ring key edges are re-seeded from the held
+   keys and `Playing` resumes. A later fresh action-key press uses one
+   selected health pack to restore up to its resource amount, unless already full; selecting
+   the pack alone never consumes it. A dev/testing FPS overlay (`InputState.IsFpsToggleKeyDown`, bound to `F`) can be
    toggled on top of the HUD, showing a smoothed frames-per-second reading computed each
    frame from that frame's own raw, unclamped elapsed time (not the fixed
    Physics/Collision step size), right-aligned using the rendered text's own length

@@ -28,15 +28,15 @@ public class WorldRenderer
         var viewRight = camera.Position.X + viewportWidthCells;
         var viewBottom = camera.Position.Y + viewportHeightCells;
 
-        // Draw every static body (terrain, water, platforms, ...) before any non-static one
-        // (the player, balls, hazards, ...), regardless of each one's order in world.Objects
+        // Draw every Behind body (terrain, water, platforms, collectables, spent items, ...) before any
+        // Normal one (the player, balls, hazards, ...), regardless of each one's order in world.Objects
         // (itself just the placement grid's row-by-row scan order) - otherwise a static body
         // placed later in the grid than a mover it overlaps (e.g. a passable body of water
         // beneath balls dropped above it) would paint over that mover's glyphs every frame,
         // even though Passable only ever affects collision, never draw order.
         foreach (var body in world.Objects)
         {
-            if (!body.IsStatic)
+            if (body.DrawLayer != DrawLayer.Behind)
             {
                 continue;
             }
@@ -55,7 +55,7 @@ public class WorldRenderer
 
         foreach (var body in world.Objects)
         {
-            if (body.IsStatic)
+            if (body.DrawLayer != DrawLayer.Normal)
             {
                 continue;
             }
@@ -66,7 +66,17 @@ public class WorldRenderer
                 continue;
             }
 
+            var attachedEquipment = (body as Player2D)?.UpdateAttachedEquipment();
+            var equipmentInFront = (body as Player2D)?.IsEquipmentInFront == true;
+            if (attachedEquipment is not null && !equipmentInFront)
+            {
+                AddGameObjectGlyphs(glyphs, attachedEquipment, world, camera);
+            }
             AddGameObjectGlyphs(glyphs, body, world, camera);
+            if (attachedEquipment is not null && equipmentInFront)
+            {
+                AddGameObjectGlyphs(glyphs, attachedEquipment, world, camera);
+            }
         }
 
         AddForegroundGlyphs(glyphs, world, camera, viewportWidthCells, viewportHeightCells);

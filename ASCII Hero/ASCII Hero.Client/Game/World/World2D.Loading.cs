@@ -263,6 +263,35 @@ public partial class World2D
             throw new FormatException($"World '{displayName}' has no unnamed player placement; exactly one is required.");
         }
 
+        foreach (var asset in spriteCache.Values)
+        {
+            if (asset.Equipment is not { } equipment)
+            {
+                continue;
+            }
+
+            var poses = new HashSet<string>(equipment.AllowedMovement, StringComparer.OrdinalIgnoreCase) { "Walk", "Jump" };
+            if (poses.Contains("Climb") && world.Player.Sprite.Poses?.ContainsKey("Shimmy") == true)
+            {
+                poses.Add("Shimmy");
+            }
+            foreach (var basePose in poses)
+            {
+                var pose = equipment.PoseReplacements.TryGetValue(basePose, out var replacement) ? replacement : basePose;
+                if (world.Player.Sprite.Poses?.ContainsKey(pose) != true)
+                {
+                    throw new FormatException($"Equipment '{asset.Name}' requires missing player pose '{pose}'.");
+                }
+                foreach (var direction in new[] { "left", "right" })
+                {
+                    if (!equipment.AttachmentOffsets.ContainsKey($"{pose}_{direction}"))
+                    {
+                        throw new FormatException($"Equipment '{asset.Name}' requires an attachment offset for '{pose}_{direction}'.");
+                    }
+                }
+            }
+        }
+
         // Player participates in the generic Objects list alongside every other body.
         world.Objects.Add(world.Player);
 
@@ -400,10 +429,6 @@ public partial class World2D
         var isPlayer = kind == "Player" && section.Text("Entry") is null;
         var isHazard = kind is "StaticHazard" or "KinematicHazard" or "DynamicHazard";
         RequireSoundKind("CollectSound", kind is "Collectable" or "ThrowableObject");
-        RequireSoundKind("UseSound", kind == "ThrowableObject" ||
-            (kind == "Collectable" && section.Text("Type") is { } collectableTypeText
-                && (string.Equals(collectableTypeText, "Key", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(collectableTypeText, "HealthPack", StringComparison.OrdinalIgnoreCase))));
         RequireSoundKind("HitSound", kind == "ThrowableObject");
         RequireSoundKind("OperateSound", kind is "Switch" or "Gate" or "Device" or "FlowZone" or "KinematicObject");
         RequireSoundKind("HurtSound", isPlayer || isHazard);
@@ -413,6 +438,11 @@ public partial class World2D
 
         var span = section.PositiveInt("Span") ?? 0;
         var (sprite, clipName, frameIndex, effects) = ResolveSprite(world, section, spriteCache, syntheticSpriteCache);
+        var collectableTypeText = section.Text("Type");
+        RequireSoundKind("UseSound", kind == "ThrowableObject" ||
+            (kind == "Collectable" && (sprite.Thrust is not null
+                || string.Equals(collectableTypeText, "Key", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(collectableTypeText, "HealthPack", StringComparison.OrdinalIgnoreCase))));
 
         if (kind == "Player")
         {
@@ -447,6 +477,10 @@ public partial class World2D
         }
 
         var linkName = section.Text("Link");
+        if (kind != "Collectable" && section.Text("Motion") is not null)
+        {
+            throw section.Error($"is a {kind} and cannot have 'Motion'; only a Collectable can choose its motion");
+        }
         var lockName = section.Text("Lock");
         var onClipName = section.Text("ClipWhenOn");
         var initialOn = string.Equals(section.Text("InitialState"), "On", StringComparison.OrdinalIgnoreCase);
@@ -514,7 +548,7 @@ public partial class World2D
 
             case "DynamicObject":
                 var dynamicObject = new DynamicObject2D();
-                dynamicObject.Spawn(sprite, clipName, frameIndex, position, initialVelocity, gravityAffected, span);
+                dynamicObject.Spawn(sprite, clipName, frameIndex, position, initialVelocity, span);
                 ConfigureDynamicPatrol(world, dynamicObject, section);
                 body = dynamicObject;
                 break;
@@ -532,7 +566,7 @@ public partial class World2D
                     UseSoundName = section.Text("UseSound"),
                     EffectClipName = effects.Effect,
                 };
-                throwable.Spawn(sprite, clipName, frameIndex, position, initialVelocity, gravityAffected, span);
+                throwable.Spawn(sprite, clipName, frameIndex, position, initialVelocity, span);
                 body = throwable;
                 break;
 
@@ -550,7 +584,7 @@ public partial class World2D
                     HurtEffectClipName = effects.Hurt,
                     HurtSoundName = hurtSoundName,
                 };
-                dynamicHazard.Spawn(sprite, clipName, frameIndex, position, initialVelocity, gravityAffected, span);
+                dynamicHazard.Spawn(sprite, clipName, frameIndex, position, initialVelocity, span);
                 ConfigureDynamicPatrol(world, dynamicHazard, section);
                 body = dynamicHazard;
                 break;
@@ -612,10 +646,49 @@ public partial class World2D
                 CollectableType? collectableType = Enum.TryParse<CollectableType>(section.Text("Type"), ignoreCase: true, out var parsedType)
                     ? parsedType
                     : null;
-                var collectable = collectableType == CollectableType.Key
+                Collectable2D collectable = collectableType == CollectableType.Key
                     ? new Key2D { LockName = lockName }
                     : new Collectable2D();
+                if (collectableType is CollectableType.HealthPack or CollectableType.JetPack && sprite.Resource is null)
+                {
+                    throw section.Error("requires [Resource] settings on its sprite");
+                }
+                if (collectableType == CollectableType.JetPack && (sprite.Equipment is null || sprite.Thrust is null))
+                {
+                    throw section.Error("requires [Equipment] and [Thrust] settings on its sprite");
+                }
+                if (collectableType == CollectableType.HealthPack && sprite.Resource?.EmptyClip is null)
+                {
+                    throw section.Error("requires [Resource] EmptyClip on its sprite");
+                }
+                if (collectableType == CollectableType.Resource)
+                {
+                    collectable.SupplyType = section.Required("ResourceType");
+                    collectable.SupplyAmount = section.FiniteNonNegativeNumber("Amount")
+                        ?? throw section.Error("requires a positive 'Amount'");
+                    if (collectable.SupplyAmount <= 0)
+                    {
+                        throw section.Error("requires a positive 'Amount'");
+                    }
+                }
+                if (collectableType is CollectableType.JetPack or CollectableType.Container && sprite.Resource?.Type is null)
+                {
+                    throw section.Error("requires a replenishable [Resource] Type");
+                }
+                collectable.ContainerGearName = collectableType switch
+                {
+                    CollectableType.Container => section.Required("Gear"),
+                    CollectableType.JetPack => nameof(CollectableType.JetPack),
+                    _ => null
+                };
                 collectable.Spawn(sprite, clipName, frameIndex, position, collectableType, span);
+                // Items that can be dropped again start out able to fall and settle; others stay where placed.
+                var motionText = section.Text("Motion");
+                collectable.SetMotion(motionText is null
+                    ? collectableType is CollectableType.JetPack or CollectableType.Container ? MotionMode.Dynamic : MotionMode.Static
+                    : Enum.TryParse<MotionMode>(motionText, ignoreCase: true, out var parsedMotion) && Enum.IsDefined(parsedMotion) && parsedMotion != MotionMode.Attached
+                        ? parsedMotion
+                        : throw section.Error($"has unknown Motion '{motionText}' (expected Static, Kinematic or Dynamic)"));
                 collectable.UseSoundName = section.Text("UseSound");
                 collectable.EffectClipName = effects.Effect;
                 collectable.EffectPersists = effectPersists;
@@ -631,6 +704,11 @@ public partial class World2D
         if (body is not Gate2D)
         {
             body.IsPassable = section.Flag("Passable", fallback: kind is "StaticHazard" or "KinematicHazard" or "TimedHazard" or "Collectable" or "Switch" or "FlowZone" or "Portal");
+        }
+
+        if (body is DynamicObject2D or Collectable2D)
+        {
+            body.GravityAffected = gravityAffected;
         }
 
         body.CollectSoundName = section.Text("CollectSound");
@@ -656,7 +734,7 @@ public partial class World2D
         body.IsMediumCandidate = section.Flag("Medium");
         // A moving surface belongs to an object that stays in place (or follows a fixed path); a
         // movable object's surface already moves with the object itself.
-        if (!body.IsStatic && (section.Values.ContainsKey("ConveyorDirection") || section.Values.ContainsKey("ConveyorSpeed")))
+        if (body.IsDynamic && (section.Values.ContainsKey("ConveyorDirection") || section.Values.ContainsKey("ConveyorSpeed")))
         {
             throw section.Error($"is a {kind} and cannot have 'ConveyorDirection' or 'ConveyorSpeed'; only objects that stay in place or follow a fixed path can have a moving surface");
         }

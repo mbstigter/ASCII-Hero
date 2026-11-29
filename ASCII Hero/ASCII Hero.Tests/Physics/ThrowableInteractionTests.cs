@@ -93,7 +93,7 @@ public sealed class ThrowableInteractionTests
 
         Resolve(world);
 
-        Assert.DoesNotContain(snake, world.Objects);
+        Assert.IsTrue(snake.IsDefeated);
     }
 
     [TestMethod]

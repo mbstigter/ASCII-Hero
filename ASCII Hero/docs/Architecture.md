@@ -97,9 +97,11 @@ core's own force/collision/medium math.
   (`CombineFriction`/`CombineRestitution`, see docs/Decisions.md), with no
   bounce below a small resting impact speed.
 - Every moving body — the player included — integrates via a per-frame, mass-scaled force
-  accumulator (`PhysicsSystem.StepMovingBodyWithForces`): forces (gravity as `mass *
-  world.Gravity`, plus a body's own `IPatrolBody.PatrolForce`/`IMotorBody.MotorForce`,
-  e.g. the player's proportional-to-speed-gap locomotion "motor" force computed by
+  accumulator (`PhysicsSystem.StepMovingBodyWithForces`). Gravity enters as
+  `mass * world.Gravity` by default; `GravityAffected = false` is reserved for deliberately
+  weightless objects. A normal body that stays aloft must oppose gravity with buoyancy, patrol
+  thrust or another real force. A body's own `IPatrolBody.PatrolForce`/`IMotorBody.MotorForce`
+  (e.g. the player's proportional-to-speed-gap locomotion "motor" force computed by
   `PhysicsSystem.UpdateMotorForce`) are summed into a net force, converted to acceleration
   via `a = F / mass`, and integrated into velocity — for a gravity-only body this is
   numerically identical to a direct `velocity.Y += gravity * dt`, but it is the extension
@@ -153,7 +155,7 @@ core's own force/collision/medium math.
   generically — there is no per-concrete-type collision method. Their collision
   response uses the materials of both contacting bodies.
 - A kinematic body (`KinematicObject2D`, e.g. a moving platform) is
-  `IsStatic` (immune to collision response — nothing corrects its own
+  immovable (`MotionMode.Kinematic`, `IsImmovable`: immune to collision response — nothing corrects its own
   position/velocity) while also implementing `IPhysicsBody` with a real,
   self-driven `Velocity`. `CollisionSystem`'s solid-collision math
   (`ResolveAgainstOtherBody`/`ResolveContact`) treats that solid's own

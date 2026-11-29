@@ -1,4 +1,6 @@
-﻿using ASCII_Hero.Client.Game.Assets;
+﻿using System.Reflection;
+using ASCII_Hero.Client.Game.Assets;
+using ASCII_Hero.Client.Game.Browser;
 using ASCII_Hero.Client.Game.Constants;
 using ASCII_Hero.Client.Game.Menu;
 
@@ -27,6 +29,19 @@ public static class WorldSelectRenderer
     private const double TitleScrollCharsPerSecond = 4.0;
     private const double TitleScrollPauseSeconds = 1.0;
 
+    internal static readonly string VersionLabel = FormatVersionLabel(
+        typeof(WorldSelectRenderer).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+        ?? throw new InvalidOperationException("The client assembly has no informational version."));
+
+    internal static string FormatVersionLabel(string informationalVersion)
+    {
+        var parts = informationalVersion.Split('+', 2);
+        var label = $"v{parts[0]}";
+        return parts.Length == 2 && parts[1].Length > 0
+            ? $"{label} build {parts[1][..Math.Min(7, parts[1].Length)]}"
+            : label;
+    }
+
     // ---------------------------------------------------------------------------------------
     // Logo and controls hint
     // ---------------------------------------------------------------------------------------
@@ -47,13 +62,20 @@ public static class WorldSelectRenderer
     // halves slide in from opposite sides during the opening animation.
     private static readonly int[] LogoSplitColumns = [33, 32, 31, 30, 29];
 
-    // Keys wrapped in {} are drawn one tint darker than the rest of the text; the braces themselves
-    // are not drawn and take no space.
-    private static readonly string[] ControlsLines =
-    [
-        "           {↑}                        {W}",
-        "Controls: {←↓→} + {Space} + {Enter}  or: {ASD} + {Left Control} + {E}",
-    ];
+    // Keys wrapped in {} are drawn one tint darker than the rest of the text.
+    internal static string[] ControlsLines(KeyBindingsPreset preset)
+    {
+        var middleWidth = Math.Max(preset.MoveUp.Label.Length, preset.MoveDown.Label.Length);
+        var downPadding = (middleWidth - preset.MoveDown.Label.Length) / 2;
+        var upPadding = (middleWidth - preset.MoveUp.Label.Length) / 2;
+        var top = new string(' ', "Control: Move: ".Length + preset.MoveLeft.Label.Length + 1 + upPadding)
+            + $"{{{preset.MoveUp.Label}}}";
+        var bottom = $"Control: Move: {{{preset.MoveLeft.Label}}} "
+            + new string(' ', downPadding) + $"{{{preset.MoveDown.Label}}}"
+            + new string(' ', middleWidth - preset.MoveDown.Label.Length - downPadding)
+            + $" {{{preset.MoveRight.Label}}}   Jump: {{{preset.Jump.Label}}}   Action: {{{preset.Action.Label}}}   Gear: {{{preset.GearWheel.Label}}}   Drop: {{Q}}";
+        return [top, bottom];
+    }
 
     // ---------------------------------------------------------------------------------------
     // Scroll arrows
@@ -117,7 +139,7 @@ public static class WorldSelectRenderer
             return glyphs;
         }
 
-        AddControls(glyphs, colors, viewportWidthCells, startRow + BlockHeight, cellWidthPixels, cellHeightPixels);
+        AddControls(glyphs, colors, screen.SelectedPreset, viewportWidthCells, startRow + BlockHeight, cellWidthPixels, cellHeightPixels);
 
         for (var slot = 0; slot < screen.VisibleSlotCount; slot++)
         {
@@ -153,6 +175,11 @@ public static class WorldSelectRenderer
                 AddScrollArrow(glyphs, colors, RightScrollArrow, thumbCol + WorldCatalog.ThumbnailWidth + ScrollArrowGap, thumbRow, cellWidthPixels, cellHeightPixels);
             }
         }
+
+        var version = new UILabel(viewportWidthCells - VersionLabel.Length, viewportHeightCells - 1,
+            width: VersionLabel.Length, height: 1, foreColor: colors.Interface.Dark);
+        version.Lines.Add(VersionLabel);
+        UIRenderer.AddLabel(glyphs, version, cellWidthPixels, cellHeightPixels);
 
         return glyphs;
     }
@@ -201,15 +228,16 @@ public static class WorldSelectRenderer
     /// highlighted one tint darker.
     /// </summary>
     private static void AddControls(
-        List<Glyph> glyphs, InterfaceColors colors, double viewportWidthCells, double row,
+        List<Glyph> glyphs, InterfaceColors colors, KeyBindingsPreset preset, double viewportWidthCells, double row,
         double cellWidthPixels, double cellHeightPixels)
     {
-        var width = ControlsLines.Max(UIRenderer.GetVisibleLength);
-        var label = new UILabel((viewportWidthCells - width) / 2, row, width: width, height: ControlsLines.Length, foreColor: colors.Interface.Normal)
+        var lines = ControlsLines(preset);
+        var width = lines.Max(UIRenderer.GetVisibleLength);
+        var label = new UILabel((viewportWidthCells - width) / 2, row, width: width, height: lines.Length, foreColor: colors.Interface.Normal)
         {
             HighlightColor = colors.Interface.Dark,
         };
-        label.Lines.AddRange(ControlsLines);
+        label.Lines.AddRange(lines);
         UIRenderer.AddLabel(glyphs, label, cellWidthPixels, cellHeightPixels);
     }
 

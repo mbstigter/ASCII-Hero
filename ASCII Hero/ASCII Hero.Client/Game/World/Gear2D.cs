@@ -97,8 +97,12 @@ public sealed class Gear2D
     /// <summary>How many objects this slot currently holds.</summary>
     public int Count => _items.Count;
 
-    /// <summary>Stores a picked-up object.</summary>
-    public void Add(Body2D item) => _items.Add(item);
+    /// <summary>Stores a picked-up object; a collectable becomes <see cref="MotionMode.Attached"/> while it is carried.</summary>
+    public void Add(Body2D item)
+    {
+        (item as Collectable2D)?.Attach();
+        _items.Add(item);
+    }
 
     /// <summary>Takes the most recently stored object out, if any.</summary>
     public bool TryTake(out Body2D item) => TryTake(_ => true, out item);

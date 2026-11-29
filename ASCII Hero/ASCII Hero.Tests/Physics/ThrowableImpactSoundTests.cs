@@ -145,7 +145,7 @@ public sealed class ThrowableImpactSoundTests
     {
         var (world, rock) = await CreateWorldAsync();
         var target = new DynamicObject2D { Restitution = 1 };
-        target.Spawn(rock.Sprite, rock.Clip.Name, 0, new Vector2D(20, 12), Vector2D.Zero, gravityAffected: false);
+        target.Spawn(rock.Sprite, rock.Clip.Name, 0, new Vector2D(20, 12), Vector2D.Zero);
         world.Objects.Add(target);
         Drop(rock, 10);
 

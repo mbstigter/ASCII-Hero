@@ -60,12 +60,18 @@ public class AnimationSystem
         var transitionPending = world.PendingTransition != PendingTransition.None;
         if (transitionPending && world.Player.Sprite.DefaultPose is { } defaultPose)
         {
+            world.Player.IsEquipmentActive = false;
             world.Player.SetPose(world.Player.Sprite, defaultPose, Facing.Idle);
         }
 
         foreach (var body in world.Objects)
         {
             body.TintColor = null;
+        }
+
+        if (!transitionPending && world.Player.UpdateAttachedEquipment() is { } attachedEquipment)
+        {
+            attachedEquipment.AdvanceAnimation(deltaSeconds);
         }
 
         if (!transitionPending)

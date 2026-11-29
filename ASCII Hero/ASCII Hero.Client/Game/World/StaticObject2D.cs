@@ -7,7 +7,7 @@ public class StaticObject2D : Body2D
 {
     public StaticObject2D()
     {
-        IsStatic = true;
+        MotionMode = MotionMode.Static;
     }
 
     /// <summary>Assigns the loaded sprite asset/clip/frame and world position for this instance.</summary>

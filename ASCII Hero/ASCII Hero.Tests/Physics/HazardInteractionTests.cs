@@ -40,13 +40,14 @@ public sealed class HazardInteractionTests
 
         Resolve(world);
 
-        Assert.DoesNotContain(snake, world.Objects);
+        Assert.Contains(snake, world.Objects);
+        Assert.IsTrue(snake.IsDefeated, "A defeated snake should stay behind as remains.");
+        Assert.IsFalse(snake.IsHarmful);
         Assert.AreEqual(health, player.Health);
-        Assert.IsTrue(world.Objects.OfType<CorpseObject2D>().Any(), "A defeated snake should leave its body behind.");
     }
 
     [TestMethod]
-    public async Task Corpse_IsPassableToThePlayerAndKeepsFallingUnderGravity()
+    public async Task DefeatedHazard_IsPassableToThePlayerAndKeepsFallingUnderGravity()
     {
         var (world, snake) = await LoadSnakeAsync();
         snake.Health = 1;
@@ -54,22 +55,23 @@ public sealed class HazardInteractionTests
         player.Position = new Vector2D(snake.Position.X, snake.Position.Y - player.Size.Y + Penetration);
         player.Velocity = new Vector2D(0, snake.KillImpactSpeed * 2);
         Resolve(world);
-        var corpse = world.Objects.OfType<CorpseObject2D>().Single();
-        var corpseHeight = corpse.Position.Y;
+        var remains = snake;
+        var remainsHeight = remains.Position.Y;
 
-        player.Position = corpse.Position;
+        player.Position = remains.Position;
         player.Velocity = new Vector2D(0, 0);
         var health = player.Health;
         Resolve(world);
 
-        Assert.AreEqual(health, player.Health, "A corpse is not a hazard.");
-        Assert.IsTrue(corpse.GravityAffected);
-        Assert.IsFalse(typeof(IHazardBody).IsAssignableFrom(corpse.GetType()));
-        Assert.AreEqual(corpseHeight, corpse.Position.Y, 1e-9);
+        Assert.AreEqual(health, player.Health, "Defeated remains are not a hazard.");
+        Assert.IsInstanceOfType<IGravityAffected>(remains);
+        Assert.IsTrue(remains.IsDefeated);
+        Assert.IsTrue(remains.IsPassable);
+        Assert.AreEqual(remainsHeight, remains.Position.Y, 1e-9);
     }
 
     [TestMethod]
-    public async Task CorpseDroppedInMidAir_FallsToTheFloorAndStaysThere()
+    public async Task DefeatedHazardInMidAir_FallsToTheFloorAndStaysThere()
     {
         var (world, snake) = await LoadSnakeAsync();
         snake.Health = 1;
@@ -77,10 +79,10 @@ public sealed class HazardInteractionTests
         player.Position = new Vector2D(snake.Position.X, snake.Position.Y - player.Size.Y + Penetration);
         player.Velocity = new Vector2D(0, snake.KillImpactSpeed * 2);
         Resolve(world);
-        var corpse = world.Objects.OfType<CorpseObject2D>().Single();
-        var floorY = corpse.Position.Y;
-        corpse.Position = new Vector2D(corpse.Position.X, floorY - 3);
-        corpse.Velocity = new Vector2D(0, 0);
+        var remains = snake;
+        var floorY = remains.Position.Y;
+        remains.Position = new Vector2D(remains.Position.X, floorY - 3);
+        remains.Velocity = new Vector2D(0, 0);
 
         var input = new InputState();
         var physics = new PhysicsSystem();
@@ -93,8 +95,8 @@ public sealed class HazardInteractionTests
             world.ApplyPendingRemovals();
         }
 
-        var restingY = corpse.Position.Y;
-        Assert.IsGreaterThan(floorY - 3 + 1, restingY, "The corpse should have fallen.");
+        var restingY = remains.Position.Y;
+        Assert.IsGreaterThan(floorY - 3 + 1, restingY, "The remains should have fallen.");
 
         for (var i = 0; i < 60; i++)
         {
@@ -102,8 +104,8 @@ public sealed class HazardInteractionTests
             collision.Resolve(world, PhysicsConstants.FixedPhysicsStepSeconds);
         }
 
-        Assert.AreEqual(restingY, corpse.Position.Y, 0.05, "The corpse should rest on the floor.");
-        Assert.Contains(corpse, world.Objects);
+        Assert.AreEqual(restingY, remains.Position.Y, 0.05, "The remains should rest on the floor.");
+        Assert.Contains(remains, world.Objects);
     }
 
     [TestMethod]
@@ -118,7 +120,7 @@ public sealed class HazardInteractionTests
 
         Resolve(world);
 
-        Assert.DoesNotContain(snake, world.Objects);
+        Assert.IsTrue(snake.IsDefeated);
         Assert.AreEqual(health, player.Health);
     }
 

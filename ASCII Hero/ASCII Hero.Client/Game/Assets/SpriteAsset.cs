@@ -19,7 +19,7 @@ public enum TileAxis
 /// sequentially (0,1,2,0,1,2,...); <see cref="PingPong"/> bounces back and forth (0,1,2,1,0,1,...);
 /// <see cref="Once"/> advances sequentially like <see cref="Loop"/> but stops and holds on the
 /// last frame instead of wrapping back to the first (e.g. a killed hazard crumbling down to its
-/// final husk appearance); <see cref="Off"/> disables playback entirely, holding on
+/// final remains); <see cref="Off"/> disables playback entirely, holding on
 /// <see cref="SpriteAsset.DefaultFrame"/> forever even though the clip has multiple frames (e.g.
 /// a dead/inanimate variant of an otherwise-animated asset).
 /// </summary>
@@ -196,6 +196,13 @@ public class SpriteAsset
     public char? MaterialChar { get; init; }
 
     public required IReadOnlyDictionary<string, SpriteClip> Clips { get; init; }
+
+    /// <summary>Optional rules for this asset when worn as equipment.</summary>
+    public EquipmentDefinition? Equipment { get; init; }
+
+    /// <summary>Optional per-item resource capacity and continuous thrust settings.</summary>
+    public ResourceDefinition? Resource { get; init; }
+    public ThrustDefinition? Thrust { get; init; }
 
     /// <summary>
     /// Color code (see <c>Global/ColorPalette.ini</c>) used for a cell whose own <c>_foregroundcolors.txt</c>

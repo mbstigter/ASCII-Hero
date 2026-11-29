@@ -14,24 +14,23 @@ namespace ASCII_Hero.Client.Game.Physics;
 public static class InteractionHandler
 {
     /// <summary>
-    /// A killable hazard's health ran out: it is queued for removal and its own effect (if
-    /// configured) persists as a permanent husk when EffectPersists is set. A moving
-    /// <see cref="DynamicHazard2D"/> leaves that husk as a <see cref="CorpseObject2D"/> that falls to
-    /// the floor; any other hazard leaves a persistent <see cref="EffectInstance2D"/> where it was.
+    /// A killable hazard's health ran out. With a persistent effect clip (<c>EffectPersists</c>) the same
+    /// hazard stays where it is as harmless remains showing that clip (see <see cref="IKillableBody.Defeat"/>);
+    /// otherwise it is queued for removal and its effect (if configured) plays once at its position.
     /// </summary>
     public static void OnHazardKilled(World2D world, Body2D hazard, IKillableBody killable)
     {
-        if (killable.EffectPersists && hazard is DynamicHazard2D { EffectClipName: { } corpseClipName } dynamicHazard)
+        if (killable.EffectPersists && hazard is IEffectTrigger { EffectClipName: { } remainsClipName })
         {
-            SpawnCorpse(world, dynamicHazard, corpseClipName);
+            killable.Defeat(remainsClipName);
         }
         else
         {
-            SpawnEffectIfConfigured(hazard, world, killable.EffectPersists);
+            SpawnEffectIfConfigured(hazard, world);
+            world.QueueRemoval(hazard);
         }
 
         world.PlaySound(killable.KillSoundName);
-        world.QueueRemoval(hazard);
     }
 
     /// <summary>
@@ -220,14 +219,22 @@ public static class InteractionHandler
         if (player.Health >= GameDefaults.PlayerFullHealth
             || player.SelectedGear is not { } gear
             || !string.Equals(gear.Name, nameof(CollectableType.HealthPack), StringComparison.OrdinalIgnoreCase)
-            || !gear.TryTake(item => item is Collectable2D { Type: CollectableType.HealthPack }, out var item)
+            || !gear.TryFind(item => item is Collectable2D { Type: CollectableType.HealthPack }, out var item)
             || item is not Collectable2D healthPack)
         {
             return false;
         }
 
+        var resource = healthPack.Resource ?? throw new InvalidOperationException("Health pack has no resource.");
+        if (resource.Remaining <= 0)
+        {
+            throw new InvalidOperationException("Health pack has no remaining resource.");
+        }
+        var healing = resource.Consume(resource.Remaining);
+        gear.TryTake(candidate => ReferenceEquals(candidate, healthPack), out _);
+        world.DropEmptyItem(healthPack);
         world.PlaySound(healthPack.UseSoundName);
-        player.Health = GameDefaults.PlayerFullHealth;
+        player.Health = Math.Min(GameDefaults.PlayerFullHealth, player.Health + healing);
         if (player.HealedEffectClipName is { } healedEffectClipName)
         {
             SpawnEffect(player, healedEffectClipName, world);
@@ -244,6 +251,10 @@ public static class InteractionHandler
     /// </summary>
     public static void OnCollected(World2D world, IPhysicsBody movingBody, Body2D collectable)
     {
+        if (world.IsQueuedForRemoval(collectable))
+        {
+            return;
+        }
         if (collectable is not Collectable2D typedCollectable)
         {
             world.PlaySound(collectable.CollectSoundName);
@@ -251,24 +262,54 @@ public static class InteractionHandler
             world.QueueRemoval(collectable);
             return;
         }
-
-        // Health packs are stored for later use, but only the player can carry one and only when
-        // the game's HealthPack gear slot is listed.
-        if (typedCollectable.Type == CollectableType.HealthPack
-            && (movingBody is not Player2D healthPackPlayer
-                || healthPackPlayer.FindGear(nameof(CollectableType.HealthPack)) is null))
+        if (!typedCollectable.IsCollectable || typedCollectable.IsAwaitingSeparation)
+        {
+            return;
+        }
+        // Gear collectables can only be collected by a player with the matching slot.
+        if (typedCollectable.Type is CollectableType.HealthPack or CollectableType.JetPack
+            && (movingBody is not Player2D gearPlayer
+                || gearPlayer.FindGear(typedCollectable.Type.Value.ToString()) is null))
         {
             return;
         }
 
+        if (typedCollectable.Type is CollectableType.Container or CollectableType.JetPack
+            && (movingBody is not Player2D containerPlayer
+                || containerPlayer.FindGear(typedCollectable.ContainerGearName ?? string.Empty) is not { Count: 0 }))
+        {
+            return;
+        }
+        if (typedCollectable.Type == CollectableType.Resource)
+        {
+            if (movingBody is not Player2D supplyPlayer || typedCollectable.SupplyType is not { } supplyType)
+            {
+                return;
+            }
+            foreach (var slot in supplyPlayer.Gear)
+            {
+                if (slot.TryFind(candidate => candidate is Collectable2D { Resource: { } r } c
+                    && string.Equals(c.Sprite.Resource?.Type, supplyType, StringComparison.OrdinalIgnoreCase)
+                    && r.Remaining < r.Capacity, out var target)
+                    && target is Collectable2D { Resource: { } resource })
+                {
+                    resource.Replenish(typedCollectable.SupplyAmount);
+                    world.PlaySound(typedCollectable.CollectSoundName);
+                    SpawnEffectIfConfigured(collectable, world, typedCollectable.EffectPersists);
+                    world.QueueRemoval(collectable);
+                    return;
+                }
+            }
+            return;
+        }
         if (typedCollectable.Type is not null)
         {
             world.PlaySound(typedCollectable.CollectSoundName);
         }
 
         // Every variant below is removed on pickup and spawns its own effect (if
-        // configured), honoring EffectPersists the same way a killed hazard's
-        // effect can persist as a husk in the hazard's place - so any collectable
+        // configured), honoring EffectPersists so the effect can remain in the
+        // collectable's place - so any collectable
         // variant can be turned into a permanent "used" marker via its placement's own
         // EffectPersists key, not just Checkpoint/WorldEnd.
         switch (typedCollectable.Type)
@@ -356,6 +397,18 @@ public static class InteractionHandler
                 }
                 break;
 
+            case CollectableType.JetPack:
+            case CollectableType.Container:
+                if (movingBody is Player2D carryingPlayer
+                    && carryingPlayer.FindGear(typedCollectable.ContainerGearName!) is { } containerGear)
+                {
+                    containerGear.Add(typedCollectable);
+                    carryingPlayer.UpdatePose();
+                    SpawnEffectIfConfigured(collectable, world, typedCollectable.EffectPersists);
+                    world.QueueRemoval(collectable);
+                }
+                break;
+
             case null:
                 // This placement's Type key was omitted/unrecognized in {World}_objects.ini -
                 // deliberately inert (no effect, not removed, no player state changed) so a
@@ -400,30 +453,11 @@ public static class InteractionHandler
     }
 
     /// <summary>
-    /// Leaves a <see cref="CorpseObject2D"/> playing <paramref name="clipName"/> where
-    /// <paramref name="hazard"/> was. It keeps the hazard's vertical speed (so one killed in mid-air
-    /// keeps falling) but not its sideways motion, and the hazard's material, so it lands and rests
-    /// like it would.
-    /// </summary>
-    private static void SpawnCorpse(World2D world, DynamicHazard2D hazard, string clipName)
-    {
-        var corpse = new CorpseObject2D();
-        corpse.Spawn(hazard.Sprite, clipName, frameIndex: 0, hazard.Position, new Vector2D(0, hazard.Velocity.Y), gravityAffected: true);
-        corpse.MaterialName = hazard.MaterialName;
-        corpse.Density = hazard.Density;
-        corpse.Friction = hazard.Friction;
-        corpse.Restitution = hazard.Restitution;
-        corpse.Hardness = hazard.Hardness;
-        corpse.Viscosity = hazard.Viscosity;
-        world.Objects.Add(corpse);
-    }
-
-    /// <summary>
     /// Spawns a cosmetic <see cref="EffectInstance2D"/> at <paramref name="body"/>'s current
     /// position if it implements <see cref="IEffectTrigger"/> with a non-null clip name
-    /// configured; no-ops otherwise.
-    /// effect remains as a permanent decorative body after its clip finishes playing (used for a
-    /// killed hazard's husk) instead of self-removing like an ordinary effect.
+    /// configured; no-ops otherwise. When <paramref name="persists"/> is set, the effect remains as a
+    /// permanent decorative body after its clip finishes playing (used for a checkpoint's used marker)
+    /// instead of self-removing like an ordinary effect.
     /// </summary>
     private static void SpawnEffectIfConfigured(Body2D body, World2D world, bool persists = false)
     {

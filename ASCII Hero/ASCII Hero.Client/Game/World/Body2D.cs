@@ -29,15 +29,45 @@ public abstract class Body2D
     /// <summary>
     /// Whether this body is immune to collision response - <see cref="Physics.CollisionSystem"/>
     /// never corrects its own position/velocity when something collides with it (it only ever
-    /// modifies the *other* side of a solid collision). This is orthogonal to whether the body
-    /// actually moves: an ordinary platform/wall is both static and stationary (its <see cref="Position"/>
-    /// never changes), but a body can also be static *and* implement <see cref="IPhysicsBody"/>
-    /// with a real, non-zero <see cref="IPhysicsBody.Velocity"/> - a "kinematic body" in the usual
-    /// physics-engine sense (see <see cref="KinematicObject2D"/>): it drives its own prescribed
+    /// modifies the *other* side of a solid collision). True for <see cref="MotionMode.Static"/>
+    /// and <see cref="MotionMode.Kinematic"/>. This is orthogonal to whether the body actually
+    /// moves: a kinematic body (see <see cref="KinematicObject2D"/>) drives its own prescribed
     /// motion every frame and other bodies collide against/are carried by it, but it is never
     /// itself pushed, bounced, or halted by anything it touches.
     /// </summary>
-    public bool IsStatic { get; protected init; }
+    public bool IsImmovable => MotionMode is MotionMode.Static or MotionMode.Kinematic;
+
+    /// <summary>Whether forces and collisions move this body (<see cref="MotionMode.Dynamic"/>).</summary>
+    public bool IsDynamic => MotionMode == MotionMode.Dynamic;
+
+    /// <summary>
+    /// How this body moves (see <see cref="World.MotionMode"/>). Defaults to <see cref="World.MotionMode.Dynamic"/>;
+    /// each concrete type sets its own default in its constructor, and the world loader may
+    /// override it for a placement.
+    /// </summary>
+    public MotionMode MotionMode { get; protected set; } = MotionMode.Dynamic;
+
+    private DrawLayer? _drawLayer;
+
+    /// <summary>
+    /// Which draw pass this body belongs to. Unless set explicitly, immovable (static and kinematic)
+    /// bodies are <see cref="World.DrawLayer.Behind"/> and dynamic ones <see cref="World.DrawLayer.Normal"/>,
+    /// so a body that changes mode keeps its look only if its type sets this explicitly.
+    /// </summary>
+    public DrawLayer DrawLayer
+    {
+        get => _drawLayer ?? (IsImmovable ? DrawLayer.Behind : DrawLayer.Normal);
+        set => _drawLayer = value;
+    }
+
+    /// <summary>Current velocity in cells per second. Only meaningful for a body that moves (any mode but Static).</summary>
+    public Vector2D Velocity { get; set; }
+
+    /// <summary>Whether the world's gravity acts on this body (only applies while it is Dynamic).</summary>
+    public bool GravityAffected { get; set; } = true;
+
+    /// <summary>Whether a body responds to buoyancy, drag and flow of the medium it is in (only applies while it is Dynamic).</summary>
+    public bool MediumAffected { get; set; } = true;
 
     /// <summary>
     /// Whether this body may be put to sleep at all once it and everything it touches come to
@@ -112,7 +142,7 @@ public abstract class Body2D
     public double MoveIntentY { get; set; }
 
     /// <summary>
-    /// Whether a static body blocks movement. Defaults to false, so an ordinary <c>IsStatic</c>
+    /// Whether a static body blocks movement. Defaults to false, so an ordinary <see cref="IsImmovable"/>
     /// body (a platform, wall) still blocks by default via <see cref="Physics.CollisionSystem"/>'s
     /// <c>solids</c> filter, which only checks this flag directly - never a body's concrete type
     /// or category, so any static placement (a collectable, a hazard, a plain wall used as a
@@ -167,7 +197,7 @@ public abstract class Body2D
     /// e.g. a running climbable (<see cref="IsClimbable"/>) or hangable (<see cref="IsHangable"/>),
     /// such as moving rungs or a running rope. Zero for an ordinary surface. Loaded from the
     /// placement's <c>ConveyorDirection</c>/<c>ConveyorSpeed</c> keys, which only static bodies
-    /// (<see cref="IsStatic"/>, including kinematic ones) accept - always zero on a movable body.
+    /// (<see cref="IsImmovable"/>, including kinematic ones) accept - always zero on a movable body.
     /// Combined with the body's own velocity by <see cref="GetCarryVelocity"/>.
     /// </summary>
     public Vector2D ConveyorVelocity { get; set; }
@@ -304,7 +334,7 @@ public abstract class Body2D
     /// snake being much lighter than a human despite a similar bounding box) should instead use a
     /// dedicated, appropriately-calibrated material (see <c>Global/MaterialLibrary.ini</c>)
     /// rather than an ad hoc per-placement override. Static bodies are always treated as
-    /// effectively immovable regardless of this value (gated by <see cref="IsStatic"/>, not by
+    /// effectively immovable regardless of this value (gated by <see cref="IsImmovable"/>, not by
     /// mass), so a static placement's mass is never actually used in collision math.
     /// </summary>
     public double Mass => _mass;
@@ -401,6 +431,36 @@ public abstract class Body2D
 
     protected int AnimationFrameIndex => _animationFrameIndex;
 
+    /// <summary>Changes the displayed clip without restarting an unchanged animation.</summary>
+    public void SetClip(string clipName)
+    {
+        if (!string.Equals(Clip.Name, clipName, StringComparison.OrdinalIgnoreCase))
+        {
+            SetFrame(Sprite, clipName, Sprite.GetClip(clipName).DefaultFrame);
+        }
+    }
+
+    /// <summary>
+    /// Turns this body into passable remains showing <paramref name="clipName"/>: its own motion stops
+    /// (a kinematic body becomes static where it is; a dynamic one keeps only its vertical speed, so it
+    /// still falls and settles).
+    /// </summary>
+    protected void BecomeRemains(string clipName)
+    {
+        IsPassable = true;
+        if (MotionMode == MotionMode.Kinematic)
+        {
+            MotionMode = MotionMode.Static;
+            Velocity = default;
+        }
+        else
+        {
+            Velocity = new Vector2D(0, Velocity.Y);
+        }
+
+        SetFrame(Sprite, clipName);
+    }
+
     /// <summary>
     /// Advances the animation and cycles to the next frame once enough progress has built up:
     /// time for an ordinary clip (<see cref="SpriteClip.FrameDurationSeconds"/>), or distance
@@ -484,7 +544,7 @@ public abstract class Body2D
     /// </summary>
     public virtual Vector2D? GetAnimationTravelVelocity()
     {
-        if (IsStatic || this is not IPhysicsBody moving)
+        if (IsImmovable || this is not IPhysicsBody moving)
         {
             return ConveyorVelocity.X != 0.0 || ConveyorVelocity.Y != 0.0 ? ConveyorVelocity : null;
         }
@@ -597,7 +657,7 @@ public abstract class Body2D
                 // Static solids (kinematic platforms) prescribe their motion, so Velocity is exact.
                 // Finite-mass supports have Velocity altered by contact friction with this rider,
                 // so their actual displacement over the last step is the real carry speed.
-                return solid.IsStatic ? solid.GetCarryVelocity().X : solid.ReferenceVelocityX;
+                return solid.IsImmovable ? solid.GetCarryVelocity().X : solid.ReferenceVelocityX;
             }
 
             if (solid.ConveyorVelocity.X != 0.0)

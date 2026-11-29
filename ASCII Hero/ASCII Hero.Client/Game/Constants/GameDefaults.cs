@@ -87,14 +87,16 @@ public static class GameDefaults
 
     /// <summary>
     /// Deadzone (in world cells/second) below which <see cref="World.Player2D.UpdatePose"/>
-    /// treats horizontal swim velocity as "not really moving sideways" and falls back to vertical
-    /// facing (swim_up/swim_down) instead - see <see cref="World.Player2D.UpdatePose"/>'s own doc
-    /// comment for why swim facing is velocity-based (unlike every other pose's intent-based
-    /// facing) and needs a deadzone at all (raw velocity is a continuous float that's essentially
+    /// treats horizontal velocity as "not really moving sideways". Used by the poses whose facing
+    /// follows velocity instead of input intent - swimming (falling back to vertical facing,
+    /// swim_up/swim_down) and flying with a jetpack (falling back to the forward-facing idle clip) -
+    /// see <see cref="World.Player2D.UpdatePose"/>'s own doc
+    /// comment for why those facings are velocity-based (unlike every other pose's intent-based
+    /// facing) and need a deadzone at all (raw velocity is a continuous float that's essentially
     /// never exactly zero, unlike the ordinary +1/0/-1 intent signal). Not overridable via any
     /// ini file.
     /// </summary>
-    public const double SwimHorizontalFacingDeadzone = 0.5;
+    public const double HorizontalFacingVelocityDeadzone = 0.5;
 
     // --- Desired relative take-off speeds (cells/second) ---
 

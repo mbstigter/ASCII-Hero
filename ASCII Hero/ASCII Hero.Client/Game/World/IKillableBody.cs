@@ -1,7 +1,7 @@
 namespace ASCII_Hero.Client.Game.World;
 
 /// <summary>
-/// Capability for a hazard body that can be "killed" (removed from the world) by a qualifying
+/// Capability for a hazard body that can be "killed" (defeated) by a qualifying
 /// contact by an <see cref="IKillerBody"/>, e.g. the player landing on top of it. Unlike a pure
 /// capability marker such as <see cref="ICollectableBody"/>, whether an instance is killable is
 /// per-instance state: implementing it unconditionally with <see cref="IsKillable"/> always true would
@@ -17,8 +17,8 @@ public interface IKillableBody : IHurtableBody
 
     /// <summary>
     /// Whether this instance's <see cref="IEffectTrigger.EffectClipName"/> effect (if configured)
-    /// should persist as a permanent decorative body after a kill contact (e.g. a "dead plant"
-    /// husk), instead of self-removing once its clip finishes playing like an ordinary effect.
+    /// should stay behind as harmless remains (e.g. a "dead plant"), instead of the hazard being
+    /// removed from the world once the effect has played.
     /// </summary>
     bool EffectPersists { get; }
 
@@ -38,4 +38,14 @@ public interface IKillableBody : IHurtableBody
 
     /// <summary>Optional sound played when this hazard is hurt but survives - from the placement's <c>HurtSound</c> key.</summary>
     string? HurtSoundName { get; }
+
+    /// <summary>Whether this hazard has been defeated and now only lies there as harmless remains.</summary>
+    bool IsDefeated { get; }
+
+    /// <summary>
+    /// Defeats this hazard in place: it stops hurting and can no longer be killed, becomes passable, stops
+    /// moving under its own power and plays <paramref name="remainsClipName"/>. A moving dynamic hazard keeps
+    /// falling and settles; a kinematic one becomes <see cref="MotionMode.Static"/> where it is.
+    /// </summary>
+    void Defeat(string remainsClipName);
 }

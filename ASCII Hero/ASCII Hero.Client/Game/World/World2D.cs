@@ -358,11 +358,55 @@ public partial class World2D
     {
         var closedRects = gate.ClosedCollisionRects;
         return Objects.Any(body =>
-            !body.IsStatic
+            body.IsDynamic
             && !body.IsPassable
-            && body is not EffectInstance2D
-            && body is not CorpseObject2D
             && body.CollisionRects.Any(rect => closedRects.Any(rect.Overlaps)));
+    }
+
+    /// <summary>Leaves a spent item at the player's position, falling onto terrain.</summary>
+    public void DropEmptyItem(Collectable2D item)
+    {
+        // Placed before the item takes its (possibly smaller) empty clip, so it lands where the full item would.
+        item.ShowWorldClip();
+        var position = DropPosition(item);
+        item.Drop(position, Player.Velocity);
+        item.Spend();
+        Objects.Add(item);
+    }
+
+    // A resting player can overlap its support by the solver's contact slop.
+    private Vector2D DropPosition(Collectable2D item) => new(
+        Math.Clamp(Player.Position.X + (Player.Size.X - item.Size.X) / 2, 0, Math.Max(0, WidthCells - item.Size.X)),
+        Math.Clamp(Player.Bottom - item.Size.Y - PhysicsConstants.ContactSlopCells, 0, Math.Max(0, HeightCells - item.Size.Y)));
+
+    /// <summary>
+    /// Drops the selected refillable container, preserving its contents. An empty one stays collectable
+    /// (showing its empty clip) so it can be picked up again and refilled.
+    /// </summary>
+    public bool TryDropContainer()
+    {
+        if (Player.SelectedGear is not { } gear || !gear.TryPeek(out var body)
+            || body is not Collectable2D { Resource: not null } item || item.Sprite.Resource?.Type is null)
+        {
+            return false;
+        }
+
+        item.ShowWorldClip();
+        var position = DropPosition(item);
+        var spawnRects = item.LocalCollisionRects.Select(rect => rect.Translate(position)).ToList();
+        if (Objects.Any(other => !ReferenceEquals(other, Player)
+            && !other.IsPassable
+            && other.CollisionRects.Any(rect => spawnRects.Any(rect.Overlaps))))
+        {
+            return false;
+        }
+
+        gear.TryTake(out _);
+        item.Drop(position, Player.Velocity);
+        Objects.Add(item);
+        Player.IsEquipmentActive = false;
+        Player.UpdatePose();
+        return true;
     }
 
     /// <summary>
@@ -370,8 +414,8 @@ public partial class World2D
     /// front of the player (on the side it last faced, at head height) and flies off at its
     /// <see cref="ThrowableObject2D.ThrowSpeed"/> and <see cref="ThrowableObject2D.ThrowAngleDegrees"/>,
     /// plus the player's own velocity. Nothing is thrown (and nothing is used) when there is no room
-    /// for it there, or when the selected gear holds something that can't be thrown (a key or health
-    /// pack). Returns whether something was thrown. Called by <see cref="GameLoop"/> on an action key
+    /// for it there, or when the selected gear holds something that can't be thrown (a key, health
+    /// pack, jetpack or container). Returns whether something was thrown. Called by <see cref="GameLoop"/> on an action key
     /// press that neither operated a switch or gate nor used a health pack.
     /// </summary>
     public bool TryThrow()
@@ -388,8 +432,6 @@ public partial class World2D
         var spawnRects = item.LocalCollisionRects.Select(rect => rect.Translate(position)).ToList();
         var blocked = Objects.Any(body =>
             !ReferenceEquals(body, Player)
-            && body is not EffectInstance2D
-            && body is not CorpseObject2D
             && !body.IsPassable
             && body.CollisionRects.Any(rect => spawnRects.Any(rect.Overlaps)));
         if (blocked)

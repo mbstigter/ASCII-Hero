@@ -19,7 +19,7 @@ public sealed class RegrabTests
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "TheMountains");
         var climbable = world.Objects
-            .Where(body => body.IsStatic && body.IsClimbable && body.Size.Y > body.Size.X)
+            .Where(body => body.IsImmovable && body.IsClimbable && body.Size.Y > body.Size.X)
             .OrderByDescending(body => body.Size.Y)
             .First();
         var player = world.Player;

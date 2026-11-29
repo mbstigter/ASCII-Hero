@@ -22,8 +22,22 @@ public class StaticHazard2D : StaticObject2D, IHazardBody, IEffectTrigger, IKill
     /// </summary>
     public bool IsKillable { get; set; }
 
-    /// <summary>Whether this instance's effect (if configured) persists as a permanent husk after a kill contact.</summary>
+    /// <summary>Whether this instance's effect (if configured) stays behind as harmless remains after a kill contact.</summary>
     public bool EffectPersists { get; set; }
+
+    /// <inheritdoc />
+    public bool IsDefeated { get; private set; }
+
+    /// <inheritdoc />
+    public bool IsHarmful => !IsDefeated;
+
+    /// <inheritdoc />
+    public void Defeat(string remainsClipName)
+    {
+        IsDefeated = true;
+        IsKillable = false;
+        BecomeRemains(remainsClipName);
+    }
 
     /// <inheritdoc />
     public double Damage { get; set; } = GameDefaults.DefaultHazardDamage;

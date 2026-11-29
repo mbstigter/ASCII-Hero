@@ -8,4 +8,8 @@ namespace ASCII_Hero.Client.Game.World;
 /// <see cref="World2D.QueueRemoval(Body2D)"/> - except a key that only the player can carry and
 /// that needs a lock name, and a collectable without a valid <c>Type</c>, which stay in place.
 /// </summary>
-public interface ICollectableBody;
+public interface ICollectableBody
+{
+    /// <summary>Whether a collector can currently pick this up. False once the item is spent (see <see cref="Collectable2D.Spend"/>).</summary>
+    bool IsCollectable { get; }
+}

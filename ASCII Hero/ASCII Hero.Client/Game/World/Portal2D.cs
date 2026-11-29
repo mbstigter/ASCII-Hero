@@ -4,7 +4,7 @@ namespace ASCII_Hero.Client.Game.World;
 
 /// <summary>
 /// A passable doorway to another world of the same world folder (see <see cref="World2D.SubWorld"/>),
-/// backed by a loaded sprite asset: a hatch, a door, a pipe mouth. Marked <see cref="IsStatic"/>
+/// backed by a loaded sprite asset: a hatch, a door, a pipe mouth. Marked <see cref="Body2D.IsImmovable"/>
 /// like a platform and, unlike a collectable, never removed - the player can use it again and again.
 /// It fires once when the player starts overlapping it (see <see cref="Physics.CollisionSystem"/>).
 /// </summary>
@@ -21,7 +21,7 @@ public class Portal2D : Body2D
 
     public Portal2D()
     {
-        IsStatic = true;
+        MotionMode = MotionMode.Static;
     }
 
     /// <summary>Assigns the loaded sprite asset/clip/frame, world position and destination for this instance.</summary>

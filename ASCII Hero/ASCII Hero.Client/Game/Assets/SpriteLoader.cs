@@ -32,8 +32,27 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         var defaultReverse = ParseReverse(settings.TryGetValue("Animation", "Reverse"), assetName, "Animation") ?? false;
         var (poses, defaultPose) = ParsePoses(assetName, settings.Section("Poses"));
         var clipFolders = ParseClipFolders(settings.Section("ClipFolders"));
+        var equipment = EquipmentDefinition.Parse(settings, assetName);
+        var resource = ResourceDefinition.Parse(settings, assetName);
+        var thrust = ThrustDefinition.Parse(settings, assetName);
+        if (thrust is not null && (equipment is null || resource is null))
+        {
+            throw new FormatException($"Sprite '{assetName}' [Thrust] requires [Resource] and [Equipment].");
+        }
 
         var allClipNames = new List<string>(clipNames);
+        if (resource?.EmptyClip is { } emptyClip)
+        {
+            allClipNames.Add(emptyClip);
+        }
+        if (equipment is not null)
+        {
+            allClipNames.Add(equipment.WornClip);
+            if (equipment.ActiveClip is { Length: > 0 } activeClip)
+            {
+                allClipNames.Add(activeClip);
+            }
+        }
         if (poses is not null)
         {
             foreach (var poseDef in poses.Values)
@@ -107,6 +126,9 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
             EmptyChar = emptyChar,
             MaterialChar = materialChar,
             Clips = clips,
+            Equipment = equipment,
+            Resource = resource,
+            Thrust = thrust,
             Poses = poses,
             DefaultPose = defaultPose,
             PoseSounds = new Dictionary<string, string>(

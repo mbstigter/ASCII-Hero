@@ -6,7 +6,7 @@ using ASCII_Hero.Client.Game.World;
 namespace ASCII_Hero.Client.Game.Physics;
 
 /// <summary>
-/// Applies gravity to any <see cref="IGravityAffected"/> body, walk-force/patrol-force
+/// Applies optional gravity to <see cref="IGravityAffected"/> bodies, walk-force/patrol-force
 /// contributions, and integrates position from velocity for every <see cref="IPhysicsBody"/> in
 /// <see cref="World2D.Objects"/> each frame via a per-frame mass-scaled force accumulator (see
 /// <see cref="StepMovingBodyWithForces"/>) - the player included (see <see cref="World.IMotorBody"/>).
@@ -56,7 +56,7 @@ public class PhysicsSystem
     /// <summary>Whether the last-seen key state (the edge-detection baseline) has Up, Down and Jump held.</summary>
     internal (bool Up, bool Down, bool Jump) KeyEdgeBaseline => (_wasUpKeyDown, _wasDownKeyDown, _wasJumpKeyDown);
 
-    public void Step(World2D world, InputState input, double deltaSeconds)
+    public void Step(World2D world, InputState input, double deltaSeconds, bool allowEquipmentAction = true)
     {
         var player = world.Player;
         var velocity = player.Velocity;
@@ -64,6 +64,16 @@ public class PhysicsSystem
 
         ReleaseAirborneCrawl(player);
         var wasHanging = UpdateLocomotionModes(player, input);
+        var item = player.EquippedItem as Collectable2D;
+        var resource = item?.Resource;
+        var thrust = item?.Sprite.Thrust;
+        var wasEquipmentActive = player.IsEquipmentActive;
+        player.IsEquipmentActive = allowEquipmentAction && input.IsActionKeyDown && resource is { Remaining: > 0 } && thrust is not null;
+        if (player.IsEquipmentActive)
+        {
+            player.IsClimbing = false;
+            _suppressClimbRegrab = true;
+        }
         var wasGripping = player.IsClimbing || player.IsHanging;
         var stoodUpThisFrame = ApplyStanceInput(world, player, input, wasHanging, ref velocity);
         var (gripped, targetVelocityX, targetVelocityY) = ResolveMotorTargets(player, input, velocity);
@@ -74,7 +84,19 @@ public class PhysicsSystem
         player.Velocity = velocity;
         UpdateMotorForce(world, player, gripped, targetVelocityX, targetVelocityY, deltaSeconds);
 
-        if (!wasGripping && !ApplyGroundJump(world, player, input, stoodUpThisFrame, ref velocity) &&
+        if (player.IsEquipmentActive && item is not null && resource is not null && thrust is not null && deltaSeconds > 0)
+        {
+            if (!wasEquipmentActive)
+            {
+                world.PlaySound(item.UseSoundName);
+            }
+            var requested = thrust.ConsumptionPerSecond * deltaSeconds;
+            var used = resource.Consume(requested);
+            var force = thrust.Acceleration * (player.Mass > 0 ? player.Mass : 1.0);
+            player.MotorForce = new Vector2D(player.MotorForce.X, player.MotorForce.Y - force * used / requested);
+        }
+
+        if (player.AllowsMovement("Jump") && !wasGripping && !ApplyGroundJump(world, player, input, stoodUpThisFrame, ref velocity) &&
             jumpPressed && !player.IsGrounded && !player.IsSwimming)
         {
             ApplyWallJump(world, player, ref velocity);
@@ -82,6 +104,11 @@ public class PhysicsSystem
         player.Velocity = velocity;
 
         IntegrateBodies(world, deltaSeconds);
+        if (thrust is not null && resource is { Remaining: <= 0 })
+        {
+            player.IsEquipmentActive = false;
+            player.UpdatePose();
+        }
     }
 
     /// <summary>
@@ -128,7 +155,7 @@ public class PhysicsSystem
         {
             player.IsClimbing = false;
         }
-        else if (!player.IsClimbing && player.IsTouchingClimbable && player.Stance == "Walk" && !_suppressClimbRegrab && (input.IsUpKeyDown || input.IsDownKeyDown))
+        else if (!player.IsClimbing && player.AllowsMovement("Climb") && player.IsTouchingClimbable && player.Stance == "Walk" && !_suppressClimbRegrab && (input.IsUpKeyDown || input.IsDownKeyDown))
         {
             player.IsClimbing = true;
         }
@@ -147,7 +174,7 @@ public class PhysicsSystem
         {
             player.IsHanging = false;
         }
-        else if (!player.IsHanging && !player.IsClimbing && player.IsTouchingHangable && !_suppressHangRegrab && input.IsUpKeyDown)
+        else if (!player.IsHanging && !player.IsClimbing && player.AllowsMovement(player.Stance == "Crawl" ? "Clamber" : "Hang") && player.IsTouchingHangable && !_suppressHangRegrab && input.IsUpKeyDown)
         {
             player.IsHanging = true;
             // No stance change here: IsClambering is derived from the existing Stance, so a
@@ -177,7 +204,7 @@ public class PhysicsSystem
             player.IsSwimming = false;
         }
         else if (!player.IsSwimming && !player.IsGrounded && !player.IsClimbing && !player.IsHanging
-            && IsSwimmableMedium(player.CurrentMedium)
+            && player.AllowsMovement("Swim") && IsSwimmableMedium(player.CurrentMedium)
             && (input.IsLeftKeyDown || input.IsRightKeyDown || input.IsUpKeyDown || input.IsDownKeyDown))
         {
             player.IsSwimming = true;
@@ -224,7 +251,7 @@ public class PhysicsSystem
         var stoodUpThisFrame = false;
         if (player.IsGrounded && !player.IsClimbing && !player.IsHanging)
         {
-            if (player.Stance == "Walk" && downPressedThisFrame)
+            if (player.Stance == "Walk" && downPressedThisFrame && player.AllowsMovement("Crawl"))
             {
                 player.Stance = "Crawl";
             }
@@ -236,7 +263,7 @@ public class PhysicsSystem
         }
         else if (player.IsClimbing)
         {
-            if (jumpPressedThisFrame)
+            if (jumpPressedThisFrame && player.AllowsMovement("Jump"))
             {
                 var grip = GetGrippedBody(player, ContactType.Climbable);
                 player.IsClimbing = false;
@@ -249,15 +276,15 @@ public class PhysicsSystem
         }
         else if (player.IsHanging && wasHanging)
         {
-            if (player.IsClambering && downPressedThisFrame)
+            if (player.IsClambering && downPressedThisFrame && player.AllowsMovement("Hang"))
             {
                 player.Stance = "Walk";
             }
-            else if (!player.IsClambering && upPressedThisFrame)
+            else if (!player.IsClambering && upPressedThisFrame && player.AllowsMovement("Clamber"))
             {
                 player.Stance = "Crawl";
             }
-            else if (!player.IsClambering && jumpPressedThisFrame)
+            else if (!player.IsClambering && jumpPressedThisFrame && player.AllowsMovement("Jump"))
             {
                 var grip = GetGrippedBody(player, ContactType.Hangable);
                 player.IsHanging = false;
@@ -306,6 +333,7 @@ public class PhysicsSystem
         var horizontalSpeed = player.IsClimbing ? GameDefaults.ClimbHorizontalSpeed
             : player.IsHanging ? (player.IsClambering ? GameDefaults.ClamberSpeed : GameDefaults.HangSpeed)
             : player.IsSwimming ? GameDefaults.SwimHorizontalSpeed
+            : player.IsGrounded && !player.AllowsMovement(player.Stance) ? 0
             : moveSpeed;
         // Target velocity is expressed relative to whatever solid the player is currently
         // grounded on (see GetGroundVelocityX) rather than an absolute world-frame speed: without
@@ -337,7 +365,8 @@ public class PhysicsSystem
         {
             targetVelocityX += GetClimbCenteringSpeed(player, gripped);
         }
-        if (!player.IsGrounded && !player.IsClimbing && !player.IsHanging && !player.IsSwimming && !input.IsLeftKeyDown && !input.IsRightKeyDown)
+        if (!player.IsGrounded && !player.IsClimbing && !player.IsHanging && !player.IsSwimming && !player.IsEquipmentActive
+            && !input.IsLeftKeyDown && !input.IsRightKeyDown)
         {
             // Airborne with no horizontal key held: target the player's own current velocity
             // rather than groundVelocityX (which is always 0 here - GetSurfaceVelocityX has
@@ -351,7 +380,9 @@ public class PhysicsSystem
             // no-input deliberately keeps targeting groundVelocityX unchanged (decelerating to a
             // stop, or holding still relative to a moving platform) - that "stop on release"
             // ground feel is intentional; only the airborne case should behave as pure,
-            // undriven momentum.
+            // undriven momentum. The exception is flying under thrust (a jetpack): there the
+            // motor keeps its zero target, so releasing the key brakes the sideways drift the
+            // same way a hovering hazard's patrol motor holds still.
             targetVelocityX = player.Velocity.X;
         }
         // Raw move input intent for UpdatePose's facing (see Body2D.MoveIntentX) - deliberately
@@ -404,9 +435,9 @@ public class PhysicsSystem
         else if (player.IsSwimming)
         {
             // Up/down while swimming is vertical thrust (depth control), not a distinct pose.
-            // Gravity keeps acting while swimming, as it does while climbing/hanging (see
-            // Player2D.GravityAffected) - but here buoyancy/drag (IMediumAffected, always-on)
-            // offsets it rather than a grip, the same way it does for any other immersed body. With no Up/Down
+            // Gravity keeps acting while swimming, as it does while climbing/hanging, but here
+            // buoyancy/drag (IMediumAffected, always-on) offsets it rather than a grip, the same
+            // way it does for any other immersed body. With no Up/Down
             // held, the target is the player's own current velocity (motor contributes ~0 net
             // force), so gravity/buoyancy alone govern idle vertical drift - mirroring the
             // airborne "no horizontal key held" case above. With Up/Down held, the target is a
@@ -475,18 +506,14 @@ public class PhysicsSystem
 
             switch (body)
             {
-                case KinematicObject2D kinematicObject:
+                case KinematicObject2D kinematicObject when body.MotionMode == MotionMode.Kinematic:
                     // Predefined motion (optionally per-axis patrol), no gravity/force
                     // integration - see KinematicObject2D.Move.
                     kinematicObject.Move(deltaSeconds);
                     break;
 
-                case IGravityAffected gravityAffected:
-                    StepMovingBodyWithForces(world, gravityAffected, gravityAffected.GravityAffected, deltaSeconds);
-                    break;
-
-                case IPhysicsBody physicsBody:
-                    StepMovingBodyWithForces(world, physicsBody, gravityAffected: false, deltaSeconds);
+                case IGravityAffected gravityAffected when body.IsDynamic:
+                    StepMovingBodyWithForces(world, gravityAffected, deltaSeconds);
                     break;
             }
         }
@@ -535,7 +562,7 @@ public class PhysicsSystem
     private static double ApplyPushOff(Player2D player, Body2D support, Vector2D direction, double targetSpeed, double maxImpulse, ref Vector2D velocity)
     {
         var playerInverseMass = 1.0 / GetMass(player);
-        var movable = !support.IsStatic ? support as IPhysicsBody : null;
+        var movable = support.IsDynamic ? support as IPhysicsBody : null;
         var supportInverseMass = movable is null ? 0.0 : 1.0 / GetMass(support);
         var relative = velocity - support.GetCarryVelocity();
         var relativeSpeed = relative.X * direction.X + relative.Y * direction.Y;
@@ -556,7 +583,7 @@ public class PhysicsSystem
             var side = player.GetContactingBodies(ContactType.SurfaceLeft).Contains(wall) ? ContactType.SurfaceLeft
                 : player.GetContactingBodies(ContactType.SurfaceRight).Contains(wall) ? ContactType.SurfaceRight
                 : ContactType.None;
-            if (side != ContactType.None && !(wall.IsStatic && wall.IsPassable) &&
+            if (side != ContactType.None && !(wall.IsImmovable && wall.IsPassable) &&
                 player.CollisionRects.Any(a => wall.CollisionRects.Any(a.Overlaps)))
             {
                 ApplyWallPushOff(player, wall, side == ContactType.SurfaceLeft ? 1 : -1, ref velocity);
@@ -569,7 +596,7 @@ public class PhysicsSystem
         var nearestDirection = 0;
         foreach (var wall in world.Objects)
         {
-            if (wall == player || (wall.IsStatic ? wall.IsPassable : wall is not IPhysicsBody || CollisionSystem.IgnoresMoverCollision(player, wall)) ||
+            if (wall == player || (wall.IsImmovable ? wall.IsPassable : wall is not IPhysicsBody || CollisionSystem.IgnoresMoverCollision(player, wall)) ||
                 player.CollisionRects.Any(a => wall.CollisionRects.Any(a.Overlaps)))
             {
                 continue;
@@ -761,7 +788,7 @@ public class PhysicsSystem
     /// in, and each would otherwise leak its own material into the medium resolution.
     /// </summary>
     private static bool IsMediumVolume(Body2D candidate) =>
-        candidate.IsStatic
+        candidate.IsImmovable
         && candidate.IsPassable
         && candidate.IsMediumCandidate
         && !candidate.IsClimbable
@@ -826,7 +853,7 @@ public class PhysicsSystem
                 gripForceY *= scale;
             }
 
-            if (gripped is { IsStatic: false } and IPhysicsBody grippedBody)
+            if (gripped is { IsDynamic: true } and IPhysicsBody grippedBody)
             {
                 var grippedMass = gripped.Mass > 0 ? gripped.Mass : 1.0;
                 var grippedVelocity = grippedBody.Velocity;
@@ -869,7 +896,7 @@ public class PhysicsSystem
                 var maxTraction = friction * mass * Math.Abs(world.Gravity);
                 forceX = Math.Clamp(forceX, -maxTraction, maxTraction);
 
-                if (!support.IsStatic && support is IPhysicsBody supportBody)
+                if (support.IsDynamic && support is IPhysicsBody supportBody)
                 {
                     var supportMass = support.Mass > 0 ? support.Mass : 1.0;
                     var supportVelocity = supportBody.Velocity;
@@ -910,15 +937,12 @@ public class PhysicsSystem
     /// grounded. <see cref="IPhysicsBody.IsGrounded"/> is that same contact signal surfaced for
     /// other systems (animation, jump gating) to read, not an input this method itself needs.
     /// </summary>
-    private static void StepMovingBodyWithForces(World2D world, IPhysicsBody body, bool gravityAffected, double deltaSeconds)
+    private static void StepMovingBodyWithForces(World2D world, IGravityAffected body, double deltaSeconds)
     {
         var mass = body.Mass > 0 ? body.Mass : 1.0;
-
-        var netForce = new Vector2D(0, 0);
-        if (gravityAffected)
-        {
-            netForce.Y += mass * world.Gravity;
-        }
+        var netForce = body.GravityAffected
+            ? new Vector2D(0, mass * world.Gravity)
+            : Vector2D.Zero;
 
         // Ambient medium (see docs/Decisions.md): resolved fresh every frame (mirroring
         // IsGrounded's "derived, not stored" philosophy, just needing an explicit recompute call

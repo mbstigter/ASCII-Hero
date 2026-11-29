@@ -1,11 +1,9 @@
 namespace ASCII_Hero.Client.Game.World;
 
 /// <summary>
-/// A physics body that can optionally opt out of gravity via <see cref="GravityAffected"/>, letting
-/// <see cref="Physics.PhysicsSystem"/> apply gravity generically to any such body instead of
-/// special-casing which concrete types have the flag. Kinematic bodies deliberately do not
-/// implement this - they move along a predefined path and are never affected by gravity at all,
-/// so a boolean toggle would be a meaningless member for them to carry.
+/// A force-integrated physics body that can optionally opt out of gravity via
+/// <see cref="GravityAffected"/>. Kinematic bodies deliberately do not implement this because
+/// their prescribed path, rather than force integration, controls their motion.
 /// </summary>
 public interface IGravityAffected : IPhysicsBody
 {

@@ -143,7 +143,7 @@ public class SleepSystem
             {
                 // A moving platform or conveyor keeps whatever touches it in motion (or about to
                 // be), even at a moment when it happens to be standing still.
-                if (other.IsStatic && (other is IPhysicsBody || other.ConveyorVelocity.X != 0.0 || other.ConveyorVelocity.Y != 0.0))
+                if (other.MotionMode == MotionMode.Kinematic || other.ConveyorVelocity.X != 0.0 || other.ConveyorVelocity.Y != 0.0)
                 {
                     return false;
                 }

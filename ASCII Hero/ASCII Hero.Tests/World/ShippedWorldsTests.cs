@@ -20,8 +20,8 @@ public sealed class ShippedWorldsTests
             .Select(name => new object[] { name });
     }
 
-    private static readonly string[] expected = ["Key", "Rock", "HealthPack"];
-    private static readonly string[] expectedArray = ["icon", "icon", "icon"];
+    private static readonly string[] expected = ["Key", "Rock", "HealthPack", "JetPack"];
+    private static readonly string[] expectedArray = ["icon", "icon", "icon", "icon"];
     private static readonly char[] expectedArray0 = ['^', ' ', '^'];
     private static readonly char[] expectedArray1 = [' ', '^', ' '];
 

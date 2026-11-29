@@ -24,8 +24,33 @@ public class DynamicHazard2D : DynamicObject2D, IHazardBody, IEffectTrigger, IKi
     /// </summary>
     public bool IsKillable { get; set; }
 
-    /// <summary>Whether this instance's effect (if configured) persists as a permanent husk after a kill contact.</summary>
+    /// <summary>Whether this instance's effect (if configured) stays behind as harmless remains after a kill contact.</summary>
     public bool EffectPersists { get; set; }
+
+    /// <inheritdoc />
+    public bool IsDefeated { get; private set; }
+
+    /// <inheritdoc />
+    public bool IsHarmful => !IsDefeated;
+
+    /// <inheritdoc />
+    public void Defeat(string remainsClipName)
+    {
+        IsDefeated = true;
+        IsKillable = false;
+        IsPatrolling = false;
+        MoveIntentX = 0.0;
+        BecomeRemains(remainsClipName);
+    }
+
+    /// <summary>Remains never change pose: they keep playing the clip they were defeated with.</summary>
+    public override void UpdatePose()
+    {
+        if (!IsDefeated)
+        {
+            base.UpdatePose();
+        }
+    }
 
     /// <inheritdoc />
     public double Damage { get; set; } = GameDefaults.DefaultHazardDamage;

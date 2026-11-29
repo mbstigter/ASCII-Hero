@@ -24,7 +24,7 @@ public enum CollectableType
     /// <summary>
     /// Removed on pickup like <see cref="Diamond"/>/<see cref="Ring"/>, but its own
     /// <see cref="Collectable2D.EffectPersists"/> effect remains in its place permanently as a
-    /// used marker (mirrors a killed <see cref="StaticHazard2D"/>'s persistent husk). Also records
+    /// used marker. Also records
     /// its position as <see cref="World2D.RespawnPoint"/>, consumed by <see cref="World2D.Respawn"/>.
     /// </summary>
     Checkpoint,
@@ -49,4 +49,13 @@ public enum CollectableType
     /// consumes one whole pack to restore full health only when the player's health is below full.
     /// </summary>
     HealthPack,
+
+    /// <summary>A fuel-limited jetpack stored in the JetPack gear slot.</summary>
+    JetPack,
+
+    /// <summary>A one-use supply that replenishes a matching carried resource.</summary>
+    Resource,
+
+    /// <summary>A refillable item carried in the named gear slot.</summary>
+    Container,
 }

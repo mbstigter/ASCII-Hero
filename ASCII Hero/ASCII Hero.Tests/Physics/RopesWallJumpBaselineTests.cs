@@ -13,7 +13,7 @@ public sealed class RopesWallJumpBaselineTests
     private static async Task<(World2D World, Body2D Wall)> LoadWallAsync()
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "RopesAndVines");
-        var wall = world.Objects.Single(body => body.IsStatic && !body.IsPassable && body.Size.X == 1 && body.Size.Y == 28);
+        var wall = world.Objects.Single(body => body.IsImmovable && !body.IsPassable && body.Size.X == 1 && body.Size.Y == 28);
         return (world, wall);
     }
 
@@ -161,7 +161,7 @@ public sealed class RopesWallJumpBaselineTests
     public async Task Reach_ChoosesNearestSideInsteadOfFirstWorldObject()
     {
         var (world, wall) = await LoadWallAsync();
-        var other = world.Objects.Single(body => body.IsStatic && !body.IsPassable && body.Size.X == 100 && body.Size.Y == 1);
+        var other = world.Objects.Single(body => body.IsImmovable && !body.IsPassable && body.Size.X == 100 && body.Size.Y == 1);
         var player = world.Player;
         world.Objects.RemoveAll(body => body != player && body != wall && body != other);
         PlaceRightOfWall(player, wall, gap: 0.1);
@@ -252,7 +252,7 @@ public sealed class RopesWallJumpBaselineTests
     {
         var (world, wall) = await LoadWallAsync();
         var player = world.Player;
-        var floor = world.Objects.Single(body => body.IsStatic && !body.IsPassable && body.Size.X == 100 && body.Size.Y == 1);
+        var floor = world.Objects.Single(body => body.IsImmovable && !body.IsPassable && body.Size.X == 100 && body.Size.Y == 1);
         var leftOffset = player.CollisionRects.Min(rect => rect.Left) - player.Position.X;
         var bottomOffset = player.CollisionRects.Max(rect => rect.Bottom) - player.Position.Y;
         player.Position = new Vector2D(x: wall.Right - leftOffset + 0.4, y: floor.Top - bottomOffset - 0.01);
@@ -292,7 +292,7 @@ public sealed class RopesWallJumpBaselineTests
     {
         var (world, wall) = await LoadWallAsync();
         var player = world.Player;
-        var floor = world.Objects.Single(body => body.IsStatic && !body.IsPassable && body.Size.X == 100 && body.Size.Y == 1);
+        var floor = world.Objects.Single(body => body.IsImmovable && !body.IsPassable && body.Size.X == 100 && body.Size.Y == 1);
         var leftOffset = player.CollisionRects.Min(rect => rect.Left) - player.Position.X;
         var bottomOffset = player.CollisionRects.Max(rect => rect.Bottom) - player.Position.Y;
         player.Position = new Vector2D(x: wall.Right - leftOffset + 0.01, y: floor.Top - bottomOffset - 0.01);

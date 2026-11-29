@@ -5,8 +5,8 @@ namespace ASCII_Hero.Client.Game.Menu;
 
 /// <summary>
 /// State and input handling for the gear ring: the player's gear slots laid out on a ring that
-/// opens out of the HUD's gear box while gameplay is paused, for as long as the gear ring key (Tab)
-/// is held. Left/Right moves the selection around the ring; releasing the gear ring key confirms it
+/// opens out of the HUD's gear box while gameplay is paused, for as long as a gear ring key
+/// is held. Left/Right moves the selection around the ring; releasing all gear ring keys confirms it
 /// and Escape cancels, both closing the ring again. Only tracks state and timing; drawing is done by
 /// <see cref="Rendering.GearRingRenderer"/>.
 /// </summary>

@@ -8,9 +8,16 @@ namespace ASCII_Hero.Client.Game.Menu;
 /// selector box. Left/Right moves the selection; confirm keys confirm it.
 /// See docs/AssetFormat.md §3.2.
 /// </summary>
-public class WorldSelectScreen(IReadOnlyList<WorldSummary> worlds, int visibleSlotCount)
+public class WorldSelectScreen(IReadOnlyList<WorldSummary> worlds, int visibleSlotCount, IReadOnlyList<KeyBindingsPreset>? presets = null)
 {
+    private readonly IReadOnlyList<KeyBindingsPreset> _presets = presets is null
+        ? [KeyBindingsPreset.Modern]
+        : presets.Count > 0 ? presets : throw new ArgumentException("At least one control preset is required.", nameof(presets));
+
     public IReadOnlyList<WorldSummary> Worlds { get; } = worlds;
+
+    public int SelectedPresetIndex { get; private set; }
+    public KeyBindingsPreset SelectedPreset => _presets[SelectedPresetIndex];
 
     /// <summary>How many thumbnail slots are shown at once (always odd).</summary>
     public int VisibleSlotCount { get; } = visibleSlotCount;
@@ -46,10 +53,20 @@ public class WorldSelectScreen(IReadOnlyList<WorldSummary> worlds, int visibleSl
 
     private bool _wasLeftPressed;
     private bool _wasRightPressed;
+    private bool _wasUpPressed;
+    private bool _wasDownPressed;
     private bool _wasConfirmPressed;
 
-    /// <summary>Clears <see cref="Confirmed"/> so the player can pick again (e.g. after a failed load).</summary>
-    public void ResetConfirmation() => Confirmed = false;
+    /// <summary>Returns to the menu without treating keys already held as new presses.</summary>
+    public void ResetConfirmation(InputState input)
+    {
+        Confirmed = false;
+        _wasLeftPressed = input.IsMenuLeftKeyDown;
+        _wasRightPressed = input.IsMenuRightKeyDown;
+        _wasUpPressed = input.IsMenuUpKeyDown;
+        _wasDownPressed = input.IsMenuDownKeyDown;
+        _wasConfirmPressed = input.IsConfirmKeyDown;
+    }
 
     /// <summary>
     /// Handles fresh Left/Right and confirm presses, updates the scroll position, and advances
@@ -57,8 +74,10 @@ public class WorldSelectScreen(IReadOnlyList<WorldSummary> worlds, int visibleSl
     /// </summary>
     public void Update(InputState input, double deltaSeconds)
     {
-        var leftPressed = input.IsLeftKeyDown;
-        var rightPressed = input.IsRightKeyDown;
+        var leftPressed = input.IsMenuLeftKeyDown;
+        var rightPressed = input.IsMenuRightKeyDown;
+        var upPressed = input.IsMenuUpKeyDown;
+        var downPressed = input.IsMenuDownKeyDown;
         var confirmPressed = input.IsConfirmKeyDown;
         var previousIndex = SelectedIndex;
 
@@ -68,8 +87,26 @@ public class WorldSelectScreen(IReadOnlyList<WorldSummary> worlds, int visibleSl
             IntroSeconds += deltaSeconds;
             _wasLeftPressed = leftPressed;
             _wasRightPressed = rightPressed;
+            _wasUpPressed = upPressed;
+            _wasDownPressed = downPressed;
             _wasConfirmPressed = confirmPressed;
             return;
+        }
+
+        var presetChanged = false;
+        if (upPressed && !_wasUpPressed)
+        {
+            SelectedPresetIndex = (SelectedPresetIndex + _presets.Count - 1) % _presets.Count;
+            presetChanged = true;
+        }
+        else if (downPressed && !_wasDownPressed)
+        {
+            SelectedPresetIndex = (SelectedPresetIndex + 1) % _presets.Count;
+            presetChanged = true;
+        }
+        if (presetChanged)
+        {
+            input.Preset = SelectedPreset;
         }
 
         if (rightPressed && !_wasRightPressed)
@@ -87,14 +124,17 @@ public class WorldSelectScreen(IReadOnlyList<WorldSummary> worlds, int visibleSl
         ScrollOffset = Math.Clamp(ScrollOffset, SelectedIndex - (VisibleSlotCount - 1), SelectedIndex);
         ScrollOffset = Math.Clamp(ScrollOffset, 0, maxOffset);
 
-        if (confirmPressed && !_wasConfirmPressed)
+        if (!presetChanged && confirmPressed && !_wasConfirmPressed)
         {
             Confirmed = true;
         }
 
-        _wasLeftPressed = leftPressed;
-        _wasRightPressed = rightPressed;
-        _wasConfirmPressed = confirmPressed;
+        // A newly selected preset may map a held key to a different function.
+        _wasLeftPressed = input.IsMenuLeftKeyDown;
+        _wasRightPressed = input.IsMenuRightKeyDown;
+        _wasUpPressed = input.IsMenuUpKeyDown;
+        _wasDownPressed = input.IsMenuDownKeyDown;
+        _wasConfirmPressed = input.IsConfirmKeyDown;
 
         foreach (var world in Worlds)
         {
