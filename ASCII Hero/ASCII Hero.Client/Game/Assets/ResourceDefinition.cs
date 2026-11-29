@@ -3,7 +3,7 @@ namespace ASCII_Hero.Client.Game.Assets;
 public enum ResourceDisplay { Count, Percent, Amount }
 
 /// <summary>Capacity and HUD presentation of a resource carried by an individual item.</summary>
-public sealed record ResourceDefinition(double Capacity, ResourceDisplay Display, string? Type = null, string? EmptyClip = null)
+public sealed record ResourceDefinition(double Capacity, ResourceDisplay Display, string? ResourceType = null, string? EmptyClip = null)
 {
     public static ResourceDefinition? Parse(IniDocument settings, string assetName)
     {
@@ -17,15 +17,15 @@ public sealed record ResourceDefinition(double Capacity, ResourceDisplay Display
             throw new FormatException($"Sprite '{assetName}' [Resource] Display must be Count, Percent or Amount.");
         }
         var display = text is null ? ResourceDisplay.Count : Enum.Parse<ResourceDisplay>(text, true);
-        var type = settings.TryGetValue("Resource", "Type");
+        var type = settings.TryGetValue("Resource", "ResourceType");
         var emptyClip = settings.TryGetValue("Resource", "EmptyClip");
         if ((type is not null && string.IsNullOrWhiteSpace(type)) || (emptyClip is not null && string.IsNullOrWhiteSpace(emptyClip)))
         {
-            throw new FormatException($"Sprite '{assetName}' [Resource] Type and EmptyClip cannot be empty.");
+            throw new FormatException($"Sprite '{assetName}' [Resource] ResourceType and EmptyClip cannot be empty.");
         }
         if (type is not null && emptyClip is null)
         {
-            throw new FormatException($"Sprite '{assetName}' [Resource] Type requires EmptyClip.");
+            throw new FormatException($"Sprite '{assetName}' [Resource] ResourceType requires EmptyClip.");
         }
         return new ResourceDefinition(Positive(settings, assetName, "Resource", "Capacity"), display, type, emptyClip);
     }
@@ -41,17 +41,32 @@ public sealed record ResourceDefinition(double Capacity, ResourceDisplay Display
     }
 }
 
+/// <summary>Health restored per unit of resource consumed on use.</summary>
+public sealed record HealingDefinition(double HealthPerResource)
+{
+    public static HealingDefinition? Parse(IniDocument settings, string assetName)
+    {
+        const string section = "Capability.Healing";
+        if (!settings.SectionNames.Contains(section, StringComparer.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+        return new HealingDefinition(ResourceDefinition.Positive(settings, assetName, section, "HealthPerResource"));
+    }
+}
+
 /// <summary>Continuous upward thrust and resource consumed per second while active.</summary>
 public sealed record ThrustDefinition(double Acceleration, double ConsumptionPerSecond)
 {
     public static ThrustDefinition? Parse(IniDocument settings, string assetName)
     {
-        if (!settings.SectionNames.Contains("Thrust", StringComparer.OrdinalIgnoreCase))
+        const string section = "Capability.Thrust";
+        if (!settings.SectionNames.Contains(section, StringComparer.OrdinalIgnoreCase))
         {
             return null;
         }
         return new ThrustDefinition(
-            ResourceDefinition.Positive(settings, assetName, "Thrust", "Acceleration"),
-            ResourceDefinition.Positive(settings, assetName, "Thrust", "ConsumptionPerSecond"));
+            ResourceDefinition.Positive(settings, assetName, section, "Acceleration"),
+            ResourceDefinition.Positive(settings, assetName, section, "ConsumptionPerSecond"));
     }
 }

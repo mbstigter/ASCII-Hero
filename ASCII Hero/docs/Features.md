@@ -77,14 +77,16 @@ This page is a tour of what the engine lets you build. For exact syntax, see
 - `Checkpoint` sets the player's respawn point.
 - `WorldEnd` finishes the world.
 - `Key` opens the gate with the same `Lock` (see below).
-- `HealthPack` is stored in the player's `HealthPack` gear slot when picked up, even at full
-  health. Select it with `Tab` and press Action1 to consume one whole pack and restore full
-  health; at full health the action does nothing and keeps the pack. Used packs leave empty shells.
-- `JetPack` is a refillable container: only one can be carried, holding Action1 uses fuel, and
-  matching fuel supplies refill it. Action2 drops the selected container; it keeps its contents and
-  can be picked up again, also when empty (showing its empty look), so it can be refuelled.
-  Supplies stay put when there is no matching container with room. Drops and used health packs
-  persist between sub-worlds but reset on a new world selection.
+- One shipped HealthPack can be carried, even at full health. Its container's `[Capability.Healing]`
+  restores only the health needed, retaining unused healing. The non-refillable pack drops automatically
+  when depleted but can be picked up and moved; Action2 also drops it. A usable pack replaces a carried empty one.
+- One shipped JetPack can be carried; its container's `[Capability.Thrust]` uses fuel while Action1 is held.
+  The jetpack is refillable, remains carried when empty, and accepts matching fuel supplies. A usable
+  jetpack replaces a carried empty one. Action2 drops it at any fill level; it keeps its contents and
+  can be picked up again.
+- Resource gear is refillable when its sprite's `[Resource]` has a `ResourceType`; otherwise it
+  drops automatically when depleted by use. Supplies stay put when no matching carried item has
+  room. Drops persist between sub-worlds but reset on a new world selection.
 
 Add `EffectClip` to play an animation on pickup. Add `EffectPersists = true` to leave the effect
 behind as a permanent "already used" marker, for example a lit checkpoint.
@@ -131,8 +133,9 @@ behind as a permanent "already used" marker, for example a lit checkpoint.
   lands; a single-use one is gone after its first hit or landing.
 - **Gear.** Carried items are kept as gear, listed game-wide in `Global/Settings.ini`
   `[Gear]`. Each slot references a monochrome sprite clip; the HUD gear box and ring render
-  the same icon with the active interface colors and show its count (e.g. `x3`). Action1
-  interacts with the selected gear; Action2 drops a selected refillable container.
+  the same icon with the active interface colors. The ring shows counts; the gear box can show
+  a resource percentage. Action1 interacts with the selected gear; Action2 drops selected
+  resource gear, whether refillable or not.
 - **Gear ring.** Hold `Tab` to pause the game and open a ring of all listed gear out of the
   box. Left/Right picks a gear, the chosen box glowing; release `Tab` to take it or press
   `Esc` to cancel. Empty slots remain visible with a dim count.
@@ -183,8 +186,8 @@ behind as a permanent "already used" marker, for example a lit checkpoint.
 - **Fluids and media.** Bodies in `Water`-like materials get buoyancy and quadratic drag.
   Swimming through a viscous medium is harder than walking on land.
 - **Flowing media.** A `FlowZone` makes a medium move, such as a river or a wind tunnel.
-- **No tunnelling.** Fast-moving bodies are simulated in smaller steps so they do not pass
-  through thin walls.
+- **Reduced tunnelling.** Fast-moving bodies are simulated in smaller steps to reduce the risk
+  of passing through thin walls; extreme speeds can still exceed the substep limit.
 - **Tunable per placement:** `Restitution`, `InitialVelocityX`/`Y`, and the exceptional
   `GravityAffected` opt-out; gravity is enabled by default on dynamic bodies.
 - **Custom materials.** Add your own, for example a low-friction `Ice`, to the global library

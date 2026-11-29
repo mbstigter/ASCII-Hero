@@ -1,3 +1,5 @@
+using ASCII_Hero.Client.Game.Constants;
+
 namespace ASCII_Hero.Client.Game.Assets;
 
 /// <summary>
@@ -45,7 +47,7 @@ public readonly record struct Material(
     char? ForegroundColor = null,
     char? BackgroundColor = null,
     char? Character = null,
-    double Hardness = 1.0);
+    double Hardness = PhysicsConstants.DefaultMaterialHardness);
 
 /// <summary>
 /// The shared material library (Global/MaterialLibrary.ini merged with an optional world-local
@@ -101,7 +103,7 @@ public class MaterialLibrary
             var viscosity = IniValueParser.ParseDoubleOrDefault(section.GetValueOrDefault("Viscosity"));
             var hardness = section.TryGetValue("Hardness", out var hardnessText) && IniValueParser.TryParseDouble(hardnessText, out var parsedHardness) && parsedHardness > 0
                 ? parsedHardness
-                : 1.0;
+                : PhysicsConstants.DefaultMaterialHardness;
             var foregroundColor = IniValueParser.ParseColorCode(section.GetValueOrDefault("ForegroundColor"));
             var backgroundColor = IniValueParser.ParseBackColorCode(section.GetValueOrDefault("BackgroundColor"));
             var character = section.TryGetValue("Character", out var characterText) && !string.IsNullOrEmpty(characterText)

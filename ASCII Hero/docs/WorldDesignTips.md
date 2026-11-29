@@ -90,14 +90,35 @@ changes gravity or the player's walk speed changes these numbers too.
 - The HUD gear box and gear ring use the same separate **`icon`** clip. List the
   sprite asset as `Name = SpriteAsset` in `Global/Settings.ini` `[Gear]`; its
   `icon` clip is used automatically (see [AssetFormat.md §4.4](AssetFormat.md#44-globalsettingsini)).
-- **An icon must be exactly one line tall and one to three characters wide.**
+- **An icon must be one or two lines tall and one to three characters wide.**
   A world sprite can be much larger: draw a compact, recognizable representation
   in its icon clip without changing the object's appearance in the world.
-  Icons are centered, not automatically scaled down.
+  Icons are centered horizontally, not automatically scaled down. The bottom row
+  sits on the box's center row, leaving the counter clear; an optional upper row
+  overlaps the top border in both the gear box and ring. Use glyphs with marks low
+  in the character cell, such as `⁔` or `₊`, on that upper row.
 - In the icon's foreground and background color layers, use only `EmptyChar`
   and `^`. `^` uses the active interface foreground color in either layer.
   Empty foreground cells use the interface background color, allowing reversed
   shapes; empty background cells leave the panel backdrop unchanged.
+
+## Resource gear
+
+- Give a physical gear pickup `Type = Container` and `Gear = <slot>` in its world object
+  definition. Its sprite's `[Capability.Healing]` or `[Capability.Thrust]` section determines how it
+  is used; `[Equipment]` supplies worn artwork and is required for thrust.
+- Resource gear needs sprite `[Resource]` settings with `Capacity` and `EmptyClip`. Add
+  `ResourceType` to make it refillable by supplies with the same `ResourceType`; omit it to
+  drop the item automatically when depleted by use. An empty dropped item can still be picked
+  up and moved. Action2 drops either kind at any fill level.
+- Only one container fits in a slot. A usable pickup replaces a carried empty container in the
+  same slot, leaving the empty item at the pickup location. Place supplies where they are useful:
+  a supply stays in the world if no matching carried item has room, and excess is lost.
+- Collectables default to Static. For physical packs and supplies, set `Motion = Dynamic` in
+  their world object definition and place them where they can settle safely. Abstract pickups
+  and keys can remain Static. Dropped resource items become Dynamic regardless of their original
+  motion. For sprite and supply settings, see [AssetFormat.md](AssetFormat.md#44-globalsettingsini)
+  and [GameObjectOptions.md](GameObjectOptions.md#107-resource-gear-and-supplies).
 
 ## Repeatable objects
 

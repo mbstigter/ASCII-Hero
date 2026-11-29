@@ -8,8 +8,8 @@ namespace ASCII_Hero.Client.Game.World;
 /// game-wide and fixed: listed in <c>Global/Settings.ini</c> <c>[Gear]</c>, created empty for every
 /// world (see <see cref="Player2D.Gear"/>) and filled by picking up a
 /// <see cref="ThrowableObject2D"/> whose <see cref="ThrowableObject2D.GearName"/> matches, a
-/// <see cref="Key2D"/> for the <see cref="Key2D.GearName"/> slot, or a
-/// <see cref="CollectableType.HealthPack"/>. Not a <see cref="Body2D"/>: the objects it holds
+/// <see cref="Key2D"/> for the <see cref="Key2D.GearName"/> slot, or a resource container.
+/// Not a <see cref="Body2D"/>: the objects it holds
 /// are kept as they are (sprite, material, tuning), so a thrown one is put back into the world
 /// as itself.
 /// </summary>

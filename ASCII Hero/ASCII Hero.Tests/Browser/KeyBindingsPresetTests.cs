@@ -42,13 +42,19 @@ public sealed class KeyBindingsPresetTests
         GearWheel = Y, KeyY
         """;
 
+    private static readonly string[] ExpectedPresetNames = ["Modern", "Retro", "Custom"];
+    private static readonly string[] ExpectedShippedPresetNames = ["Retro", "Modern", "GTA"];
+    private static readonly string[] ModernControls = ["        {W}", "Move: {A} {S} {D}   Jump: {Spacebar}   Action1: {J}   Action2: {K}   Gear: {Tab}"];
+    private static readonly string[] RetroControls = ["        {↑}", "Move: {←} {↓} {→}   Jump: {Z}   Action1: {X}   Action2: {C}   Gear: {Tab}"];
+    private static readonly string[] GtaControls = ["        {W}", "Move: {A} {S} {D}   Jump: {Spacebar}   Action1: {E}   Action2: {Q}   Gear: {Tab}"];
+
     private static IReadOnlyList<KeyBindingsPreset> Presets() => KeyBindingsPreset.Load(IniDocument.Parse(Settings));
 
     [TestMethod]
     public void Load_PreservesOrderAndLabelsAndAllowsThirdPreset()
     {
         var presets = Presets();
-        CollectionAssert.AreEqual(new[] { "Modern", "Retro", "Custom" }, presets.Select(p => p.Name).ToArray());
+        CollectionAssert.AreEqual(ExpectedPresetNames, presets.Select(p => p.Name).ToArray());
         Assert.AreEqual(new KeyBinding("↑", "ArrowUp"), presets[1].MoveUp);
         Assert.AreEqual(new KeyBinding("C", "KeyC"), presets[1].Action2);
         Assert.AreEqual(new KeyBinding("I", "KeyI"), presets[2].Action1);
@@ -68,7 +74,7 @@ public sealed class KeyBindingsPresetTests
     {
         var error = Assert.ThrowsExactly<InvalidOperationException>(
             () => KeyBindingsPreset.Load(IniDocument.Parse(Settings.Replace(original, replacement))));
-        StringAssert.Contains(error.Message, "KeyBindings.Retro");
+        Assert.Contains("KeyBindings.Retro", error.Message);
     }
 
     [TestMethod]
@@ -77,10 +83,10 @@ public sealed class KeyBindingsPresetTests
         Assert.ThrowsExactly<InvalidOperationException>(() => KeyBindingsPreset.Load(IniDocument.Parse("")));
         var action1Error = Assert.ThrowsExactly<InvalidOperationException>(() =>
             KeyBindingsPreset.Load(IniDocument.Parse(Settings.Replace("Action1 = X, KeyX", ""))));
-        StringAssert.Contains(action1Error.Message, "Action1");
+        Assert.Contains("Action1", action1Error.Message);
         var action2Error = Assert.ThrowsExactly<InvalidOperationException>(() =>
             KeyBindingsPreset.Load(IniDocument.Parse(Settings.Replace("Action2 = C, KeyC", ""))));
-        StringAssert.Contains(action2Error.Message, "Action2");
+        Assert.Contains("Action2", action2Error.Message);
     }
 
     [TestMethod]
@@ -208,8 +214,8 @@ public sealed class KeyBindingsPresetTests
     public void ControlsLines_ShowOnlyAdvertisedLabelsInTwoHighlightedLines()
     {
         var presets = Presets();
-        CollectionAssert.AreEqual(new[] { "        {W}", "Move: {A} {S} {D}   Jump: {Spacebar}   Action1: {J}   Action2: {K}   Gear: {Tab}" }, WorldSelectRenderer.ControlsLines(presets[0]));
-        CollectionAssert.AreEqual(new[] { "        {↑}", "Move: {←} {↓} {→}   Jump: {Z}   Action1: {X}   Action2: {C}   Gear: {Tab}" }, WorldSelectRenderer.ControlsLines(presets[1]));
+        CollectionAssert.AreEqual(ModernControls, WorldSelectRenderer.ControlsLines(presets[0]));
+        CollectionAssert.AreEqual(RetroControls, WorldSelectRenderer.ControlsLines(presets[1]));
         Assert.IsTrue(presets.All(preset => WorldSelectRenderer.ControlsLines(preset).Max(UIRenderer.GetVisibleLength) <= 80));
     }
 
@@ -252,7 +258,7 @@ public sealed class KeyBindingsPresetTests
         var content = await new DiskAssetFileProvider().TryReadTextAsync("Assets/Global/Settings.ini");
         Assert.IsNotNull(content);
         var presets = KeyBindingsPreset.Load(IniDocument.Parse(content));
-        CollectionAssert.AreEqual(new[] { "Retro", "Modern", "GTA" }, presets.Select(p => p.Name).ToArray());
+        CollectionAssert.AreEqual(ExpectedShippedPresetNames, presets.Select(p => p.Name).ToArray());
         Assert.AreEqual("Retro", new WorldSelectScreen([], 1, presets).SelectedPreset.Name);
         Assert.AreEqual("KeyZ", presets[0].Jump.Code);
         Assert.AreEqual("KeyX", presets[0].Action1.Code);
@@ -264,11 +270,7 @@ public sealed class KeyBindingsPresetTests
         Assert.AreEqual("KeyE", presets[2].Action1.Code);
         Assert.AreEqual("KeyQ", presets[2].Action2.Code);
         Assert.AreEqual("Tab", presets[2].GearWheel.Code);
-        CollectionAssert.AreEqual(new[]
-        {
-            "        {W}",
-            "Move: {A} {S} {D}   Jump: {Spacebar}   Action1: {E}   Action2: {Q}   Gear: {Tab}"
-        }, WorldSelectRenderer.ControlsLines(presets[2]));
+        CollectionAssert.AreEqual(GtaControls, WorldSelectRenderer.ControlsLines(presets[2]));
         Assert.IsLessThanOrEqualTo(80, WorldSelectRenderer.ControlsLines(presets[2]).Max(UIRenderer.GetVisibleLength));
     }
 }

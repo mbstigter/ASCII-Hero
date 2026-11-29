@@ -21,9 +21,6 @@ namespace ASCII_Hero.Client.Game.Physics;
 /// </remarks>
 public static class TipSystem
 {
-    /// <summary>How close (cells) a support's top must be to a body's bottom to count as standing on it.</summary>
-    private const double SupportToleranceCells = 0.1;
-
     /// <summary>Updates <see cref="Body2D.TipAccelerationX"/> for every moving body.</summary>
     public static void Update(IReadOnlyList<IPhysicsBody> movingBodies, double gravity)
     {
@@ -79,7 +76,7 @@ public static class TipSystem
                     var overlapLeft = Math.Max(bodyRect.Left, supportRect.Left);
                     var overlapRight = Math.Min(bodyRect.Right, supportRect.Right);
                     if (overlapRight - overlapLeft <= 1e-9
-                        || Math.Abs(supportRect.Top - bodyRect.Bottom) > SupportToleranceCells)
+                        || Math.Abs(supportRect.Top - bodyRect.Bottom) > PhysicsConstants.TipSupportToleranceCells)
                     {
                         continue;
                     }

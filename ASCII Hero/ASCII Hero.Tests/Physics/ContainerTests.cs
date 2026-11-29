@@ -18,18 +18,42 @@ public sealed class ContainerTests
             var text = await _disk.TryReadTextAsync(relativePath);
             if (text is null) return null;
             if (relativePath.EndsWith("JetPack_settings.ini", StringComparison.Ordinal))
-                return text.Replace("Type = Fuel", "Type = Ammo");
+                return text.Replace("ResourceType = Fuel", "ResourceType = Ammo");
             if (relativePath.EndsWith("Throwables_objects.ini", StringComparison.Ordinal))
-                return text.Replace("Type = JetPack", "Type = Container\nGear = JetPack")
-                    .Replace("ResourceType = Fuel", "ResourceType = Ammo");
+                return text.Replace("ResourceType = Fuel", "ResourceType = Ammo");
             return text;
+        }
+    }
+
+    private sealed class NonRefillableJetPackProvider : IAssetFileProvider
+    {
+        private readonly DiskAssetFileProvider _disk = new();
+
+        public async Task<string?> TryReadTextAsync(string relativePath)
+        {
+            var text = await _disk.TryReadTextAsync(relativePath);
+            return text is not null && relativePath.EndsWith("JetPack_settings.ini", StringComparison.Ordinal)
+                ? text.Replace("ResourceType = Fuel", "") : text;
+        }
+    }
+
+    private sealed class DefaultMotionProvider : IAssetFileProvider
+    {
+        private readonly DiskAssetFileProvider _disk = new();
+
+        public async Task<string?> TryReadTextAsync(string relativePath)
+        {
+            var text = await _disk.TryReadTextAsync(relativePath);
+            if (text is null || !relativePath.EndsWith("Throwables_objects.ini", StringComparison.Ordinal))
+                return text;
+            return text.Replace("Motion = Dynamic", "");
         }
     }
 
     private static async Task<(World2D World, Collectable2D Pack, Collectable2D Fuel, Gear2D Gear)> LoadAsync()
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "Throwables");
-        var pack = world.Objects.OfType<Collectable2D>().First(item => item.Type == CollectableType.JetPack);
+        var pack = world.Objects.OfType<Collectable2D>().First(item => item.Type == CollectableType.Container && item.ContainerGearName == "JetPack");
         var fuel = world.Objects.OfType<Collectable2D>().First(item => item.Type == CollectableType.Resource);
         return (world, pack, fuel, world.Player.FindGear("JetPack")!);
     }
@@ -72,18 +96,18 @@ public sealed class ContainerTests
         Assert.IsFalse(world.IsQueuedForRemoval(fuel));
         Assert.IsEmpty(world.DrainPendingSounds());
 
-        pack.Resource!.Consume(3);
+        pack.Resource!.Consume(30);
         fuel.SupplyType = "Ammo";
         InteractionHandler.OnCollected(world, world.Player, fuel);
-        Assert.AreEqual(7, pack.Resource.Remaining, 1e-9);
+        Assert.AreEqual(70, pack.Resource.Remaining, 1e-9);
         Assert.IsFalse(world.IsQueuedForRemoval(fuel));
         fuel.SupplyType = "Fuel";
         InteractionHandler.OnCollected(world, world.Player, fuel);
-        Assert.AreEqual(10, pack.Resource.Remaining, 1e-9);
+        Assert.AreEqual(100, pack.Resource.Remaining, 1e-9);
         Assert.IsTrue(world.IsQueuedForRemoval(fuel));
-        pack.Resource.Consume(2);
+        pack.Resource.Consume(20);
         InteractionHandler.OnCollected(world, world.Player, fuel);
-        Assert.AreEqual(8, pack.Resource.Remaining, 1e-9);
+        Assert.AreEqual(80, pack.Resource.Remaining, 1e-9);
         Assert.AreEqual(1, gear.Count);
     }
 
@@ -91,14 +115,14 @@ public sealed class ContainerTests
     public async Task GenericAmmoContainer_RefillsWhileAnotherGearIsSelected()
     {
         var world = await World2D.LoadAsync(new AmmoFixtureProvider(), "Throwables");
-        var container = world.Objects.OfType<Collectable2D>().First(item => item.Type == CollectableType.Container);
+        var container = world.Objects.OfType<Collectable2D>().First(item => item.Type == CollectableType.Container && item.ContainerGearName == "JetPack");
         var supply = world.Objects.OfType<Collectable2D>().First(item => item.Type == CollectableType.Resource);
         InteractionHandler.OnCollected(world, world.Player, container);
         world.ApplyPendingRemovals();
-        container.Resource!.Consume(4);
+        container.Resource!.Consume(40);
         Assert.AreNotSame(world.Player.FindGear("JetPack"), world.Player.SelectedGear);
         InteractionHandler.OnCollected(world, world.Player, supply);
-        Assert.AreEqual(10, container.Resource.Remaining, 1e-9);
+        Assert.AreEqual(100, container.Resource.Remaining, 1e-9);
         Assert.IsTrue(world.IsQueuedForRemoval(supply));
     }
 
@@ -106,7 +130,7 @@ public sealed class ContainerTests
     public async Task MultipleContainers_SecondStaysInWorldUntilFirstIsDropped()
     {
         var (world, pack, _, gear) = await LoadAsync();
-        var second = world.Objects.OfType<Collectable2D>().Last(item => item.Type == CollectableType.JetPack);
+        var second = world.Objects.OfType<Collectable2D>().Last(item => item.Type == CollectableType.Container && item.ContainerGearName == "JetPack");
         InteractionHandler.OnCollected(world, world.Player, pack);
         world.ApplyPendingRemovals();
         world.DrainPendingSounds();
@@ -122,13 +146,95 @@ public sealed class ContainerTests
     }
 
     [TestMethod]
+    public async Task EmptyJetPack_IsSwappedForUsableJetPackAtPickupPosition()
+    {
+        var (world, pack, _, gear) = await LoadAsync();
+        var replacement = world.Objects.OfType<Collectable2D>().Last(item => item.Type == CollectableType.Container && item.ContainerGearName == "JetPack");
+        var pickupPosition = replacement.Position;
+        InteractionHandler.OnCollected(world, world.Player, pack);
+        world.ApplyPendingRemovals();
+        Assert.IsTrue(world.Player.TrySelectGear(gear));
+        pack.Resource!.Consume(pack.Resource.Remaining);
+        InteractionHandler.OnCollected(world, world.Player, replacement);
+        world.ApplyPendingRemovals();
+        Assert.AreSame(replacement, world.Player.EquippedItem);
+        Assert.AreEqual(1, gear.Count);
+        Assert.AreEqual(pickupPosition, pack.Position);
+        Assert.AreEqual("empty", pack.Clip.Name);
+        Assert.IsTrue(pack.IsCollectable);
+        Assert.IsTrue(pack.IsAwaitingSeparation);
+        Assert.Contains(pack, world.Objects);
+        Assert.DoesNotContain(replacement, world.Objects);
+    }
+
+    [TestMethod]
+    public async Task NonRefillableThrust_DiscardsOnlyAfterDepletion()
+    {
+        var world = await World2D.LoadAsync(new NonRefillableJetPackProvider(), "Throwables");
+        var pack = world.Objects.OfType<Collectable2D>().First(item => item.Type == CollectableType.Container && item.ContainerGearName == "JetPack");
+        var gear = world.Player.FindGear("JetPack")!;
+        InteractionHandler.OnCollected(world, world.Player, pack);
+        world.ApplyPendingRemovals();
+        Assert.IsTrue(world.Player.TrySelectGear(gear));
+        world.Player.Position = new Vector2D(15, 8);
+        pack.Resource!.Consume(99.75);
+        var input = new InputState();
+        input.KeyDown(input.Preset.Action1.Code);
+        new PhysicsSystem().Step(world, input, 0.1);
+        Assert.AreEqual(0, pack.Resource.Remaining, 1e-9);
+        Assert.AreEqual(0, gear.Count);
+        Assert.Contains(pack, world.Objects);
+        Assert.AreEqual("empty", pack.Clip.Name);
+        Assert.IsTrue(pack.IsCollectable);
+        Assert.IsTrue(pack.IsAwaitingSeparation);
+        Assert.IsNull(world.Player.EquippedItem);
+    }
+
+    [TestMethod]
+    public async Task Collectables_DefaultToStaticRegardlessOfType()
+    {
+        var world = await World2D.LoadAsync(new DefaultMotionProvider(), "Throwables");
+        var items = world.Objects.OfType<Collectable2D>().ToList();
+        Assert.IsTrue(items.Any(item => item.Type == CollectableType.Container && item.ContainerGearName == "HealthPack"));
+        Assert.IsTrue(items.Any(item => item.Type == CollectableType.Resource));
+        Assert.IsTrue(items.Any(item => item.Type == CollectableType.Container && item.ContainerGearName == "JetPack"));
+        Assert.IsTrue(items.All(item => item.MotionMode == MotionMode.Static));
+    }
+
+    [TestMethod]
+    public async Task PlacedPacks_AreDynamicAndUsePackMaterial()
+    {
+        var (world, jetPack, fuelPack, _) = await LoadAsync();
+        var healthPack = world.Objects.OfType<Collectable2D>().Single(item => item.Type == CollectableType.Container && item.ContainerGearName == "HealthPack");
+        Assert.AreEqual(MotionMode.Dynamic, jetPack.MotionMode);
+        Assert.AreEqual(MotionMode.Dynamic, fuelPack.MotionMode);
+        Assert.AreEqual(MotionMode.Dynamic, healthPack.MotionMode);
+        Assert.AreEqual(1.0, jetPack.Density, 1e-9);
+        Assert.AreEqual(0.8, healthPack.Friction, 1e-9);
+    }
+
+    [TestMethod]
+    [DataRow("MovingClimbables")]
+    [DataRow("RopesAndVines")]
+    [DataRow("TheMountains")]
+    public async Task PlacedHealthPacks_AreDynamicInOtherWorlds(string worldName)
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), worldName);
+        var packs = world.Objects.OfType<Collectable2D>().Where(item => item.Type == CollectableType.Container && item.ContainerGearName == "HealthPack").ToList();
+        Assert.IsNotEmpty(packs);
+        Assert.IsTrue(packs.All(item => item.MotionMode == MotionMode.Dynamic));
+    }
+
+    [TestMethod]
     public async Task DroppedContainer_FallsAndCanBeRecollectedAfterSeparationWithContentsIntact()
     {
         var (world, pack, _, gear) = await LoadAsync();
         InteractionHandler.OnCollected(world, world.Player, pack);
         world.ApplyPendingRemovals();
         Assert.IsTrue(world.Player.TrySelectGear(gear));
-        pack.Resource!.Consume(4);
+        pack.Resource!.Consume(40);
+        var floor = world.Objects.Single(body => body.MaterialName == "Concrete");
+        world.Objects.RemoveAll(body => body != world.Player && body != floor);
         world.Player.Position = new Vector2D(15, 15);
         Assert.IsTrue(world.TryDropContainer());
         var dropped = pack;
@@ -154,7 +260,7 @@ public sealed class ContainerTests
         world.ApplyPendingRemovals();
         Assert.AreEqual(1, gear.Count);
         Assert.AreSame(pack, world.Player.EquippedItem);
-        Assert.AreEqual(6, pack.Resource.Remaining, 1e-9);
+        Assert.AreEqual(60, pack.Resource.Remaining, 1e-9);
         Assert.DoesNotContain(dropped, world.Objects);
     }
 
@@ -204,12 +310,12 @@ public sealed class ContainerTests
         InteractionHandler.OnCollected(world, world.Player, pack);
         world.ApplyPendingRemovals();
         Assert.IsTrue(world.Player.TrySelectGear(gear));
-        pack.Resource!.Consume(4);
+        pack.Resource!.Consume(40);
         world.Player.Position = world.Objects.Single(body => body.MaterialName == "Concrete").Position;
         Assert.IsFalse(world.TryDropContainer());
         Assert.AreEqual(1, gear.Count);
         Assert.AreSame(pack, world.Player.EquippedItem);
-        Assert.AreEqual(6, pack.Resource.Remaining, 1e-9);
+        Assert.AreEqual(60, pack.Resource.Remaining, 1e-9);
         Assert.DoesNotContain(pack, world.Objects);
     }
 
@@ -221,11 +327,11 @@ public sealed class ContainerTests
         world.ApplyPendingRemovals();
         Assert.IsTrue(world.Player.TrySelectGear(gear));
         pack.Resource!.Consume(pack.Resource.Remaining);
-        Assert.AreEqual("empty", world.Player.UpdateAttachedEquipment()!.Clip.Name);
+        Assert.AreEqual("carried_empty_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
         InteractionHandler.OnCollected(world, world.Player, fuel);
         world.ApplyPendingRemovals();
-        Assert.AreEqual(10, pack.Resource.Remaining, 1e-9);
-        Assert.AreEqual("worn", world.Player.UpdateAttachedEquipment()!.Clip.Name);
+        Assert.AreEqual(100, pack.Resource.Remaining, 1e-9);
+        Assert.AreEqual("carried_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
         pack.Resource.Consume(pack.Resource.Remaining);
         Assert.IsTrue(world.TryDropContainer());
         Assert.AreEqual(0, gear.Count);
@@ -241,22 +347,23 @@ public sealed class ContainerTests
         Assert.AreEqual(1, gear.Count);
         Assert.DoesNotContain(dropped, world.Objects);
         InteractionHandler.OnCollected(world, world.Player, fuel);
-        Assert.AreEqual(10, pack.Resource.Remaining, 1e-9);
+        Assert.AreEqual(100, pack.Resource.Remaining, 1e-9);
     }
 
     [TestMethod]
     public async Task UsedHealthPack_ShellDrawsBehindPlayerEvenThoughAddedLater()
     {
         var (world, _, _, _) = await LoadAsync();
-        var pack = world.Objects.OfType<Collectable2D>().Single(item => item.Type == CollectableType.HealthPack);
+        var pack = world.Objects.OfType<Collectable2D>().Single(item => item.Type == CollectableType.Container && item.ContainerGearName == "HealthPack");
         InteractionHandler.OnCollected(world, world.Player, pack);
         world.ApplyPendingRemovals();
         world.Player.SelectedGear = world.Player.FindGear("HealthPack");
         world.Player.Health = 0.4;
+        pack.Resource!.Consume(0.4);
         world.Player.Position = new Vector2D(15, 10);
-        Assert.IsTrue(InteractionHandler.TryUseHealthPack(world));
+        Assert.IsTrue(InteractionHandler.TryUseHealing(world));
         var shell = pack;
-        Assert.IsFalse(shell.IsCollectable);
+        Assert.IsTrue(shell.IsCollectable);
         world.Player.Position = new Vector2D(shell.Position.X, shell.Position.Y);
         var glyphs = new WorldRenderer { CellWidthPixels = 1, CellHeightPixels = 1 }
             .BuildFrame(world, new Camera(), 100, 25);
@@ -282,21 +389,23 @@ public sealed class ContainerTests
     }
 
     [TestMethod]
-    public async Task UsedHealthPack_IsSpentButFullHealthDoesNot()
+    public async Task UsedHealthPack_IsDroppedWhenEmptyButNotAtFullHealth()
     {
         var (world, _, _, _) = await LoadAsync();
-        var pack = world.Objects.OfType<Collectable2D>().Single(item => item.Type == CollectableType.HealthPack);
+        var pack = world.Objects.OfType<Collectable2D>().Single(item => item.Type == CollectableType.Container && item.ContainerGearName == "HealthPack");
         InteractionHandler.OnCollected(world, world.Player, pack);
         world.ApplyPendingRemovals();
         world.Player.SelectedGear = world.Player.FindGear("HealthPack");
-        Assert.IsFalse(InteractionHandler.TryUseHealthPack(world));
+        Assert.IsFalse(InteractionHandler.TryUseHealing(world));
         Assert.IsTrue(pack.IsCollectable);
         Assert.DoesNotContain(pack, world.Objects);
         world.Player.Health = 0.4;
-        Assert.IsTrue(InteractionHandler.TryUseHealthPack(world));
+        pack.Resource!.Consume(0.4);
+        Assert.IsTrue(InteractionHandler.TryUseHealing(world));
         Assert.AreEqual(1, world.Player.Health, 1e-9);
         Assert.Contains(pack, world.Objects);
         Assert.AreEqual("empty", pack.Clip.Name);
-        Assert.IsFalse(pack.IsCollectable);
+        Assert.IsTrue(pack.IsCollectable);
+        Assert.IsTrue(pack.IsAwaitingSeparation);
     }
 }

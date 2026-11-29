@@ -122,10 +122,10 @@ palettes, materials) from disk/HTTP into in-memory game objects.
   to every other caller/consumer of a loaded clip. A clip with a `TintColor`
   but no `_characters.txt` loads as one blank cell (a glow-only effect,
   e.g. an enemy's `hurt`); any other clip without one fails to load.
-- **`EquipmentDefinition` / `ResourceDefinition` / `ThrustDefinition`** - parse
-  sprite-authored movement permissions, pose replacements, attachment offsets, resource
-  capacity and continuous thrust. Equipment clips are loaded with the sprite; world
-  loading checks player poses and offsets, and thrust requires equipment and a resource.
+- **`EquipmentDefinition` / `ResourceDefinition` / `HealingDefinition` / `ThrustDefinition`** - parse
+  sprite-authored equipment, resources, healing and continuous thrust. Equipment clips are loaded
+  with the sprite; world loading checks player poses. Healing requires a resource; thrust requires
+  equipment and a resource, and a sprite cannot declare both use capabilities.
 - **`SpriteAsset` / `SpriteClip` / `SpriteFrame`** - the in-memory result of
   loading, and the game's one representation of "what a game object looks
   like": a `SpriteAsset` is one named asset (e.g. `Player`, `Ball`) holding
@@ -262,28 +262,29 @@ The live game state and the entity types that make it up.
 	(and animate through) its sprite's directional clips (e.g.
 	`move_left`/`move_right`) from
 	behavior is not yet implemented.
-  - `Collectable2D` - a non-solid item whose `MotionMode` is Static by default, Dynamic
-	(it falls and settles, can sleep) for the refillable `JetPack`/`Container` Types or an
-	optional `Motion = Dynamic` placement key, or `Attached` while held in a `Gear2D` slot.
+  - `Collectable2D` - an item whose `MotionMode` is Static by default, Dynamic
+	(it falls and settles, can sleep) with an optional `Motion = Dynamic` placement key,
+	or `Attached` while held in a `Gear2D` slot.
 	Its `Type` determines what happens when a
 	collector touches it (`CollectableType`: `Ring`/`Diamond`/`Checkpoint`/`WorldEnd`/`Key`/
-	`HealthPack`/`JetPack`/`Container`/`Resource`, set from
+	`Container`/`Resource`, set from
 	the placement's optional `Type` ini key; absent = inert) - see `InteractionHandler.OnCollected`.
 	`ItemResource` retains each item's remaining resource. Matching one-shot supplies refill
-	a carried container with room; refillable container slots hold at most one item. An item
-	is one instance for its whole life and lives in exactly one place, `World.Objects` or a
-	gear slot (`Gear2D.Add` calls `Attach`). A used health pack becomes spent (`Spend`: not
-	collectable, passable, plays its empty clip) and is added back to the world. Q invokes
-	`World2D.TryDropContainer`: the container (empty ones too) is `Drop`ped (Dynamic, showing its
-	world clip or its empty clip, `IsAwaitingSeparation`) and becomes collectable again after
-	separating from the player, so it can be refilled. A spent or dropped item draws `DrawLayer.Behind`.
+	a carried item with matching `ResourceType` and room; resource gear slots hold at most one item.
+	An item is one instance for its whole life and lives in exactly one place, `World.Objects` or a
+	gear slot (`Gear2D.Add` calls `Attach`). `InteractionHandler.TryUseHealing` uses the selected
+	container's healing capability and spends only what is needed; gear without a `ResourceType` drops
+	when depleted by use, while refillable gear stays carried. A usable pickup swaps out a carried
+	empty container in the same slot at the pickup location. Action2 invokes `World2D.TryDropContainer`
+	for selected resource gear, refillable or not; `Drop` makes it Dynamic, shows its world or empty clip, and
+	sets `IsAwaitingSeparation` to prevent immediate pickup. Dropped items draw `DrawLayer.Behind`.
 	These world objects survive cached sub-world transitions. An equipped collectable with
 	thrust consumes resource while action is held; its use sound is queued once at activation.
-	Depletion retains the item and its restrictions, and displays its empty clip. Equipment
-	permissions gate movement and select replacement player poses; the selected item itself
-	is placed by `Player2D.UpdateAttachedEquipment` (clip, `{Pose}_{left|right|idle}` offset,
-	and `IsEquipmentInFront`), animated by `AnimationSystem` and drawn by `WorldRenderer`
-	immediately before or after the player, without collision.
+	Refillable depletion retains the item and its restrictions, displaying its facing-specific empty carried clip.
+	Equipment permissions gate movement and select replacement player poses; `Player2D.UpdateAttachedEquipment`
+	selects the carried clip by facing and places it at the player's position. Blank cells in the artwork
+	provide visual alignment, while `DrawInFront` poses determine its draw order. `AnimationSystem` animates
+	it and `WorldRenderer` draws it immediately before or after the player, without collision.
 	`Checkpoint`/`WorldEnd` typically set `EffectPersists = true` so their pickup
 	effect remains in the removed collectable's place as a permanent "already used"
 	marker, the same way a killed hazard can stay behind as remains (see
@@ -815,7 +816,7 @@ The live game state and the entity types that make it up.
   for each gameplay function.
 - **`InputState`** - tracks held keyboard codes and exposes game-oriented queries.
   The selected preset supplements always-active WASD, arrow keys, Space and Tab;
-  Action1 confirms menus, while Action2 drops a selected refillable container only in play.
+  Action1 confirms menus, while Action2 drops selected resource gear, refillable or not, only in play.
   Enter also confirms menus. `IsUpKeyDown` and `IsJumpKeyDown` remain separate, so
   `Hang`/`Climb` can distinguish pulling in from launching.
 
@@ -951,13 +952,13 @@ large jumps after e.g. a tab switch):
    however many whole steps of exactly `PhysicsConstants.FixedPhysicsStepSeconds`
    are currently available, leaving any remainder (always strictly less
    than one fixed step) for next frame rather than folding it into an
-   odd-sized partial step this frame - so every single step is identically
-   sized, deterministically, regardless of how the frame rate fluctuates.
+   odd-sized partial step this frame - so each fixed step has the same duration
+   regardless of how the frame rate fluctuates, before any subdivision.
    When the fastest moving body would travel more than
    `PhysicsConstants.MaxStepTravelCells` in one step, that fixed step is split
    into equal substeps (`GameLoop.CountSubsteps`, at most `MaxSubsteps`), each
-   running the full Physics/Collision/removals sequence below, so fast bodies
-   cannot tunnel through thin walls.
+   running the full Physics/Collision/removals sequence below. This reduces
+   tunneling risk, but the estimate and substep cap do not guarantee prevention.
    Each step runs `PhysicsSystem.Step` (resolves player jump/stance/pose
    input, feeding the player's own force-based ground/climb/hang locomotion,
    see `IMotorBody` above; applies gravity to affected bodies; and
@@ -1023,9 +1024,9 @@ large jumps after e.g. a tab switch):
    `GearRingScreen.Update` handles the keys; releasing `Tab` selects compatible gear as the
    ring starts closing (an incompatible selection plays `CannotEquip` and retains the old slot).
    Once it has closed, Action1, Action2, Escape and gear ring key edges are re-seeded from
-   the held keys and `Playing` resumes. A later fresh Action1 press uses one
-   selected health pack to restore up to its resource amount, unless already full; selecting
-   the pack alone never consumes it. A dev/testing FPS overlay (`InputState.IsFpsToggleKeyDown`, bound to `F`) can be
+   the held keys and `Playing` resumes. A later fresh Action1 press uses selected healing gear
+   to restore only missing health, unless already full; unused resource remains until later use,
+   and a non-refillable item is dropped on depletion. A dev/testing FPS overlay (`InputState.IsFpsToggleKeyDown`, bound to `F`) can be
    toggled on top of the HUD, showing a smoothed frames-per-second reading computed each
    frame from that frame's own raw, unclamped elapsed time (not the fixed
    Physics/Collision step size), right-aligned using the rendered text's own length

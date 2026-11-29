@@ -1,18 +1,17 @@
 namespace ASCII_Hero.Client.Game.Constants;
 
 /// <summary>
-/// Centralized engine-level physics tuning values shared by <see cref="Physics.PhysicsSystem"/>
-/// and <see cref="Physics.CollisionSystem"/> - the low-level simulation machinery itself, as
-/// opposed to <see cref="GameDefaults"/>'s gameplay-facing movement/speed/force tuning.
+/// Centralized engine-level physics and simulation tuning, as opposed to
+/// <see cref="GameDefaults"/>'s gameplay-facing tuning.
 /// </summary>
 public static class PhysicsConstants
 {
     // --- Time stepping ---
 
     /// <summary>
-    /// The fixed duration of every single Physics/Collision update (<see cref="Physics.PhysicsSystem.Step"/>
-    /// plus the caller's own <see cref="Physics.CollisionSystem.Resolve"/> call) - see
-    /// <see cref="GameLoop.OnPlayingFrameAsync"/>, which accumulates each real animation frame's
+    /// The fixed duration of each simulation step before optional subdivision into substeps (each
+    /// runs <see cref="Physics.PhysicsSystem.Step"/> and <see cref="Physics.CollisionSystem.Resolve"/>).
+    /// See <see cref="GameLoop.OnPlayingFrameAsync"/>, which accumulates each real animation frame's
     /// reported <c>deltaSeconds</c> and drains that accumulator in however many whole steps of
     /// exactly this size are currently available, carrying any leftover remainder forward to next
     /// frame's accumulator rather than folding it into an odd-sized partial step (the standard
@@ -27,19 +26,19 @@ public static class PhysicsConstants
     /// jitter (which, even well short of any tunneling risk, was enough on its own to visibly
     /// flicker a body's pose right at a grounded/airborne boundary, since the exact instant
     /// contact is gained/lost - and how far ahead of that instant the query lands - shifts based
-    /// on the immediately preceding step's size) are avoided by this constant always being the
-    /// step size, deterministically, regardless of how the frame rate happens to fluctuate.
-    /// Fast bodies are additionally substepped (see <see cref="MaxStepTravelCells"/>) so they
-    /// cannot tunnel through thin walls. Not overridable via any ini file.
+    /// on the immediately preceding step's size) are avoided by the fixed-step accumulator,
+    /// regardless of how the frame rate happens to fluctuate.
+    /// Fast bodies are additionally substepped (see <see cref="MaxStepTravelCells"/>) to reduce
+    /// tunneling risk. Not overridable via any ini file.
     /// </summary>
     public const double FixedPhysicsStepSeconds = 1.0 / 60.0;
 
     /// <summary>
-    /// Furthest (in cells) any moving body may travel in a single physics (sub)step. Collision
-    /// detection is discrete and resolves along the shallowest overlap, so a body that moves more
-    /// than about half of a one-cell wall in one step can be pushed out the far side (tunnel).
-    /// When the fastest body would exceed this, the fixed step is split into equal substeps - see
-    /// <c>GameLoop.CountSubsteps</c>. Not overridable via any ini file.
+    /// Target maximum estimated travel (in cells) per physics substep. Collision detection is
+    /// discrete, so a body moving more than about half of a one-cell wall in one step can tunnel.
+    /// The estimate uses current velocity and one step of gravity, and the number of substeps is
+    /// capped by <see cref="MaxSubsteps"/>; neither this limit nor tunnel prevention is guaranteed.
+    /// See <c>GameLoop.CountSubsteps</c>. Not overridable via any ini file.
     /// </summary>
     public const double MaxStepTravelCells = 0.4;
 
@@ -58,6 +57,9 @@ public static class PhysicsConstants
     /// that world only, taking precedence).
     /// </summary>
     public const double DefaultGravity = 40.0;
+
+    /// <summary>Fallback hardness for an unspecified or non-positive material hardness; placements can override it.</summary>
+    public const double DefaultMaterialHardness = 1.0;
 
     // --- Collision solver ---
 
@@ -119,6 +121,11 @@ public static class PhysicsConstants
     /// instead of endlessly micro-bouncing on that per-step gain. Not overridable via any ini file.
     /// </summary>
     public const double RestingBounceSpeedThreshold = 1.0;
+
+    // --- Balance ---
+
+    /// <summary>Maximum vertical gap or overlap (cells) between a body's bottom and a recorded support's top for tipping calculations.</summary>
+    public const double TipSupportToleranceCells = 0.1;
 
     // --- Climbing / hanging ---
 

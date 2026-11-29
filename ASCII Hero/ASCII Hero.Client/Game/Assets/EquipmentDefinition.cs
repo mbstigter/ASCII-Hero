@@ -1,9 +1,6 @@
 namespace ASCII_Hero.Client.Game.Assets;
 
-/// <summary>Where equipment sits relative to the player's top-left corner for one pose and facing, and whether it is drawn in front of the player.</summary>
-public readonly record struct EquipmentAttachment(int X, int Y, bool InFront);
-
-/// <summary>Movement and player-pose rules for an equipped sprite.</summary>
+/// <summary>Movement, pose, and carried-clip rules for an equipped sprite.</summary>
 public sealed class EquipmentDefinition
 {
     private static readonly HashSet<string> MovementNames = new(StringComparer.OrdinalIgnoreCase)
@@ -11,11 +8,49 @@ public sealed class EquipmentDefinition
         "Walk", "Crawl", "Jump", "Climb", "Hang", "Clamber", "Swim"
     };
 
+    private static readonly string[] FacingNames = ["left", "right", "idle"];
+
     public required IReadOnlySet<string> AllowedMovement { get; init; }
     public required IReadOnlyDictionary<string, string> PoseReplacements { get; init; }
-    public required IReadOnlyDictionary<string, EquipmentAttachment> AttachmentOffsets { get; init; }
-    public required string WornClip { get; init; }
+    public required IReadOnlySet<string> DrawInFrontPoses { get; init; }
+    public required string CarriedClip { get; init; }
     public string? ActiveClip { get; init; }
+
+    public string GetCarriedClipName(Facing facing, bool isActive, string? emptyClip)
+    {
+        var facingName = facing switch
+        {
+            Facing.Left => "left",
+            Facing.Right => "right",
+            _ => "idle"
+        };
+        var clipRoot = emptyClip is not null ? $"{CarriedClip}_{emptyClip}"
+            : isActive && ActiveClip is not null ? ActiveClip
+            : CarriedClip;
+        return $"{clipRoot}_{facingName}";
+    }
+
+    public bool IsDrawnInFront(string resolvedPose) =>
+        DrawInFrontPoses.Contains(resolvedPose)
+        || PoseReplacements.Any(replacement =>
+            DrawInFrontPoses.Contains(replacement.Key)
+            && string.Equals(replacement.Value, resolvedPose, StringComparison.OrdinalIgnoreCase));
+
+    public IEnumerable<string> RequiredCarriedClipNames(string? emptyClip)
+    {
+        var clipRoots = new List<string> { CarriedClip };
+        if (ActiveClip is not null)
+        {
+            clipRoots.Add(ActiveClip);
+        }
+        if (emptyClip is not null)
+        {
+            clipRoots.Add($"{CarriedClip}_{emptyClip}");
+        }
+
+        return clipRoots.Distinct(StringComparer.OrdinalIgnoreCase)
+            .SelectMany(root => FacingNames.Select(facing => $"{root}_{facing}"));
+    }
 
     public static EquipmentDefinition? Parse(IniDocument settings, string assetName)
     {
@@ -32,7 +67,7 @@ public sealed class EquipmentDefinition
             throw new FormatException($"Sprite '{assetName}' [Equipment] AllowedMovement must list known movement names.");
         }
 
-        string Required(string key) => settings.TryGetValue("Equipment", key) is { Length: > 0 } value
+        string Required(string key) => settings.TryGetValue("Equipment", key) is { } value && !string.IsNullOrWhiteSpace(value)
             ? value : throw new FormatException($"Sprite '{assetName}' [Equipment] requires {key}.");
 
         var poses = new Dictionary<string, string>(settings.Section("Equipment.Poses"), StringComparer.OrdinalIgnoreCase);
@@ -41,33 +76,26 @@ public sealed class EquipmentDefinition
             throw new FormatException($"Sprite '{assetName}' [Equipment.Poses] must map known poses to nonempty player poses.");
         }
 
-        var offsets = new Dictionary<string, EquipmentAttachment>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (key, value) in settings.Section("Equipment.Offsets"))
+        var frontPoseText = settings.TryGetValue("Equipment", "DrawInFront");
+        var frontPoses = new HashSet<string>((frontPoseText ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), StringComparer.OrdinalIgnoreCase);
+        if (frontPoses.Any(name => !MovementNames.Contains(name) && !string.Equals(name, "Shimmy", StringComparison.OrdinalIgnoreCase)))
         {
-            var parts = value.Split(',', StringSplitOptions.TrimEntries);
-            var layerText = parts.Length == 3 ? parts[2] : null;
-            var layerValid = layerText is null
-                || layerText.Equals("Front", StringComparison.OrdinalIgnoreCase)
-                || layerText.Equals("Behind", StringComparison.OrdinalIgnoreCase);
-            if (parts.Length is < 2 or > 3 || !layerValid
-                || !IniValueParser.TryParseInt(parts[0], out var x) || !IniValueParser.TryParseInt(parts[1], out var y))
-            {
-                throw new FormatException($"Sprite '{assetName}' [Equipment.Offsets] {key} must be two integer offsets, optionally followed by Front or Behind.");
-            }
-            offsets.Add(key, new EquipmentAttachment(x, y, layerText?.Equals("Front", StringComparison.OrdinalIgnoreCase) == true));
+            throw new FormatException($"Sprite '{assetName}' [Equipment] DrawInFront must list known player poses.");
         }
-        if (offsets.Count == 0)
+
+        var activeClip = settings.TryGetValue("Equipment", "ActiveClip");
+        if (activeClip is not null && string.IsNullOrWhiteSpace(activeClip))
         {
-            throw new FormatException($"Sprite '{assetName}' requires [Equipment.Offsets].");
+            throw new FormatException($"Sprite '{assetName}' [Equipment] ActiveClip cannot be empty.");
         }
 
         return new EquipmentDefinition
         {
             AllowedMovement = movement,
             PoseReplacements = poses,
-            AttachmentOffsets = offsets,
-            WornClip = Required("WornClip"),
-            ActiveClip = settings.TryGetValue("Equipment", "ActiveClip")
+            DrawInFrontPoses = frontPoses,
+            CarriedClip = Required("CarriedClip"),
+            ActiveClip = activeClip
         };
     }
 }

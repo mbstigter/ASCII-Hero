@@ -1,11 +1,9 @@
 namespace ASCII_Hero.Client.Game.Constants;
 
 /// <summary>
-/// Centralized gameplay-facing movement/speed/force tuning defaults - as opposed to
-/// <see cref="PhysicsConstants"/>'s low-level engine tuning. Grouped by locomotion
-/// category (ground/climb/hang/clamber/swim speeds, jump speeds, force multipliers, patrol,
-/// camera, misc) regardless of whether a given value is ini-overridable - see each constant's own
-/// doc comment for its override path, if any.
+/// Centralized gameplay-facing tuning and defaults, grouped by function, as opposed to
+/// <see cref="PhysicsConstants"/>'s low-level engine tuning. See each constant's documentation
+/// for its override path, if any.
 /// </summary>
 public static class GameDefaults
 {
@@ -249,14 +247,21 @@ public static class GameDefaults
     /// </summary>
     public const double CameraEdgeMarginCells = 6.0;
 
-    // --- Misc ---
+    // --- Frame timing and transitions ---
 
-    /// <summary>
-    /// Fallback lifetime, in seconds, used by <see cref="World.EffectInstance2D"/> when the
-    /// spawned clip has no configured frame duration (i.e. isn't animated). Not overridable via
-    /// any ini file.
-    /// </summary>
+    /// <summary>Maximum elapsed time advanced by one animation frame, in seconds, across all game modes.</summary>
+    public const double MaxFrameDeltaSeconds = 0.1;
+
+    /// <summary>Delay in seconds before a pending death or world-end transition is carried out.</summary>
+    public const double PendingTransitionSeconds = 2.0;
+
+    /// <summary>Delay in seconds for portal arrival and, when an entry effect exists, portal entry.</summary>
+    public const double PortalTransitionSeconds = 0.6;
+
+    /// <summary>Fallback lifetime in seconds when an effect clip has neither an explicit effect duration nor a frame duration.</summary>
     public const double EffectLifetimeSeconds = 0.5;
+
+    // --- Health, lives and score ---
 
     /// <summary>Full <see cref="World.Player2D.Health"/> bar value; health runs from 0 to this.</summary>
     public const double PlayerFullHealth = 1.0;
@@ -273,6 +278,8 @@ public static class GameDefaults
     /// <summary>Score added by picking up a ring.</summary>
     public const int RingScore = 5;
 
+    // --- Hazards, damage and recovery ---
+
     /// <summary>Default health a hazard hit removes.</summary>
     public const double DefaultHazardDamage = 1.0;
 
@@ -283,12 +290,6 @@ public static class GameDefaults
     /// already reaches it, while walking or resting onto a hazard does not.
     /// </summary>
     public const double DefaultKillImpactSpeed = 5.0;
-
-    /// <summary>
-    /// Default health a hard landing removes from the player (see
-    /// <see cref="World.Player2D.FallDamage"/>). Overridable via the player's <c>FallDamage</c> ini key.
-    /// </summary>
-    public const double DefaultFallDamage = 0.2;
 
     /// <summary>
     /// Default length, in seconds, of the safe window after the player survives a hazard hit during
@@ -303,21 +304,6 @@ public static class GameDefaults
     /// hit in quick succession. Overridable per placement via the <c>RecoverySeconds</c> ini key.
     /// </summary>
     public const double DefaultHazardRecoverySeconds = 0.5;
-
-    /// <summary>
-    /// How far (cells) the player's center of mass may lie past the edge of what it stands on
-    /// before it tips off (see <see cref="Physics.TipSystem"/>): one cell, so the player keeps its
-    /// footing with about half of its outer foot on the edge. Other bodies use strict balance (0).
-    /// </summary>
-    public const double PlayerLedgeToleranceCells = 1.0;
-
-    /// <summary>
-    /// The smallest sideways pull of a tipping body, as a fraction of gravity (see
-    /// <see cref="Physics.TipSystem"/>). The pull grows with how far the center of mass is past
-    /// the edge, up to full gravity at half the body's width; this floor makes a body that only
-    /// just overhangs still slide off promptly.
-    /// </summary>
-    public const double MinTipFraction = 0.2;
 
     /// <summary>
     /// Full health of a killable hazard (see <see cref="World.IKillableBody.Health"/>), on the same
@@ -337,6 +323,25 @@ public static class GameDefaults
     /// survives the stomp, so it does not stay standing on it. Not overridable via any ini file.
     /// </summary>
     public const double StompBounceSpeed = 14.0;
+
+    // --- Balance and tipping ---
+
+    /// <summary>
+    /// How far (cells) the player's center of mass may lie past the edge of what it stands on
+    /// before it tips off (see <see cref="Physics.TipSystem"/>): one cell, so the player keeps its
+    /// footing with about half of its outer foot on the edge. Other bodies use strict balance (0).
+    /// </summary>
+    public const double PlayerLedgeToleranceCells = 1.0;
+
+    /// <summary>
+    /// The smallest sideways pull of a tipping body, as a fraction of gravity (see
+    /// <see cref="Physics.TipSystem"/>). The pull grows with how far the center of mass is past
+    /// the edge, up to full gravity at half the body's width; this floor makes a body that only
+    /// just overhangs still slide off promptly.
+    /// </summary>
+    public const double MinTipFraction = 0.2;
+
+    // --- Throwables ---
 
     /// <summary>Default health a thrown object removes from a hazard it hits (the <c>Damage</c> ini key of a throwable).</summary>
     public const double DefaultThrowableDamage = 0.5;
@@ -358,6 +363,14 @@ public static class GameDefaults
     /// can be picked up again, or is used up if it is single-use. Not overridable via any ini file.
     /// </summary>
     public const double ThrowableRestSpeed = 1.0;
+
+    // --- Fall damage ---
+
+    /// <summary>
+    /// Default health a hard landing removes from the player (see
+    /// <see cref="World.Player2D.FallDamage"/>). Overridable via the player's <c>FallDamage</c> ini key.
+    /// </summary>
+    public const double DefaultFallDamage = 0.2;
 
     /// <summary>
     /// The highest drop, in cells at <see cref="PhysicsConstants.DefaultGravity"/>, the player can

@@ -72,8 +72,8 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
     public string? DiedEffectClipName { get; set; }
 
     /// <summary>
-    /// Optional clip name to play as a cosmetic effect when a <see cref="CollectableType.HealthPack"/>
-    /// restores health. Null (the default) means no effect.
+    /// Optional clip name to play as a cosmetic effect when a healing item restores health.
+    /// Null (the default) means no effect.
     /// </summary>
     public string? HealedEffectClipName { get; set; }
 
@@ -194,15 +194,12 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
 
     public bool IsEquipmentActive { get; set; }
 
-    /// <summary>Whether the attached equipment is drawn in front of the player (e.g. while climbing, facing away from the viewer) instead of behind.</summary>
+    /// <summary>Whether the attached equipment is drawn in front of the player for the current pose.</summary>
     public bool IsEquipmentInFront { get; private set; }
 
     /// <summary>
-    /// Positions the selected equipment, which stays the one item held in its gear slot, on the player
-    /// for the current pose and facing: the clip (worn, firing or empty) and the offset and draw side
-    /// come from the item's <c>[Equipment.Offsets]</c> entry <c>{Pose}_{left|right|idle}</c>. An idle (or
-    /// vertically facing) player uses the <c>_idle</c> entry, else the side it last faced. Returns null when
-    /// nothing is equipped.
+    /// Positions the selected equipment at the player's top-left corner. Facing-specific clip art
+    /// includes any blank cells needed to place its visible glyphs; those cells are visual only.
     /// </summary>
     public Body2D? UpdateAttachedEquipment()
     {
@@ -212,26 +209,14 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
             return null;
         }
 
-        var clipName = item is Collectable2D { Resource.Remaining: <= 0 } && item.Sprite.Resource?.EmptyClip is { } emptyClip
-            ? emptyClip
-            : IsEquipmentActive && equipment.ActiveClip is { Length: > 0 } activeClip
-                ? activeClip : equipment.WornClip;
+        var isEmpty = item is Collectable2D { Resource.Remaining: <= 0 };
+        var clipName = equipment.GetCarriedClipName(
+            ResolvedFacing,
+            IsEquipmentActive,
+            isEmpty ? item.Sprite.Resource?.EmptyClip : null);
         item.SetClip(clipName);
-
-        var lastSide = LastFacingX < 0 ? "left" : "right";
-        var side = ResolvedFacing switch { Facing.Left => "left", Facing.Right => "right", _ => "idle" };
-        var key = $"{ResolvedPose}_{side}";
-        if (!equipment.AttachmentOffsets.TryGetValue(key, out var attachment))
-        {
-            key = $"{ResolvedPose}_{lastSide}";
-            if (side != "idle" || !equipment.AttachmentOffsets.TryGetValue(key, out attachment))
-            {
-                throw new InvalidOperationException($"Equipment '{item.Sprite.Name}' has no attachment offset for '{ResolvedPose}_{side}'.");
-            }
-        }
-
-        item.Position = new Vector2D(Position.X + attachment.X, Position.Y + attachment.Y);
-        IsEquipmentInFront = attachment.InFront;
+        item.Position = Position;
+        IsEquipmentInFront = equipment.IsDrawnInFront(ResolvedPose);
         return item;
     }
 
@@ -264,8 +249,8 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
     }
 
     /// <summary>
-    /// The gear slot the action key uses (throwing an item, operating a gate with a key, or using a
-    /// health pack), shown in the HUD's gear box: the one picked in the gear ring or, until one is
+    /// The gear slot the action key uses (throwing an item, operating a gate with a key, or using
+    /// a healing item), shown in the HUD's gear box: the one picked in the gear ring or, until one is
     /// picked, the first slot; null only without any <see cref="Gear"/>. It stays selected when it
     /// runs empty. Kept across respawns.
     /// </summary>
@@ -470,7 +455,7 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
     /// <summary>
     /// The pose selected by <see cref="UpdatePose"/> from movement state and equipment, as opposed
     /// to <see cref="Stance"/>, which holds "Walk" or "Crawl". Used to select the sprite clip,
-    /// collision shape, attachment offset and movement sound.
+    /// collision shape, carried equipment facing and movement sound.
     /// </summary>
     public string ResolvedPose { get; private set; } = "Walk";
 

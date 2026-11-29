@@ -197,11 +197,12 @@ public class SpriteAsset
 
     public required IReadOnlyDictionary<string, SpriteClip> Clips { get; init; }
 
-    /// <summary>Optional rules for this asset when worn as equipment.</summary>
+    /// <summary>Optional rules for this asset when carried as equipment.</summary>
     public EquipmentDefinition? Equipment { get; init; }
 
-    /// <summary>Optional per-item resource capacity and continuous thrust settings.</summary>
+    /// <summary>Optional per-item resource and use capabilities.</summary>
     public ResourceDefinition? Resource { get; init; }
+    public HealingDefinition? Healing { get; init; }
     public ThrustDefinition? Thrust { get; init; }
 
     /// <summary>

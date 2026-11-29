@@ -1135,19 +1135,21 @@ supplies remain when their pickup conditions are not met. A placement's own
   `Lock = <name>` key naming the lock it opens; a key without `Lock` is inert
   (like a missing `Type`). Optional `UseSound = <name>` is played when the key is turned in
   its gate, before the gate's own `OperateSound`. See "Gates, keys and switches" below.
-- `HealthPack` — stackable in the player's `HealthPack` gear slot, even while health is full.
-  Action1 consumes one whole pack only when health is below full, leaving its empty clip
-  behind. Its required `[Resource]` capacity is the amount of health restored, capped at full;
-  capacity 1 restores a full bar. `UseSound` plays on use; `CollectSound` plays on pickup.
-- `JetPack` — a refillable container in the `JetPack` slot. Hold Action1 for thrust. Its sprite
-  requires `[Equipment]`, `[Resource]` with `Type` and `EmptyClip`, and `[Thrust]` (see §4.4).
-  `UseSound` plays once when thrust begins.
-- `Container` — a generic refillable item; `Gear` names its slot and the sprite's `[Resource]`
-  must declare `Type` and `EmptyClip`. Only one item can occupy that slot; another stays in the
-  world. Press Action2 with it selected to drop it.
+- `Container` — a resource item; `Gear` names its slot and the sprite's `[Resource]`
+  must declare `Capacity` and `EmptyClip`. Its optional `[Capability.Healing]` or
+  `[Capability.Thrust]` section declares what using it does (see §4.4); thrust also requires `[Equipment]`.
+
+Each container slot carries one item. A usable container pickup replaces a carried empty
+container in that slot, leaving it at the pickup's position; otherwise another stays in the world. Action2
+drops the selected item at any fill level. A resource item with `ResourceType` stays carried
+when depleted and accepts matching supplies; without it, the item is automatically dropped when
+depleted by use. Dropped items, including empty non-refillable items, remain collectable after
+the player moves away; picking up an empty item does not immediately drop it again.
+
 - `Resource` — a one-shot supply with `ResourceType` and positive finite `Amount`. On contact it
-  refills a carried matching container with room, regardless of selected slot. If none has room,
-  it stays in the world; any amount beyond capacity is lost. For example:
+  refills the first carried matching resource item with room, in gear-slot order, regardless of
+  selected slot. Matching is case-insensitive. If none has room, it stays in the world; any amount
+  beyond capacity is lost. For example:
 
 ```ini
 [Supply]
@@ -1155,19 +1157,19 @@ Asset = Supply
 Kind = Collectable
 Type = Resource
 ResourceType = Fuel
-Amount = 10
+Amount = 100
 ```
 
-A dropped container retains its exact contents and can be collected after separation, also
-when empty (it then shows its empty clip), so it can be refilled. A used health pack instead
-stays in the world as a noncollectable empty clip.
+A dropped resource item retains its exact contents and can be collected after separation, also
+when empty (it then shows its empty clip). Only items with `ResourceType` can be refilled.
 These objects remain when travelling between sub-worlds, but a new session from world
 selection starts fresh.
 
 A collectable placement may set an optional `Motion` key (`Static`, `Kinematic` or `Dynamic`) saying whether
-it stays put, follows a prescribed motion, or falls and settles under gravity (and can be pushed). The default is `Static`,
-except `JetPack` and `Container`, which default to `Dynamic` because the player can drop them.
-`Motion` is only read for `Kind = Collectable`; any other `Kind` that sets it fails loading.
+it stays put, follows a prescribed motion, or falls and settles under gravity (and can be pushed). All collectables
+default to `Static`; use `Motion = Dynamic` for physical pickups intended to fall and be pushed. Dropped resource
+items become Dynamic regardless of their original placement motion. `Motion` is only read for `Kind = Collectable`;
+any other `Kind` that sets it fails loading.
 
 ```ini
 [Ring]
@@ -1353,7 +1355,7 @@ Entry = FromCellar
 | Key | Event |
 |-----|-------|
 | `CollectSound` | A typed collectable or throwable is picked up. An untyped collectable is inert. |
-| `UseSound` | A key is used on a gate, a health pack is consumed to heal, a throwable is thrown, or a thrust-equipped collectable starts firing. |
+| `UseSound` | A key is used on a gate, a healing container heals the player, a throwable is thrown, or thrust equipment starts firing. |
 | `HitSound` | A throwable physically impacts a surface, object or world edge, at or above 1 cell/second closing speed. |
 | `OperateSound` | A switch is operated, or a linked gate, device, flow zone or kinematic object is operated by a switch; a gate also plays it when operated by a key. Timers are silent. |
 | `HurtSound` | The player or a killable hazard takes damage and survives. |
@@ -1531,7 +1533,7 @@ takes non-fatal damage (a hazard hit or a hard landing; a fatal hit shows only
 `DiedEffectClip`), `CheckpointReachedEffectClip` plays when the
 player reaches a `Checkpoint`, `WorldEndReachedEffectClip` plays when the player
 reaches a `WorldEnd`, `DiedEffectClip` plays when the player loses a life, and
-`HealedEffectClip` plays when a `HealthPack` restores the player's health, and
+`HealedEffectClip` plays when a healing container restores the player's health, and
 `PortalEnteredEffectClip` plays when the player steps into a `Portal`, with
 `PortalEnteredSound` naming a sound played then (the move to the
 target world waits a moment for it; with no clip there is no wait), and
@@ -1924,8 +1926,8 @@ Browser and operating-system shortcuts may intercept some keys.
 
 WASD and the arrows always move, Space always jumps, and Tab always opens the
 gear ring, in addition to the selected preset's bindings. Action1 operates switches and
-key gates, uses health packs, throws selected gear, and fires a held jetpack. Action2 drops
-a selected refillable container. Each effective key must belong to only one gameplay
+key gates, uses healing gear, throws selected gear, and activates held thrust equipment. Action2 drops
+a selected resource item, whether refillable or not. Each effective key must belong to only one gameplay
 function; Escape is reserved for cancel/exit. Q is available for a preset to use.
 Enter always confirms menus, even if a preset assigns it to a movement direction
 or the gear wheel; use the other movement keys for menu navigation in that case.
@@ -1959,10 +1961,10 @@ an empty foreground cell uses the interface background color, while an empty
 background cell leaves the gear box or ring backdrop unchanged. Commenting a
 line out switches that gear off everywhere. A `ThrowableObject` names its gear
 with its `Gear` key and can only be picked up when that gear is listed here;
-keys use the gear named `Key`, health packs use `HealthPack`, and jetpacks use
-`JetPack`. Action1 throws selected gear, unlocks a matching gate when `Key`
-is selected, consumes one selected health pack when the player is hurt, or fires
-an equipped jetpack while held. Action2 drops a selected refillable container.
+keys use the gear named `Key`, while each container names its slot with `Gear`.
+Action1 throws selected gear, unlocks a matching gate when `Key` is selected, uses
+selected healing gear when the player is hurt, or activates equipped thrust while held.
+Action2 drops a selected resource item, refillable or not.
 Holding `Tab` opens the gear ring with every listed
 gear in the order listed here; the first is selected at the start of a game.
 
@@ -1977,24 +1979,12 @@ A wearable item's sprite settings may define the following equipment rules:
 ```ini
 [Equipment]
 AllowedMovement = Walk, Climb
-WornClip = worn
-ActiveClip = active
+CarriedClip = carried
+ActiveClip = carried_firing
+DrawInFront = Climb, Shimmy
 
 [Equipment.Poses]
 Jump = EquipmentPose
-
-[Equipment.Offsets]
-Walk_left = 3, 0
-Walk_right = -1, 0
-Walk_idle = 1, 0, Behind
-Climb_left = 3, 0
-Climb_right = -1, 0
-Climb_idle = 1, 0, Front
-Shimmy_left = 3, 0
-Shimmy_right = -1, 0
-Shimmy_idle = 1, 0, Front
-EquipmentPose_left = 2, 0
-EquipmentPose_right = 0, 0
 ```
 
 `AllowedMovement` is a comma-separated allow-list of `Walk`, `Crawl`, `Jump`,
@@ -2005,54 +1995,78 @@ restrictions. If an item is picked up while its empty slot is selected in an
 incompatible movement, it becomes equipped once the player returns to a compatible one.
 `[Equipment.Poses]` maps normal player pose names to replacement player poses;
 `Jump` is the airborne pose even when the player did not jump. Declare replacement
-poses in the player sprite's `[Poses]`. `WornClip` is required; `ActiveClip` is
-optional and displays during the item's active use. Both are loaded from the gear
-sprite. `[Equipment.Offsets]` places the held item relative to the player in
-whole cells, for each reachable displayed pose and left/right facing. Climb also
-requires `Shimmy` offsets when the player sprite has that pose. Each value is
-`x, y` optionally followed by `Front` or `Behind` (default `Behind`), the side of the
-player the item is drawn on. An optional `_idle` entry (e.g. `Walk_idle`) is used when
-the player faces the viewer or faces up or down (idle, climbing, shimmying): typically
-idle is centered `Behind` and climb and shimmy, where the player faces away, are
-centered `Front`. Without an `_idle` entry the last left or right facing is used.
-A replacement airborne pose (e.g. `JetPack`) faces left or right by the direction pressed, keeps that
-facing while the player is still drifting sideways after the key is released (as swimming
-does), and uses its `_idle` clip and offset (e.g. `JetPack_idle`) once the sideways speed
-has died away. While thrusting with no direction held the player brakes its sideways drift,
-so this happens within a moment.
-Missing player poses, offsets or clips fail loading. The held item is the real item
-and never adds collision geometry while worn.
+poses in the player sprite's `[Poses]`. `CarriedClip` is required and names a clip
+family with `_left`, `_right` and `_idle` variants. `ActiveClip` optionally names
+another family used while the item is active. When the item has an empty resource,
+its carried family is `{CarriedClip}_{EmptyClip}` (for example,
+`carried_empty_left`). All required direction variants are loaded and missing clips
+fail loading. The item's position is the player's top-left corner; author blank cells
+in the clip layers to place its visible art within the player's character grid instead
+of supplying numeric offsets. Padding is visual only and does not add collision shape.
+`DrawInFront` optionally lists player poses that draw the item over the player; otherwise
+it is drawn behind. This is useful for poses where the player faces away from the viewer.
+Left and right variants are selected from the resolved facing; idle or vertical facing
+uses `_idle`. A replacement airborne pose (e.g. `JetPack`) faces left or right by the
+direction pressed, keeps that facing while the player is still drifting sideways after
+the key is released (as swimming does), and uses its `_idle` equipment clip once the
+sideways speed has died away. While thrusting with no direction held the player brakes
+its sideways drift, so this happens within a moment. The held item is the real item and
+never adds collision geometry while carried.
 
 Items can define a per-item resource independently of equipment. Each pickup starts
 with its own full capacity, which travels with that item between worlds:
 
 ```ini
 [Resource]
-Capacity = 10
+Capacity = 100
 Display = Percent
-Type = Fuel
+ResourceType = Fuel
 EmptyClip = empty
 
-[Thrust]
-Acceleration = 55
-ConsumptionPerSecond = 0.5
+[Capability.Thrust]
+Acceleration = 50
+ConsumptionPerSecond = 5
 ```
 
 `Capacity` is a positive finite number in units appropriate to the item. `Display`
 controls the selected item's gear-box label: `Count` (the default) shows the number
 of items, `Percent` shows the remaining percentage of this item, and `Amount` shows
 its remaining resource to two decimal places. The gear ring always shows item count.
-`Type` identifies a refillable resource such as Fuel or Ammo; it requires `EmptyClip`,
-a clip on the same sprite. Empty equipped items use that clip as their attachment, so
-its dimensions should suit both the world and worn placement. A health pack has no
-refill type: its required `EmptyClip` is left behind on use and its whole resource is
-spent on healing, discarding any amount beyond full health.
+`ResourceType` identifies a refillable resource such as Fuel or Ammo and matches a supply's
+`ResourceType`; omit it for a non-refillable item, automatically dropped when depleted by use.
+For example, a non-refillable item can use:
 
-`[Thrust]` requires both `[Resource]` and `[Equipment]`; both `Acceleration` (cells
+```ini
+[Resource]
+Capacity = 1
+Display = Percent
+EmptyClip = empty
+```
+
+Resource gear requires `EmptyClip`, a world clip on the same sprite. Resource settings are
+independent of `[Equipment]`: the latter makes a compatible selected item visible as worn gear.
+Empty equipped items instead use the facing-specific `{CarriedClip}_{EmptyClip}` clip family
+described above.
+
+The `[Capability.*]` sections specify how a container is used. Place common settings such as
+`[Resource]` before optional equipment and capability-specific sections for clarity; section order
+has no effect on loading. A healing item instead declares:
+
+```ini
+[Capability.Healing]
+HealthPerResource = 1
+```
+
+`[Capability.Healing]` requires `[Resource]`; `HealthPerResource` is a positive finite number giving health
+restored per resource unit. Full player health is 1. Action1 consumes only enough to restore missing
+health and does nothing at full health or when empty. `[Capability.Healing]` and `[Capability.Thrust]`
+cannot be combined on one sprite.
+
+`[Capability.Thrust]` requires both `[Resource]` and `[Equipment]`; both `Acceleration` (cells
 per second squared) and `ConsumptionPerSecond` (resource units per second of held
-thrust) must be positive finite numbers. An empty container remains carried and its
-movement restrictions remain in effect. A partially fueled final physics step applies
-proportional thrust. A collectable's optional `UseSound` plays once when thrust starts,
+thrust) must be positive finite numbers. A refillable empty container remains carried and its
+movement restrictions remain in effect; a non-refillable item is dropped when depleted.
+A partially fueled final physics step applies proportional thrust. A collectable's optional `UseSound` plays once when thrust starts,
 not continuously while held. Switch/gate operations take priority over thrust for that
 key press. Supplies can refill an Ammo resource, but projectile firing is not implemented.
 

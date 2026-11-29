@@ -94,6 +94,10 @@ public class PhysicsSystem
             var used = resource.Consume(requested);
             var force = thrust.Acceleration * (player.Mass > 0 ? player.Mass : 1.0);
             player.MotorForce = new Vector2D(player.MotorForce.X, player.MotorForce.Y - force * used / requested);
+            if (used > 0 && player.SelectedGear is { } gear)
+            {
+                world.DiscardDepletedResource(gear, item);
+            }
         }
 
         if (player.AllowsMovement("Jump") && !wasGripping && !ApplyGroundJump(world, player, input, stoodUpThisFrame, ref velocity) &&

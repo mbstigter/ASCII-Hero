@@ -14,7 +14,7 @@ public enum MotionMode
 
     /// <summary>
     /// Held by another body or a gear slot: it has no physics and no collisions of its own and is
-    /// not part of the world's objects. Whoever holds it positions it (e.g. the player's worn equipment).
+    /// not part of the world's objects. Whoever holds it positions it (e.g. the player's carried equipment).
     /// </summary>
     Attached,
 }

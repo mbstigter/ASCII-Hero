@@ -439,8 +439,8 @@ public class CollisionSystem
     /// </summary>
     private static double CombineRestitution(Body2D a, Body2D b)
     {
-        var softnessA = 1.0 / (a.Hardness > 0 ? a.Hardness : 1.0);
-        var softnessB = 1.0 / (b.Hardness > 0 ? b.Hardness : 1.0);
+        var softnessA = 1.0 / (a.Hardness > 0 ? a.Hardness : PhysicsConstants.DefaultMaterialHardness);
+        var softnessB = 1.0 / (b.Hardness > 0 ? b.Hardness : PhysicsConstants.DefaultMaterialHardness);
         return (softnessA * a.Restitution + softnessB * b.Restitution) / (softnessA + softnessB);
     }
 

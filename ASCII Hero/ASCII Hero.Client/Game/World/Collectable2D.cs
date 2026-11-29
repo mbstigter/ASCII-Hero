@@ -3,13 +3,10 @@ using ASCII_Hero.Client.Game.Assets;
 namespace ASCII_Hero.Client.Game.World;
 
 /// <summary>
-/// An item the player can gather, backed by a loaded sprite asset. It is <see cref="MotionMode.Static"/>
-/// unless the placement says otherwise, and is not solid: it is excluded from platform-collision
-/// blocking in <see cref="Physics.CollisionSystem"/> and instead only participates in the overlap pass
-/// that picks it up. The same instance stays one object for its whole life: lying in the world (Static or
-/// Dynamic), held in a gear slot, dropped again (see <see cref="Drop"/>) and finally spent (see
-/// <see cref="Spend"/>). It implements the physics capabilities so it can be <see cref="MotionMode.Dynamic"/>;
-/// while it is not, the physics systems skip it.
+/// An item the player can gather, backed by a loaded sprite asset. It defaults to
+/// <see cref="MotionMode.Static"/> and passable at placement. A dynamic collectable falls and
+/// collides with terrain and other movers, while a collector can overlap it to pick it up.
+/// The same instance can be in the world, held in a gear slot, and dropped again (see <see cref="Drop"/>).
 /// </summary>
 public class Collectable2D : Body2D, ICollectableBody, IEffectTrigger, IPhysicsBody, IGravityAffected, IMediumAffected
 {
@@ -79,7 +76,7 @@ public class Collectable2D : Body2D, ICollectableBody, IEffectTrigger, IPhysicsB
 
     /// <summary>
     /// Puts this item back into the world as a dynamic body at <paramref name="position"/>, to fall and settle.
-    /// It stays collectable, also when its resource is empty (it then shows its empty clip), so it can be refilled.
+    /// It stays collectable, also when its resource is empty (it then shows its empty clip).
     /// </summary>
     public void Drop(Vector2D position, Vector2D velocity)
     {
@@ -92,8 +89,8 @@ public class Collectable2D : Body2D, ICollectableBody, IEffectTrigger, IPhysicsB
     }
 
     /// <summary>
-    /// Switches back from whatever clip it showed while carried (worn, firing, empty) to the clip it has lying in the
-    /// world - or its empty clip when its resource is empty. Call before measuring the item for a drop position.
+    /// Switches back from whichever facing-specific clip it showed while carried (normal, active, empty)
+    /// to the clip it has lying in the world - or its empty clip when its resource is empty. Call before measuring the item for a drop position.
     /// </summary>
     public void ShowWorldClip()
     {
@@ -108,20 +105,6 @@ public class Collectable2D : Body2D, ICollectableBody, IEffectTrigger, IPhysicsB
     }
 
     private string? _worldClipName;
-
-    /// <summary>
-    /// The item is used up (an emptied container, a used health pack): it can no longer be collected, collectors
-    /// and other movers pass through it, and it shows its empty clip.
-    /// </summary>
-    public void Spend()
-    {
-        var emptyClip = Sprite.Resource?.EmptyClip
-            ?? throw new InvalidOperationException($"Item '{Sprite.Name}' has no empty clip.");
-        IsCollectable = false;
-        IsAwaitingSeparation = false;
-        IsPassable = true;
-        SetFrame(Sprite, emptyClip);
-    }
 
     /// <summary>Assigns the loaded sprite asset/clip/frame, world position, and type for this instance.</summary>
     public void Spawn(SpriteAsset sprite, string clipName, int frameIndex, Vector2D position, CollectableType? type = null, int span = 0)

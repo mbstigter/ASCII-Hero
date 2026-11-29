@@ -34,10 +34,19 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         var clipFolders = ParseClipFolders(settings.Section("ClipFolders"));
         var equipment = EquipmentDefinition.Parse(settings, assetName);
         var resource = ResourceDefinition.Parse(settings, assetName);
+        var healing = HealingDefinition.Parse(settings, assetName);
         var thrust = ThrustDefinition.Parse(settings, assetName);
+        if (healing is not null && resource is null)
+        {
+            throw new FormatException($"Sprite '{assetName}' [Capability.Healing] requires [Resource].");
+        }
         if (thrust is not null && (equipment is null || resource is null))
         {
-            throw new FormatException($"Sprite '{assetName}' [Thrust] requires [Resource] and [Equipment].");
+            throw new FormatException($"Sprite '{assetName}' [Capability.Thrust] requires [Resource] and [Equipment].");
+        }
+        if (healing is not null && thrust is not null)
+        {
+            throw new FormatException($"Sprite '{assetName}' cannot combine [Capability.Healing] and [Capability.Thrust].");
         }
 
         var allClipNames = new List<string>(clipNames);
@@ -47,11 +56,7 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         }
         if (equipment is not null)
         {
-            allClipNames.Add(equipment.WornClip);
-            if (equipment.ActiveClip is { Length: > 0 } activeClip)
-            {
-                allClipNames.Add(activeClip);
-            }
+            allClipNames.AddRange(equipment.RequiredCarriedClipNames(resource?.EmptyClip));
         }
         if (poses is not null)
         {
@@ -128,6 +133,7 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
             Clips = clips,
             Equipment = equipment,
             Resource = resource,
+            Healing = healing,
             Thrust = thrust,
             Poses = poses,
             DefaultPose = defaultPose,

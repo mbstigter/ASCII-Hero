@@ -2,7 +2,7 @@ namespace ASCII_Hero.Client.Game.World;
 
 /// <summary>
 /// Distinguishes what happens when a <see cref="Collectable2D"/> is picked up - see the branching
-/// in <see cref="Physics.CollisionSystem.ResolveHazardsAndCollectables"/>. Set via the required
+/// in <see cref="Physics.CollisionSystem.ResolveHazardsAndCollectables"/>. Set via the optional
 /// <c>Type</c> key on a collectable's placement section in <c>{World}_objects.ini</c> (see
 /// docs/AssetFormat.md §3); <see cref="Collectable2D.Type"/> is nullable and an
 /// absent/unrecognized <c>Type</c> is deliberately left <see langword="null"/> rather than
@@ -44,18 +44,9 @@ public enum CollectableType
     /// </summary>
     Key,
 
-    /// <summary>
-    /// Picked up into the player's <c>HealthPack</c> gear slot, even at full health. The action key
-    /// consumes one whole pack to restore full health only when the player's health is below full.
-    /// </summary>
-    HealthPack,
-
-    /// <summary>A fuel-limited jetpack stored in the JetPack gear slot.</summary>
-    JetPack,
-
     /// <summary>A one-use supply that replenishes a matching carried resource.</summary>
     Resource,
 
-    /// <summary>A refillable item carried in the named gear slot.</summary>
+    /// <summary>A resource item carried in the named gear slot, optionally refillable.</summary>
     Container,
 }

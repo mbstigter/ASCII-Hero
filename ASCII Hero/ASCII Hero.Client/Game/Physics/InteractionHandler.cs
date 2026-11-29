@@ -210,30 +210,30 @@ public static class InteractionHandler
     }
 
     /// <summary>
-    /// Uses one selected health pack when the player is not already at full health. Selection alone
+    /// Uses the selected healing item when the player is not already at full health. Selection alone
     /// never consumes it; a fresh action-key press is required.
     /// </summary>
-    public static bool TryUseHealthPack(World2D world)
+    public static bool TryUseHealing(World2D world)
     {
         var player = world.Player;
         if (player.Health >= GameDefaults.PlayerFullHealth
             || player.SelectedGear is not { } gear
-            || !string.Equals(gear.Name, nameof(CollectableType.HealthPack), StringComparison.OrdinalIgnoreCase)
-            || !gear.TryFind(item => item is Collectable2D { Type: CollectableType.HealthPack }, out var item)
-            || item is not Collectable2D healthPack)
+            || !gear.TryPeek(out var item)
+            || item is not Collectable2D { Type: CollectableType.Container, Sprite.Healing: { } definition } healingItem)
         {
             return false;
         }
 
-        var resource = healthPack.Resource ?? throw new InvalidOperationException("Health pack has no resource.");
+        var resource = healingItem.Resource ?? throw new InvalidOperationException("Healing item has no resource.");
         if (resource.Remaining <= 0)
         {
-            throw new InvalidOperationException("Health pack has no remaining resource.");
+            return false;
         }
-        var healing = resource.Consume(resource.Remaining);
-        gear.TryTake(candidate => ReferenceEquals(candidate, healthPack), out _);
-        world.DropEmptyItem(healthPack);
-        world.PlaySound(healthPack.UseSoundName);
+        var needed = GameDefaults.PlayerFullHealth - player.Health;
+        var consumed = resource.Consume(Math.Min(resource.Remaining, needed / definition.HealthPerResource));
+        var healing = Math.Min(needed, consumed * definition.HealthPerResource);
+        world.DiscardDepletedResource(gear, healingItem);
+        world.PlaySound(healingItem.UseSoundName);
         player.Health = Math.Min(GameDefaults.PlayerFullHealth, player.Health + healing);
         if (player.HealedEffectClipName is { } healedEffectClipName)
         {
@@ -266,19 +266,20 @@ public static class InteractionHandler
         {
             return;
         }
-        // Gear collectables can only be collected by a player with the matching slot.
-        if (typedCollectable.Type is CollectableType.HealthPack or CollectableType.JetPack
-            && (movingBody is not Player2D gearPlayer
-                || gearPlayer.FindGear(typedCollectable.Type.Value.ToString()) is null))
+        if (typedCollectable.Type == CollectableType.Container)
         {
-            return;
-        }
-
-        if (typedCollectable.Type is CollectableType.Container or CollectableType.JetPack
-            && (movingBody is not Player2D containerPlayer
-                || containerPlayer.FindGear(typedCollectable.ContainerGearName ?? string.Empty) is not { Count: 0 }))
-        {
-            return;
+            if (movingBody is not Player2D containerPlayer
+                || containerPlayer.FindGear(typedCollectable.ContainerGearName ?? string.Empty) is not { } slot)
+            {
+                return;
+            }
+            if (slot.TryPeek(out var held)
+                && (held is not Collectable2D { Resource.Remaining: <= 0 } previous
+                    || previous.Type != typedCollectable.Type
+                    || typedCollectable.Resource is not { Remaining: > 0 }))
+            {
+                return;
+            }
         }
         if (typedCollectable.Type == CollectableType.Resource)
         {
@@ -289,7 +290,7 @@ public static class InteractionHandler
             foreach (var slot in supplyPlayer.Gear)
             {
                 if (slot.TryFind(candidate => candidate is Collectable2D { Resource: { } r } c
-                    && string.Equals(c.Sprite.Resource?.Type, supplyType, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(c.Sprite.Resource?.ResourceType, supplyType, StringComparison.OrdinalIgnoreCase)
                     && r.Remaining < r.Capacity, out var target)
                     && target is Collectable2D { Resource: { } resource })
                 {
@@ -387,21 +388,16 @@ public static class InteractionHandler
                 world.QueueRemoval(collectable);
                 break;
 
-            case CollectableType.HealthPack:
-                if (movingBody is Player2D healthPlayer
-                    && healthPlayer.FindGear(nameof(CollectableType.HealthPack)) is { } healthPackGear)
-                {
-                    healthPackGear.Add(typedCollectable);
-                    SpawnEffectIfConfigured(collectable, world, typedCollectable.EffectPersists);
-                    world.QueueRemoval(collectable);
-                }
-                break;
-
-            case CollectableType.JetPack:
             case CollectableType.Container:
                 if (movingBody is Player2D carryingPlayer
                     && carryingPlayer.FindGear(typedCollectable.ContainerGearName!) is { } containerGear)
                 {
+                    if (containerGear.TryTake(out var previous))
+                    {
+                        var emptyPack = (Collectable2D)previous;
+                        emptyPack.Drop(typedCollectable.Position, typedCollectable.Velocity);
+                        world.Objects.Add(emptyPack);
+                    }
                     containerGear.Add(typedCollectable);
                     carryingPlayer.UpdatePose();
                     SpawnEffectIfConfigured(collectable, world, typedCollectable.EffectPersists);

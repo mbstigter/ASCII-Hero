@@ -731,32 +731,48 @@ Type = Key
 Lock = RedDoor               ; (optional) a key without a lock name does nothing
 ```
 
-### 10.6 HealthPack
+### 10.6 Healing containers
 
-Picked up into the player's `HealthPack` gear slot, even at full health. Select it and press
-Action1 to consume one whole pack and restore its resource amount of health, up to full; at full
-health it is not consumed. Its sprite requires `[Resource] Capacity` (1 restores a full health
-bar) and `EmptyClip`, which is left behind after use. `CollectSound` plays on pickup; optional
-`UseSound` plays when the pack is consumed.
+A container sprite with `[Capability.Healing] HealthPerResource` restores missing health on Action1.
+It spends only the needed resource and does nothing at full health or when empty. The shipped
+health pack has capacity 1 and restores 1 health per resource unit, enough for a full health bar.
+`CollectSound` plays on pickup; optional `UseSound` plays when health is restored. For example:
 
 ```ini
-[HealthPack]
+[HealingItem]
 Kind = Collectable
-Asset = HealthPack
+Asset = HealingItem
 Clip = default
-Type = HealthPack
-UseSound = HealthUse
+Type = Container
+Gear = HealingItem
+UseSound = HealingUse
 ```
 
-### 10.7 Refillable containers and supplies
+### 10.7 Resource gear and supplies
 
-A `JetPack` uses the JetPack gear slot; a generic `Container` requires `Gear` naming its
-slot. Both require a sprite resource `Type` and `EmptyClip`; only one can be carried in
-that slot. Action2 drops the selected container, which keeps its contents and can be picked up
-again, also when empty (it then shows its empty clip), so it can be refilled. One-shot `Resource` pickups
-require `ResourceType` matching the container's resource type and a positive `Amount`.
-They refill a carried container up to capacity, discarding excess, and stay in the world
-if no matching container has room. See AssetFormat §4.4 for sprite settings.
+A `Container` requires `Gear` naming its slot and sprite `[Resource]` settings with `Capacity`
+and `EmptyClip`; `ResourceType` is optional. `[Capability.Healing]` or `[Capability.Thrust]` on the
+sprite defines its use capability, independently of its slot name. One item fits in the slot; a usable
+pickup swaps for a carried empty container in that slot at its pickup position. Action2 drops the selected
+resource item, preserving its contents. An item with `ResourceType` remains carried when depleted
+and can be refilled; without it, the item is automatically dropped when depleted by use. Empty
+items can be picked up again after separation without being immediately dropped again.
+One-shot `Resource` pickups require `ResourceType` matching the item's resource type and a
+positive `Amount`. They refill the first matching carried item with room in gear-slot order,
+regardless of selection, discarding excess, and stay in the world if no matching item has room.
+Matching is case-insensitive. Define the supply amount in the world object definition,
+not the supply sprite's settings. For example:
+
+```ini
+[Supply]
+Kind = Collectable
+Asset = Supply
+Type = Resource
+ResourceType = Fuel
+Amount = 100
+```
+
+See AssetFormat §4.4 for container sprite settings.
 
 ---
 

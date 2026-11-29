@@ -36,11 +36,13 @@ not like a pixel-art game with ASCII characters placed on top.
   grips limit push-off strength.
 - Platform collision.
 - Smooth horizontal and vertical camera scrolling.
-- One JetPack can be carried and fired by holding Action1. Fuel supplies refill it;
-  it remains equipped when empty. Action2 drops it, leaving a recoverable pack when fueled or
-  a grey shell when empty. The equipped player can walk and climb but cannot jump, crawl,
-  hang, clamber or swim; the player can still fall and be affected by water.
-- Health packs are stackable, single-use healing items that leave empty shells after use.
+- One JetPack can be carried and fired by holding Action1. The shipped JetPack is refillable:
+  fuel supplies refill it, and it remains equipped when empty. Action2 drops it, leaving a recoverable
+  pack when fueled or a grey shell when empty. The equipped player can walk and climb but cannot jump,
+  crawl, hang, clamber or swim; the player can still fall and be affected by water.
+- One health pack can be carried; it spends only the healing needed. The shipped pack is
+  non-refillable and drops automatically when depleted. Empty packs can be picked up and moved,
+  or swapped for a usable pack; empty JetPacks can likewise be swapped for usable ones.
 - Climbables and hangables can move (along a path), and can have a running
   surface (horizontal or vertical, like a conveyor). The player holds on by grip and is
   carried along. When a running surface carries the player past its end, the grip simply

@@ -282,13 +282,11 @@ public partial class World2D
                 {
                     throw new FormatException($"Equipment '{asset.Name}' requires missing player pose '{pose}'.");
                 }
-                foreach (var direction in new[] { "left", "right" })
-                {
-                    if (!equipment.AttachmentOffsets.ContainsKey($"{pose}_{direction}"))
-                    {
-                        throw new FormatException($"Equipment '{asset.Name}' requires an attachment offset for '{pose}_{direction}'.");
-                    }
-                }
+            }
+            if (equipment.DrawInFrontPoses.Any(pose => !poses.Contains(pose)
+                && !(pose.Equals("Shimmy", StringComparison.OrdinalIgnoreCase) && poses.Contains("Climb"))))
+            {
+                throw new FormatException($"Equipment '{asset.Name}' [Equipment] DrawInFront must list poses supported while the item is equipped.");
             }
         }
 
@@ -440,9 +438,8 @@ public partial class World2D
         var (sprite, clipName, frameIndex, effects) = ResolveSprite(world, section, spriteCache, syntheticSpriteCache);
         var collectableTypeText = section.Text("Type");
         RequireSoundKind("UseSound", kind == "ThrowableObject" ||
-            (kind == "Collectable" && (sprite.Thrust is not null
-                || string.Equals(collectableTypeText, "Key", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(collectableTypeText, "HealthPack", StringComparison.OrdinalIgnoreCase))));
+            (kind == "Collectable" && (sprite.Thrust is not null || sprite.Healing is not null
+                || string.Equals(collectableTypeText, "Key", StringComparison.OrdinalIgnoreCase))));
 
         if (kind == "Player")
         {
@@ -649,17 +646,9 @@ public partial class World2D
                 Collectable2D collectable = collectableType == CollectableType.Key
                     ? new Key2D { LockName = lockName }
                     : new Collectable2D();
-                if (collectableType is CollectableType.HealthPack or CollectableType.JetPack && sprite.Resource is null)
+                if (collectableType == CollectableType.Container && sprite.Resource?.EmptyClip is null)
                 {
-                    throw section.Error("requires [Resource] settings on its sprite");
-                }
-                if (collectableType == CollectableType.JetPack && (sprite.Equipment is null || sprite.Thrust is null))
-                {
-                    throw section.Error("requires [Equipment] and [Thrust] settings on its sprite");
-                }
-                if (collectableType == CollectableType.HealthPack && sprite.Resource?.EmptyClip is null)
-                {
-                    throw section.Error("requires [Resource] EmptyClip on its sprite");
+                    throw section.Error("requires [Resource] settings and EmptyClip on its sprite");
                 }
                 if (collectableType == CollectableType.Resource)
                 {
@@ -671,21 +660,12 @@ public partial class World2D
                         throw section.Error("requires a positive 'Amount'");
                     }
                 }
-                if (collectableType is CollectableType.JetPack or CollectableType.Container && sprite.Resource?.Type is null)
-                {
-                    throw section.Error("requires a replenishable [Resource] Type");
-                }
-                collectable.ContainerGearName = collectableType switch
-                {
-                    CollectableType.Container => section.Required("Gear"),
-                    CollectableType.JetPack => nameof(CollectableType.JetPack),
-                    _ => null
-                };
+                collectable.ContainerGearName = collectableType == CollectableType.Container
+                    ? section.Required("Gear") : null;
                 collectable.Spawn(sprite, clipName, frameIndex, position, collectableType, span);
-                // Items that can be dropped again start out able to fall and settle; others stay where placed.
                 var motionText = section.Text("Motion");
                 collectable.SetMotion(motionText is null
-                    ? collectableType is CollectableType.JetPack or CollectableType.Container ? MotionMode.Dynamic : MotionMode.Static
+                    ? MotionMode.Static
                     : Enum.TryParse<MotionMode>(motionText, ignoreCase: true, out var parsedMotion) && Enum.IsDefined(parsedMotion) && parsedMotion != MotionMode.Attached
                         ? parsedMotion
                         : throw section.Error($"has unknown Motion '{motionText}' (expected Static, Kinematic or Dynamic)"));
@@ -699,8 +679,7 @@ public partial class World2D
                 throw section.Error($"has unknown Kind '{kind}'");
         }
 
-        // A gate's passability follows its open/closed state instead. Hazards, collectables,
-        // switches and flow zones never block unless explicitly set to.
+        // A gate's passability follows its open/closed state instead.
         if (body is not Gate2D)
         {
             body.IsPassable = section.Flag("Passable", fallback: kind is "StaticHazard" or "KinematicHazard" or "TimedHazard" or "Collectable" or "Switch" or "FlowZone" or "Portal");

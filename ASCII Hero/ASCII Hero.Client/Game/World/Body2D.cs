@@ -142,12 +142,10 @@ public abstract class Body2D
     public double MoveIntentY { get; set; }
 
     /// <summary>
-    /// Whether a static body blocks movement. Defaults to false, so an ordinary <see cref="IsImmovable"/>
-    /// body (a platform, wall) still blocks by default via <see cref="Physics.CollisionSystem"/>'s
-    /// <c>solids</c> filter, which only checks this flag directly - never a body's concrete type
-    /// or category, so any static placement (a collectable, a hazard, a plain wall used as a
-    /// world-design "secret passage") can be made non-blocking per-instance without a new class.
-    /// Meaningless on a non-static body, which was never blocking to begin with.
+    /// Whether a body is passable. Immovable passable bodies do not block the collision solver.
+    /// A dynamic passable body that is not a live collectable still collides with terrain but is
+    /// ignored by other movers; live dynamic collectables can collide with movers other than collectors.
+    /// Passable dynamic bodies do not prevent gates from closing.
     /// </summary>
     public bool IsPassable { get; set; }
 
@@ -320,7 +318,7 @@ public abstract class Body2D
     /// way as <see cref="Restitution"/> unless a placement overrides it via the <c>Hardness</c>
     /// ini key. Weights how much this body's own <see cref="Restitution"/> counts in a collision.
     /// </summary>
-    public double Hardness { get; set; } = 1.0;
+    public double Hardness { get; set; } = PhysicsConstants.DefaultMaterialHardness;
 
     /// <summary>
     /// This body's mass, used by <see cref="Physics.CollisionSystem"/>'s impulse resolution and

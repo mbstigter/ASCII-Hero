@@ -363,15 +363,23 @@ public partial class World2D
             && body.CollisionRects.Any(rect => closedRects.Any(rect.Overlaps)));
     }
 
-    /// <summary>Leaves a spent item at the player's position, falling onto terrain.</summary>
-    public void DropEmptyItem(Collectable2D item)
+    /// <summary>Drops a non-refillable item when its resource has been depleted by use.</summary>
+    public void DiscardDepletedResource(Gear2D gear, Collectable2D item)
     {
-        // Placed before the item takes its (possibly smaller) empty clip, so it lands where the full item would.
+        if (item.Resource is not { Remaining: <= 0 } || item.Sprite.Resource?.ResourceType is not null)
+        {
+            return;
+        }
+        if (!gear.TryTake(candidate => ReferenceEquals(candidate, item), out _))
+        {
+            throw new InvalidOperationException("Depleted item is not in its gear slot.");
+        }
         item.ShowWorldClip();
         var position = DropPosition(item);
         item.Drop(position, Player.Velocity);
-        item.Spend();
         Objects.Add(item);
+        Player.IsEquipmentActive = false;
+        Player.UpdatePose();
     }
 
     // A resting player can overlap its support by the solver's contact slop.
@@ -379,14 +387,11 @@ public partial class World2D
         Math.Clamp(Player.Position.X + (Player.Size.X - item.Size.X) / 2, 0, Math.Max(0, WidthCells - item.Size.X)),
         Math.Clamp(Player.Bottom - item.Size.Y - PhysicsConstants.ContactSlopCells, 0, Math.Max(0, HeightCells - item.Size.Y)));
 
-    /// <summary>
-    /// Drops the selected refillable container, preserving its contents. An empty one stays collectable
-    /// (showing its empty clip) so it can be picked up again and refilled.
-    /// </summary>
+    /// <summary>Drops the selected resource container, preserving its contents.</summary>
     public bool TryDropContainer()
     {
         if (Player.SelectedGear is not { } gear || !gear.TryPeek(out var body)
-            || body is not Collectable2D { Resource: not null } item || item.Sprite.Resource?.Type is null)
+            || body is not Collectable2D { Resource: not null, ContainerGearName: not null } item)
         {
             return false;
         }
@@ -414,9 +419,9 @@ public partial class World2D
     /// front of the player (on the side it last faced, at head height) and flies off at its
     /// <see cref="ThrowableObject2D.ThrowSpeed"/> and <see cref="ThrowableObject2D.ThrowAngleDegrees"/>,
     /// plus the player's own velocity. Nothing is thrown (and nothing is used) when there is no room
-    /// for it there, or when the selected gear holds something that can't be thrown (a key, health
-    /// pack, jetpack or container). Returns whether something was thrown. Called by <see cref="GameLoop"/> on an action key
-    /// press that neither operated a switch or gate nor used a health pack.
+    /// for it there, or when the selected gear holds something that can't be thrown, such as a key
+    /// or container. Returns whether something was thrown. Called by <see cref="GameLoop"/> on an action key
+    /// press that neither operated a switch or gate nor used a healing item.
     /// </summary>
     public bool TryThrow()
     {

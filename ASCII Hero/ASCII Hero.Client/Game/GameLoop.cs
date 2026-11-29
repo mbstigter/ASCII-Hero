@@ -105,12 +105,6 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     // Pending transitions and end screens (world complete / game over)
     // ---------------------------------------------------------------------------------------
 
-    /// <summary>How long the player's world-end or death effect and sound play before the transition is carried out (see <see cref="World2D.PendingTransition"/>).</summary>
-    private const double PendingTransitionSeconds = 2.0;
-
-    /// <summary>How long the player's portal effect and sound play before the move to the target world (see <see cref="PendingTransition.EnterWorld"/>).</summary>
-    private const double PortalTransitionSeconds = 0.6;
-
     private double _pendingTransitionElapsedSeconds;
 
     /// <summary>Set once no confirm key is held on an end screen, so a key still held from gameplay doesn't dismiss it instantly.</summary>
@@ -348,7 +342,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             UpdateSmoothedFps(deltaSeconds);
 
             // Clamp delta to avoid huge jumps after tab switches, etc.
-            deltaSeconds = Math.Clamp(deltaSeconds, 0, 0.1);
+            deltaSeconds = Math.Clamp(deltaSeconds, 0, GameDefaults.MaxFrameDeltaSeconds);
 
             switch (_mode)
             {
@@ -621,7 +615,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         {
             // Physics stays frozen while the player's portal effect and the sound play; with no effect there is no wait.
             _pendingTransitionElapsedSeconds += deltaSeconds;
-            if (_world.Player.PortalEnteredEffectClipName is null || _pendingTransitionElapsedSeconds >= PortalTransitionSeconds)
+            if (_world.Player.PortalEnteredEffectClipName is null || _pendingTransitionElapsedSeconds >= GameDefaults.PortalTransitionSeconds)
             {
                 _pendingTransitionElapsedSeconds = 0;
                 await EnterPortalTargetAsync();
@@ -653,7 +647,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
 
     /// <summary>
     /// Counts down the pending transition set by <see cref="CollisionSystem"/> (physics is frozen
-    /// meanwhile, effects keep animating). Once <see cref="PendingTransitionSeconds"/> have passed,
+    /// meanwhile, effects keep animating). Once <see cref="GameDefaults.PendingTransitionSeconds"/> have passed,
     /// carries it out: a world end opens the world-complete screen, a death respawns the player or,
     /// with no lives left, opens the game-over screen. Returns whether the mode changed, so the
     /// caller skips the rest of this playing frame.
@@ -663,7 +657,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         _pendingTransitionElapsedSeconds += deltaSeconds;
         if (_world.PendingTransition == PendingTransition.Arrive)
         {
-            if (_pendingTransitionElapsedSeconds >= PortalTransitionSeconds)
+            if (_pendingTransitionElapsedSeconds >= GameDefaults.PortalTransitionSeconds)
             {
                 _world.PendingTransition = PendingTransition.None;
                 _pendingTransitionElapsedSeconds = 0;
@@ -672,7 +666,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             return false;
         }
 
-        if (_pendingTransitionElapsedSeconds < PendingTransitionSeconds)
+        if (_pendingTransitionElapsedSeconds < GameDefaults.PendingTransitionSeconds)
         {
             return false;
         }
@@ -695,8 +689,8 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     }
 
     /// <summary>
-    /// Handles the once-per-press Action1 key: operates a switch, opens a key gate, uses a selected
-    /// health pack when the player is hurt, or throws the selected gear, in that priority order.
+    /// Handles the once-per-press Action1 key: operates a switch, opens a key gate, uses selected
+    /// healing gear, or throws the selected gear, in that priority order.
     /// </summary>
     private void HandleActionKeys()
     {
@@ -708,7 +702,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         if (actionKeyDown && !_wasAction1KeyDown
             && (_world.TryOperateSwitch()
                 || _world.TryOperateGate()
-                || InteractionHandler.TryUseHealthPack(_world)
+                || InteractionHandler.TryUseHealing(_world)
                 || _world.TryThrow()))
         {
             _suppressEquipmentAction = true;
@@ -726,9 +720,8 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         _physicsAccumulatorSeconds += deltaSeconds;
         while (_physicsAccumulatorSeconds >= PhysicsConstants.FixedPhysicsStepSeconds)
         {
-            // Fast bodies: split the step so no body moves further than MaxStepTravelCells per
-            // substep, so discrete collision cannot tunnel through thin walls. Ordinary motion
-            // stays a single step.
+            // Split fast steps using estimated travel, subject to the substep cap. This reduces
+            // tunneling risk but cannot guarantee the target travel limit or prevent all tunneling.
             var substeps = CountSubsteps();
             var substepSeconds = PhysicsConstants.FixedPhysicsStepSeconds / substeps;
             for (var i = 0; i < substeps; i++)

@@ -10,10 +10,29 @@ namespace ASCII_Hero.Tests.Physics;
 [TestClass]
 public sealed class JetPackTests
 {
+    private sealed class TurboProvider : IAssetFileProvider
+    {
+        private readonly DiskAssetFileProvider _disk = new();
+
+        public async Task<string?> TryReadTextAsync(string relativePath)
+        {
+            var text = await _disk.TryReadTextAsync(relativePath);
+            if (text is null)
+                return null;
+            if (relativePath.EndsWith("JetPack_settings.ini", StringComparison.Ordinal))
+                return text.Replace("Capacity = 100", "Capacity = 200").Replace("Acceleration = 50", "Acceleration = 100");
+            if (relativePath.EndsWith("Global/Settings.ini", StringComparison.Ordinal))
+                return text.Replace("JetPack = JetPack", "Turbo = JetPack");
+            if (relativePath.EndsWith("Throwables_objects.ini", StringComparison.Ordinal))
+                return text.Replace("Gear = JetPack", "Gear = Turbo");
+            return text;
+        }
+    }
+
     private static async Task<(World2D World, Collectable2D Pack, Gear2D Gear)> LoadAsync()
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "Throwables");
-        var pack = world.Objects.OfType<Collectable2D>().First(item => item.Type == CollectableType.JetPack);
+        var pack = world.Objects.OfType<Collectable2D>().First(item => item.Type == CollectableType.Container && item.ContainerGearName == "JetPack");
         var gear = world.Player.FindGear("JetPack")!;
         return (world, pack, gear);
     }
@@ -32,10 +51,11 @@ public sealed class JetPackTests
         Assert.AreEqual(1, gear.Count);
         Assert.IsTrue(world.Player.TrySelectGear(gear));
         Assert.AreSame(pack, world.Player.EquippedItem);
-        Assert.AreEqual(10.0, pack.Resource!.Remaining, 1e-9);
-        Assert.AreEqual(20.0, pack.Resource.Capacity / pack.Sprite.Thrust!.ConsumptionPerSecond, 1e-9);
-        Assert.AreEqual(55.0, pack.Sprite.Thrust.Acceleration, 1e-9);
-        Assert.AreEqual("worn", world.Player.UpdateAttachedEquipment()!.Clip.Name);
+        Assert.AreEqual(100.0, pack.Resource!.Remaining, 1e-9);
+        Assert.AreEqual(5.0, pack.Sprite.Thrust!.ConsumptionPerSecond, 1e-9);
+        Assert.AreEqual(20.0, pack.Resource.Capacity / pack.Sprite.Thrust.ConsumptionPerSecond, 1e-9);
+        Assert.AreEqual(50.0, pack.Sprite.Thrust.Acceleration, 1e-9);
+        Assert.AreEqual("carried_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
     }
 
     [TestMethod]
@@ -52,20 +72,53 @@ public sealed class JetPackTests
         var physics = new PhysicsSystem();
         physics.Step(world, input, 0.1);
         Assert.IsTrue(world.Player.IsEquipmentActive);
-        Assert.AreEqual(9.95, pack.Resource!.Remaining, 1e-9);
+        Assert.AreEqual(99.5, pack.Resource!.Remaining, 1e-9);
         Assert.IsLessThan(0, world.Player.Velocity.Y);
         Assert.AreEqual("JetPack", world.Player.ResolvedPose);
         Assert.AreEqual(Facing.Idle, world.Player.ResolvedFacing);
         Assert.AreEqual("JetPack_idle", world.Player.Clip!.Name);
         var visual = world.Player.UpdateAttachedEquipment()!;
-        Assert.AreEqual("firing", visual.Clip.Name);
-        Assert.AreEqual('N', visual.Frame.Fore[2, 0]);
+        Assert.AreEqual("carried_firing_idle", visual.Clip.Name);
+        Assert.AreEqual('N', visual.Frame.Fore[2, 1]);
         visual.AdvanceAnimation(0.1);
-        Assert.AreEqual('M', visual.Frame.Fore[2, 0]);
+        Assert.AreEqual('M', visual.Frame.Fore[2, 1]);
         input.KeyUp(input.Preset.Action1.Code);
         physics.Step(world, input, 0.1);
-        Assert.AreEqual(9.95, pack.Resource.Remaining, 1e-9);
-        Assert.AreEqual("worn", world.Player.UpdateAttachedEquipment()!.Clip.Name);
+        Assert.AreEqual(99.5, pack.Resource.Remaining, 1e-9);
+        Assert.AreEqual("carried_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
+    }
+
+    [TestMethod]
+    public async Task CustomSlotThrust_UsesConfiguredAccelerationAndConsumption()
+    {
+        var world = await World2D.LoadAsync(new TurboProvider(), "Throwables");
+        var pack = world.Objects.OfType<Collectable2D>().First(item => item.Type == CollectableType.Container && item.ContainerGearName == "Turbo");
+        var gear = world.Player.FindGear("Turbo");
+        Assert.IsNotNull(gear);
+        Assert.IsNull(world.Player.FindGear("JetPack"));
+        InteractionHandler.OnCollected(world, world.Player, pack);
+        world.ApplyPendingRemovals();
+        Assert.AreEqual(1, gear.Count);
+        Assert.IsTrue(gear.TryPeek(out var stored));
+        Assert.AreSame(pack, stored);
+        Assert.DoesNotContain(pack, world.Objects);
+        Assert.IsTrue(world.Player.TrySelectGear(gear));
+        Assert.AreSame(pack, world.Player.EquippedItem);
+        world.Player.Position = new Vector2D(15, 8);
+        var control = await World2D.LoadAsync(new DiskAssetFileProvider(), "Throwables");
+        control.Player.Position = world.Player.Position;
+        new PhysicsSystem().Step(control, new InputState(), 0.1);
+        var input = new InputState();
+        input.KeyDown(input.Preset.Action1.Code);
+
+        new PhysicsSystem().Step(world, input, 0.1);
+
+        Assert.AreEqual(100, pack.Sprite.Thrust!.Acceleration, 1e-9);
+        Assert.AreEqual(5, pack.Sprite.Thrust.ConsumptionPerSecond, 1e-9);
+        Assert.AreEqual(200, pack.Resource!.Capacity, 1e-9);
+        Assert.AreEqual(199.5, pack.Resource.Remaining, 1e-9);
+        Assert.IsTrue(world.Player.IsEquipmentActive);
+        Assert.AreEqual(control.Player.Velocity.Y - 10, world.Player.Velocity.Y, 1e-9);
     }
 
     [TestMethod]
@@ -106,18 +159,18 @@ public sealed class JetPackTests
         world.ApplyPendingRemovals();
         Assert.IsTrue(world.Player.TrySelectGear(gear));
         world.Player.Position = new Vector2D(15, 8);
-        pack.Resource!.Consume(9.975);
+        pack.Resource!.Consume(99.75);
         var control = await World2D.LoadAsync(new DiskAssetFileProvider(), "Throwables");
         control.Player.Position = world.Player.Position;
         new PhysicsSystem().Step(control, new InputState(), 0.1);
         var input = new InputState();
         input.KeyDown(input.Preset.Action1.Code);
         new PhysicsSystem().Step(world, input, 0.1);
-        Assert.AreEqual(control.Player.Velocity.Y - 2.75, world.Player.Velocity.Y, 1e-9);
+        Assert.AreEqual(control.Player.Velocity.Y - 2.5, world.Player.Velocity.Y, 1e-9);
         Assert.AreEqual(0, pack.Resource.Remaining, 1e-9);
         Assert.AreEqual(1, gear.Count);
         Assert.AreSame(pack, world.Player.EquippedItem);
-        Assert.AreEqual("empty", world.Player.UpdateAttachedEquipment()!.Clip.Name);
+        Assert.AreEqual("carried_empty_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
         Assert.IsFalse(world.Player.IsEquipmentActive);
     }
 
@@ -176,11 +229,11 @@ public sealed class JetPackTests
         }
         Assert.IsLessThan(21, world.Player.Position.Y);
         Assert.AreEqual("JetPack", world.Player.ResolvedPose);
-        Assert.IsLessThan(10, pack.Resource!.Remaining);
+        Assert.IsLessThan(100, pack.Resource!.Remaining);
     }
 
     [TestMethod]
-    public async Task SelectedJetPack_UsesFacingOffsetAndDrawsBehindPlayer()
+    public async Task SelectedJetPack_UsesFacingSpecificClipAndDrawsBehindPlayer()
     {
         var (world, pack, gear) = await LoadAsync();
         InteractionHandler.OnCollected(world, world.Player, pack);
@@ -190,15 +243,18 @@ public sealed class JetPackTests
         world.Player.MoveIntentX = -1;
         world.Player.UpdatePose();
         var visual = world.Player.UpdateAttachedEquipment()!;
-        Assert.AreEqual(17, visual.Position.X, 1e-9);
+        Assert.AreEqual(15, visual.Position.X, 1e-9);
         Assert.AreEqual(8, visual.Position.Y, 1e-9);
+        Assert.AreEqual("carried_left", visual.Clip.Name);
+        Assert.AreEqual(' ', visual.Frame.Chars[0, 0]);
+        Assert.AreEqual(' ', visual.Frame.Chars[1, 1]);
         Assert.IsTrue(visual.IsPassable);
         var renderer = new WorldRenderer { CellWidthPixels = 1, CellHeightPixels = 1 };
         var frame = renderer.BuildFrame(world, new Camera(), 100, 25);
-        Assert.IsTrue(frame.Any(g => g.Character == '⁔' && g.PixelX == 17 && g.PixelY == 8 && g.ForeColor.Equals("#17437A", StringComparison.OrdinalIgnoreCase)));
+        Assert.IsTrue(frame.Any(g => g.Character == '₊' && g.PixelX == 17 && g.PixelY == 8 && g.ForeColor.Equals("#17437A", StringComparison.OrdinalIgnoreCase)));
         world.Player.MoveIntentX = 1;
         world.Player.UpdatePose();
-        Assert.AreEqual(15, world.Player.UpdateAttachedEquipment()!.Position.X, 1e-9);
+        Assert.AreEqual("carried_right", world.Player.UpdateAttachedEquipment()!.Clip.Name);
     }
 
     [TestMethod]
@@ -219,21 +275,22 @@ public sealed class JetPackTests
         var item = world.Player.UpdateAttachedEquipment()!;
         Assert.AreSame(pack, item);
         Assert.AreEqual(Facing.Idle, world.Player.ResolvedFacing);
-        Assert.AreEqual(16, item.Position.X, 1e-9);
+        Assert.AreEqual(15, item.Position.X, 1e-9);
+        Assert.AreEqual("carried_idle", item.Clip.Name);
         Assert.IsFalse(world.Player.IsEquipmentInFront);
 
         world.Player.IsEquipmentActive = true;
         item = world.Player.UpdateAttachedEquipment()!;
-        Assert.AreEqual("firing", item.Clip.Name);
-        Assert.AreEqual(16, item.Position.X, 1e-9);
-        Assert.AreEqual('¡', item.Frame.Chars[2, 0]);
+        Assert.AreEqual("carried_firing_idle", item.Clip.Name);
+        Assert.AreEqual(15, item.Position.X, 1e-9);
+        Assert.AreEqual('¡', item.Frame.Chars[2, 1]);
         world.Player.IsEquipmentActive = false;
         world.Player.RemoveContact(ContactType.SurfaceBottom);
         world.Player.IsClimbing = true;
         world.Player.UpdatePose();
         Assert.AreEqual("Climb", world.Player.ResolvedPose);
         Assert.AreEqual(Facing.Idle, world.Player.ResolvedFacing);
-        Assert.AreEqual(16, world.Player.UpdateAttachedEquipment()!.Position.X, 1e-9);
+        Assert.AreEqual(15, world.Player.UpdateAttachedEquipment()!.Position.X, 1e-9);
         Assert.IsTrue(world.Player.IsEquipmentInFront);
     }
 
@@ -252,9 +309,9 @@ public sealed class JetPackTests
     }
 
     [TestMethod]
-    [DataRow(-1, 17, '>')]
-    [DataRow(1, 15, '<')]
-    public async Task WalkingJetPack_StaysBesideBodyAndBehindOverlappingArm(int facing, int expectedX, char arm)
+    [DataRow(-1, 17, '>', "carried_left")]
+    [DataRow(1, 15, '<', "carried_right")]
+    public async Task WalkingJetPack_UsesPaddedFacingArtBehindOverlappingArm(int facing, int expectedGlyphX, char arm, string expectedClip)
     {
         var (world, pack, gear) = await LoadAsync();
         InteractionHandler.OnCollected(world, world.Player, pack);
@@ -268,26 +325,27 @@ public sealed class JetPackTests
 
         Assert.AreEqual("Walk", world.Player.ResolvedPose);
         var visual = world.Player.UpdateAttachedEquipment()!;
-        Assert.AreEqual(expectedX, visual.Position.X, 1e-9);
+        Assert.AreEqual(15, visual.Position.X, 1e-9);
         Assert.AreEqual(8, visual.Position.Y, 1e-9);
-        Assert.AreEqual("worn", visual.Clip.Name);
+        Assert.AreEqual(expectedClip, visual.Clip.Name);
         var frame = new WorldRenderer { CellWidthPixels = 1, CellHeightPixels = 1 }
             .BuildFrame(world, new Camera(), 100, 25);
-        var packIndex = frame.FindIndex(g => g.Character == '=' && g.PixelX == expectedX && g.PixelY == 9);
-        var armIndex = frame.FindIndex(g => g.Character == arm && g.PixelX == expectedX && g.PixelY == 9);
+        var packIndex = frame.FindIndex(g => g.Character == '=' && g.PixelX == expectedGlyphX && g.PixelY == 9);
+        var armIndex = frame.FindIndex(g => g.Character == arm && g.PixelX == expectedGlyphX && g.PixelY == 9);
         Assert.IsGreaterThanOrEqualTo(0, packIndex);
         Assert.IsGreaterThan(packIndex, armIndex);
 
         world.Player.RemoveContact(ContactType.SurfaceBottom);
         world.Player.UpdatePose();
         Assert.AreEqual("JetPack", world.Player.ResolvedPose);
-        Assert.AreEqual(expectedX, world.Player.UpdateAttachedEquipment()!.Position.X, 1e-9);
+        Assert.AreEqual(world.Player.Position.X, world.Player.UpdateAttachedEquipment()!.Position.X, 1e-9);
 
         world.Player.MoveIntentX = 0;
         world.Player.UpdatePose();
         Assert.AreEqual(Facing.Idle, world.Player.ResolvedFacing);
         Assert.AreEqual("JetPack_idle", world.Player.Clip!.Name);
-        Assert.AreEqual(world.Player.Position.X + 1, world.Player.UpdateAttachedEquipment()!.Position.X, 1e-9);
+        Assert.AreEqual("carried_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
+        Assert.AreEqual(world.Player.Position.X, world.Player.UpdateAttachedEquipment()!.Position.X, 1e-9);
     }
 
     [TestMethod]
@@ -354,16 +412,16 @@ public sealed class JetPackTests
         InteractionHandler.OnCollected(world, world.Player, pack);
         world.ApplyPendingRemovals();
         Assert.IsTrue(world.Player.TrySelectGear(gear));
-        pack.Resource!.Consume(7);
+        pack.Resource!.Consume(70);
         var input = new InputState();
         input.KeyDown(input.Preset.Action1.Code);
         new PhysicsSystem().Step(world, input, 0.1, allowEquipmentAction: false);
-        Assert.AreEqual(3, pack.Resource.Remaining, 1e-9);
+        Assert.AreEqual(30, pack.Resource.Remaining, 1e-9);
         Assert.IsFalse(world.Player.IsEquipmentActive);
         var destination = await World2D.LoadAsync(new DiskAssetFileProvider(), "Throwables");
         destination.Player.CarryOverFrom(world.Player);
         Assert.AreSame(pack, destination.Player.EquippedItem);
-        Assert.AreEqual(3, ((Collectable2D)destination.Player.EquippedItem!).Resource!.Remaining, 1e-9);
+        Assert.AreEqual(30, ((Collectable2D)destination.Player.EquippedItem!).Resource!.Remaining, 1e-9);
     }
 
     [TestMethod]
@@ -388,11 +446,13 @@ public sealed class JetPackTests
     }
 
     [TestMethod]
-    public void EquipmentSettings_RejectUnknownMovementsAndInvalidOffsets()
+    public void EquipmentSettings_RejectUnknownMovementsAndFrontPoses()
     {
-        var badMovement = IniDocument.Parse("[Equipment]\nAllowedMovement = Walk, Flyy\nWornClip = worn\n[Equipment.Offsets]\nWalk_left = 0, 0");
+        var badMovement = IniDocument.Parse("[Equipment]\nAllowedMovement = Walk, Flyy\nCarriedClip = carried");
         Assert.ThrowsExactly<FormatException>(() => EquipmentDefinition.Parse(badMovement, "Test"));
-        var badOffset = IniDocument.Parse("[Equipment]\nAllowedMovement = Walk\nWornClip = worn\n[Equipment.Offsets]\nWalk_left = nope, 0");
-        Assert.ThrowsExactly<FormatException>(() => EquipmentDefinition.Parse(badOffset, "Test"));
+        var badFrontPose = IniDocument.Parse("[Equipment]\nAllowedMovement = Walk\nCarriedClip = carried\nDrawInFront = Flying");
+        Assert.ThrowsExactly<FormatException>(() => EquipmentDefinition.Parse(badFrontPose, "Test"));
+        var missingCarriedClip = IniDocument.Parse("[Equipment]\nAllowedMovement = Walk");
+        Assert.ThrowsExactly<FormatException>(() => EquipmentDefinition.Parse(missingCarriedClip, "Test"));
     }
 }

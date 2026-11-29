@@ -37,7 +37,7 @@ public class InputState
     /// <summary>Primary action: operate, use or throw selected gear; hold to fire equipped thrust equipment.</summary>
     public bool IsAction1KeyDown => IsKeyDown(Preset.Action1.Code);
 
-    /// <summary>Secondary action: drop the selected refillable container.</summary>
+    /// <summary>Secondary action: drop the selected resource container.</summary>
     public bool IsAction2KeyDown => IsKeyDown(Preset.Action2.Code);
 
     /// <summary>Enter and the active primary action and jump keys confirm menus and prompts.</summary>
