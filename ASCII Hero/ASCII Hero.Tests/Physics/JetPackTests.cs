@@ -10,6 +10,9 @@ namespace ASCII_Hero.Tests.Physics;
 [TestClass]
 public sealed class JetPackTests
 {
+    private static readonly string[] JetPackPickupSound = ["JetPackPickup"];
+    private static readonly string[] JetPackBurnSound = ["JetPackBurn"];
+
     private sealed class TurboProvider : IAssetFileProvider
     {
         private readonly DiskAssetFileProvider _disk = new();
@@ -44,7 +47,7 @@ public sealed class JetPackTests
         world.DrainPendingSounds();
         InteractionHandler.OnCollected(world, world.Player, pack);
         world.ApplyPendingRemovals();
-        CollectionAssert.AreEqual(new[] { "JetPackPickup" }, world.DrainPendingSounds().ToArray());
+        CollectionAssert.AreEqual(JetPackPickupSound, world.DrainPendingSounds().ToArray());
         Assert.IsTrue(world.Sounds.Definitions.Any(sound => sound.Name == "JetPackPickup"));
         Assert.IsTrue(world.Sounds.Definitions.Any(sound => sound.Name == "JetPackBurn"));
         Assert.DoesNotContain(pack, world.Objects);
@@ -135,7 +138,7 @@ public sealed class JetPackTests
         physics.Step(world, input, 0.01, allowEquipmentAction: false);
         Assert.IsEmpty(world.DrainPendingSounds());
         physics.Step(world, input, 0.01);
-        CollectionAssert.AreEqual(new[] { "JetPackBurn" }, world.DrainPendingSounds().ToArray());
+        CollectionAssert.AreEqual(JetPackBurnSound, world.DrainPendingSounds().ToArray());
         physics.Step(world, input, 0.01);
         Assert.IsEmpty(world.DrainPendingSounds());
         input.KeyUp(input.Preset.Action1.Code);
@@ -143,7 +146,7 @@ public sealed class JetPackTests
         Assert.IsEmpty(world.DrainPendingSounds());
         input.KeyDown(input.Preset.Action1.Code);
         physics.Step(world, input, 0.01);
-        CollectionAssert.AreEqual(new[] { "JetPackBurn" }, world.DrainPendingSounds().ToArray());
+        CollectionAssert.AreEqual(JetPackBurnSound, world.DrainPendingSounds().ToArray());
         pack.Resource!.Consume(pack.Resource.Remaining);
         physics.Step(world, input, 0.01);
         physics.Step(world, input, 0.01);
@@ -297,7 +300,7 @@ public sealed class JetPackTests
     [TestMethod]
     public async Task GearPickupAttachesItem_AndDropMakesItDynamicAgain()
     {
-        var (world, pack, gear) = await LoadAsync();
+        var (world, pack, _) = await LoadAsync();
         Assert.AreEqual(MotionMode.Dynamic, pack.MotionMode);
         InteractionHandler.OnCollected(world, world.Player, pack);
         world.ApplyPendingRemovals();

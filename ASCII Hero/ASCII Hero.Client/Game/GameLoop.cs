@@ -140,7 +140,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     // HUD (top-left): frame, text row and health bar, with the gear box to its right
     // ---------------------------------------------------------------------------------------
 
-    private readonly UIFrame _hudBox = new(col: 1, row: 1, width: 36, height: 4);
+    private readonly UIFrame _hudBox = new(col: 1, row: 1, width: 35, height: 4);
 
     /// <summary>Lives/Rings/Score on the first row and the "Health:" caption on the second.</summary>
     private readonly UILabel _hudText = new(col: 3, row: 2, width: 32, height: 2);
@@ -149,10 +149,10 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     private readonly UIBar _hudBar = new(col: 11, row: 3, width: 20, height: 1, minValue: 0, maxValue: GameDefaults.PlayerFullHealth) { CurrentValue = GameDefaults.PlayerFullHealth };
 
     /// <summary>Gear box right of the HUD box: the selected gear's icon and count. The gear ring opens out of it.</summary>
-    private readonly UIFrame _hudGearBox = new(col: 38, row: 1, width: 7, height: 4);
+    private readonly UIFrame _hudGearBox = new(col: 37, row: 1, width: 7, height: 4);
 
     /// <summary>The selected gear's fallback text icon and dimmed count; sprite icons are drawn over its two rows.</summary>
-    private readonly UILabel _hudGearLabel = new(col: 39, row: 2, width: 5, height: 2);
+    private readonly UILabel _hudGearLabel = new(col: 38, row: 2, width: 5, height: 2);
 
     // ---------------------------------------------------------------------------------------
     // Debug overlays (top-right) and debug keys
@@ -780,7 +780,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         UIRenderer.AddFrame(glyphs, _hudBox, cellWidth, cellHeight);
 
         _hudText.Lines.Clear();
-        _hudText.Lines.Add($"Lives:{{{_world.Player.Lives,3}}}  Rings:{{{_world.Player.Rings,3}}}  Score:{{{_world.Player.Score,4}}}");
+        _hudText.Lines.Add($"Lives:{{{_world.Player.Lives,3}}}  Rings:{{{_world.Player.Rings,3}}}  Score:{{{_world.Player.Score,3}}}");
         _hudText.Lines.Add("Health:");
         UIRenderer.AddLabel(glyphs, _hudText, cellWidth, cellHeight);
 
@@ -799,16 +799,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             _hudGearLabel.Lines.Add(selectedGear.IconFrame is null
                 ? selectedGear.Count > 0 ? icon : "{" + icon + "}"
                 : string.Empty);
-            var amount = "x" + selectedGear.Count;
-            if (selectedGear.TryPeek(out var item) && item is Collectable2D { Resource: { } resource } && item.Sprite.Resource is { } definition)
-            {
-                amount = definition.Display switch
-                {
-                    ResourceDisplay.Percent => $"{Math.Ceiling(resource.Remaining / resource.Capacity * 100)}%",
-                    ResourceDisplay.Amount => resource.Remaining.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture),
-                    _ => amount
-                };
-            }
+            var amount = UIRenderer.FormatGearResource(selectedGear) ?? "x" + selectedGear.Count;
             _hudGearLabel.Lines.Add("{" + CenterIn(amount, _hudGearLabel.Width) + "}");
             UIRenderer.AddLabel(glyphs, _hudGearLabel, cellWidth, cellHeight);
             if (selectedGear.IconFrame is { } iconFrame)

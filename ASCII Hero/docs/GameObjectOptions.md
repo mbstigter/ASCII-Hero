@@ -754,7 +754,8 @@ A `Container` requires `Gear` naming its slot and sprite `[Resource]` settings w
 and `EmptyClip`; `ResourceType` is optional. `[Capability.Healing]` or `[Capability.Thrust]` on the
 sprite defines its use capability, independently of its slot name. One item fits in the slot; a usable
 pickup swaps for a carried empty container in that slot at its pickup position. Action2 drops the selected
-resource item, preserving its contents. An item with `ResourceType` remains carried when depleted
+resource item, preserving its contents; optional `DropSound` plays only when that drop succeeds.
+Automatic depletion drops and blocked drops are silent. An item with `ResourceType` remains carried when depleted
 and can be refilled; without it, the item is automatically dropped when depleted by use. Empty
 items can be picked up again after separation without being immediately dropped again.
 One-shot `Resource` pickups require `ResourceType` matching the item's resource type and a

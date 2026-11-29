@@ -1356,6 +1356,7 @@ Entry = FromCellar
 |-----|-------|
 | `CollectSound` | A typed collectable or throwable is picked up. An untyped collectable is inert. |
 | `UseSound` | A key is used on a gate, a healing container heals the player, a throwable is thrown, or thrust equipment starts firing. |
+| `DropSound` | A container is successfully dropped with Action2; blocked drops and automatic depletion drops are silent. |
 | `HitSound` | A throwable physically impacts a surface, object or world edge, at or above 1 cell/second closing speed. |
 | `OperateSound` | A switch is operated, or a linked gate, device, flow zone or kinematic object is operated by a switch; a gate also plays it when operated by a key. Timers are silent. |
 | `HurtSound` | The player or a killable hazard takes damage and survives. |
@@ -1931,6 +1932,9 @@ a selected resource item, whether refillable or not. Each effective key must bel
 function; Escape is reserved for cancel/exit. Q is available for a preset to use.
 Enter always confirms menus, even if a preset assigns it to a movement direction
 or the gear wheel; use the other movement keys for menu navigation in that case.
+While the gear ring is open, number-row and numpad keys select slots directly and take
+priority over simultaneous movement keys; avoid assigning them to gear-wheel navigation
+if both functions are needed there.
 F and O remain development shortcuts and are not reserved; assigning either will
 also toggle its debug overlay. Invalid presets fail loading with an error identifying the setting.
 
@@ -1965,8 +1969,11 @@ keys use the gear named `Key`, while each container names its slot with `Gear`.
 Action1 throws selected gear, unlocks a matching gate when `Key` is selected, uses
 selected healing gear when the player is hurt, or activates equipped thrust while held.
 Action2 drops a selected resource item, refillable or not.
-Holding `Tab` opens the gear ring with every listed
-gear in the order listed here; the first is selected at the start of a game.
+Holding `Tab` opens the gear ring with every listed gear in the order listed here;
+Left/Right moves the highlight, or press `1`-`9` for slots 1-9 (on the number row or
+numpad). Numbers without a corresponding slot do nothing; additional slots remain
+reachable with Left/Right. Releasing `Tab` confirms the
+highlighted slot; Escape cancels. The first slot is selected at the start of a game.
 
 ```ini
 [Gear]
@@ -2031,7 +2038,9 @@ ConsumptionPerSecond = 5
 `Capacity` is a positive finite number in units appropriate to the item. `Display`
 controls the selected item's gear-box label: `Count` (the default) shows the number
 of items, `Percent` shows the remaining percentage of this item, and `Amount` shows
-its remaining resource to two decimal places. The gear ring always shows item count.
+its remaining resource to two decimal places. The gear ring shows the item count, followed
+by the same percentage or amount in parentheses when an item is held. `Count` shows no
+additional resource value; an empty slot shows `x0`.
 `ResourceType` identifies a refillable resource such as Fuel or Ammo and matches a supply's
 `ResourceType`; omit it for a non-refillable item, automatically dropped when depleted by use.
 For example, a non-refillable item can use:

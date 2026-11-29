@@ -161,8 +161,8 @@ public sealed class ItemResourceTests
     {
         var provider = new SettingsOverrideProvider("HealthPack", "[Capability.Healing]\nHealthPerResource = 1");
         var error = await Assert.ThrowsExactlyAsync<FormatException>(() => new SpriteLoader(provider).LoadAsync("HealthPack", ["default"], null));
-        StringAssert.Contains(error.Message, "Healing");
-        StringAssert.Contains(error.Message, "Resource");
+        Assert.Contains("Healing", error.Message);
+        Assert.Contains("Resource", error.Message);
     }
 
     [TestMethod]
@@ -171,8 +171,8 @@ public sealed class ItemResourceTests
         const string settings = "[Equipment]\nAllowedMovement = Walk\nCarriedClip = carried\n[Resource]\nCapacity = 1\n[Capability.Thrust]\nAcceleration = 55\nConsumptionPerSecond = 0.5\n[Capability.Healing]\nHealthPerResource = 1";
         var provider = new SettingsOverrideProvider("JetPack", settings);
         var error = await Assert.ThrowsExactlyAsync<FormatException>(() => new SpriteLoader(provider).LoadAsync("JetPack", ["default"], null));
-        StringAssert.Contains(error.Message, "Healing");
-        StringAssert.Contains(error.Message, "Thrust");
+        Assert.Contains("Healing", error.Message);
+        Assert.Contains("Thrust", error.Message);
     }
 
     [TestMethod]

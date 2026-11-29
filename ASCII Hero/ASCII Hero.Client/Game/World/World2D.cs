@@ -411,6 +411,7 @@ public partial class World2D
         Objects.Add(item);
         Player.IsEquipmentActive = false;
         Player.UpdatePose();
+        PlaySound(item.DropSoundName);
         return true;
     }
 

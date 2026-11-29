@@ -52,6 +52,24 @@ public sealed class HealthPackTests
     private static readonly string[] ExpectedUseSounds = ["HealthUse"];
 
     [TestMethod]
+    public async Task Throwables_UsingHealthPackShowsHealingEffectOnPlayer()
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "Throwables");
+        var pack = world.Objects.OfType<Collectable2D>()
+            .Single(item => item.Type == CollectableType.Container && item.ContainerGearName == "HealthPack");
+        InteractionHandler.OnCollected(world, world.Player, pack);
+        world.ApplyPendingRemovals();
+        world.Player.SelectedGear = world.Player.FindGear("HealthPack")!;
+        world.Player.Health = 0.5;
+
+        Assert.IsTrue(InteractionHandler.TryUseHealing(world));
+
+        var effect = world.Objects.OfType<EffectInstance2D>().Single(item => item.Clip.Name == "healed");
+        Assert.AreSame(world.Player, effect.FollowTarget);
+        Assert.AreEqual('F', effect.CurrentTintColor);
+    }
+
+    [TestMethod]
     public async Task Use_HealsOnlyMissingHealthAndDropsOnlyWhenEmpty()
     {
         var (world, pack, gear) = await LoadWithHealthPackAsync();

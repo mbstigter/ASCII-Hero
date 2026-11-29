@@ -416,8 +416,10 @@ capture the "why" behind a decision without needing a lengthy narrative.
 - **Player movement sounds are per pose** (`[Sounds]` in the sprite
   settings), played on animation frame steps, kept subtle.
 - **Placement sounds name the object's own event**: `CollectSound`, `UseSound`,
-  `HitSound` and `OperateSound` describe collection, use, throwable impact and
-  switch-driven operation. `PortalEnteredSound` and `PortalArrivedSound` belong to
+  `DropSound`, `HitSound` and `OperateSound` describe collection, use, a successful
+  manual container drop, throwable impact and switch-driven operation. Blocked drops,
+  automatic depletion drops and pickup swaps do not play `DropSound`.
+  `PortalEnteredSound` and `PortalArrivedSound` belong to
   the player's placement. A throwable's `HitSound` plays on physical impacts
   (including while loose) at the resting-bounce threshold, not on passable overlaps;
   its damage threshold is separate. `HurtSound` and `KillSound` belong to the damaged
@@ -581,16 +583,19 @@ capture the "why" behind a decision without needing a lengthy narrative.
   itself never shows gear; a fixed gear box right of it (`GameLoop._hudGearBox`)
   shows the selected gear's monochrome sprite icon and dimmed count as `x3`,
   or the current item's resource percentage or amount when configured.
-  The ring always shows item counts. Both surfaces render the same loaded
-  `IconFrame` through `UIRenderer.AddMonochromeIcon`. Holding
+  The ring shows item counts and appends the same resource percentage or amount in
+  parentheses for a held item; count-mode and empty slots show only the count. Both surfaces
+  render the same loaded `IconFrame` through `UIRenderer.AddMonochromeIcon`. Holding
   the gear key (Tab or the preset key, `InputState.IsGearRingKeyDown`) opens the
   gear ring (`GameMode.GearRing`, game paused like the exit prompt): one small
   dark box per slot around a circle, snapped to whole
   cells, in `[Gear]` order clockwise from the top, with the highlighted one's name
   (normal interface color) and `x` count (dark) in the middle, like the gear box. It grows out of the gear box and shrinks back into it
   (`GearRingScreen.OpenSeconds`/`CloseSeconds`). Left/Right moves the highlight
-  (wrapping); releasing all gear keys takes the highlighted gear and `Esc` cancels -
-  Action1 does nothing in the ring. Keys still held when it closes are not read
+  (wrapping); number row or numpad `1`-`9` highlight slots 1-9 in order.
+  Number shortcuts take priority over simultaneous directional presses. Releasing all
+  gear keys takes the highlighted gear and `Esc` cancels - Action1 does nothing in the
+  ring. Keys still held when it closes are not read
   as fresh presses in play, so a cancelling `Esc` does not open the exit prompt.
   Grid-snapped boxes were chosen over a drawn circle because the font has no
   glyphs for smooth curves.

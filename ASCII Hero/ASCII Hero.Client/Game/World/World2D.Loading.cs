@@ -440,6 +440,8 @@ public partial class World2D
         RequireSoundKind("UseSound", kind == "ThrowableObject" ||
             (kind == "Collectable" && (sprite.Thrust is not null || sprite.Healing is not null
                 || string.Equals(collectableTypeText, "Key", StringComparison.OrdinalIgnoreCase))));
+        RequireSoundKind("DropSound", kind == "Collectable" &&
+            string.Equals(collectableTypeText, "Container", StringComparison.OrdinalIgnoreCase));
 
         if (kind == "Player")
         {
@@ -670,6 +672,7 @@ public partial class World2D
                         ? parsedMotion
                         : throw section.Error($"has unknown Motion '{motionText}' (expected Static, Kinematic or Dynamic)"));
                 collectable.UseSoundName = section.Text("UseSound");
+                collectable.DropSoundName = section.Text("DropSound");
                 collectable.EffectClipName = effects.Effect;
                 collectable.EffectPersists = effectPersists;
                 body = collectable;

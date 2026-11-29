@@ -67,7 +67,7 @@ public class WorldRenderer
             }
 
             var attachedEquipment = (body as Player2D)?.UpdateAttachedEquipment();
-            var equipmentInFront = (body as Player2D)?.IsEquipmentInFront == true;
+            var equipmentInFront = body is Player2D { IsEquipmentInFront: true };
             if (attachedEquipment is not null && !equipmentInFront)
             {
                 AddGameObjectGlyphs(glyphs, attachedEquipment, world, camera);

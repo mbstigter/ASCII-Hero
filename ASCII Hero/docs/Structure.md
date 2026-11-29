@@ -849,12 +849,15 @@ The live game state and the entity types that make it up.
 - **`GearRingScreen`** - state and input for the gear ring (`GameMode.GearRing`): the
   gear slots on the ring, the highlighted `SelectedIndex` and how long it has stood still
   (`StillSeconds`), and the open/close animation
-  (`Openness`, `IsFullyOpen`, `IsClosing`, `IsClosed`). Edge-triggers Left/Right (wrapping)
-  and cancel (Escape), and confirms when the gear ring key is released, ignoring keys already held when
-  it opened. Drawn by `GearRingRenderer` (Rendering), which places one `UIFrame` box per slot
+  (`Openness`, `IsFullyOpen`, `IsClosing`, `IsClosed`). Edge-triggers Left/Right (wrapping),
+  number-row and numpad shortcuts for the first nine slots, and cancel (Escape); confirms when the
+  gear ring key is released, ignoring keys already held when it opened. Drawn by `GearRingRenderer`
+  (Rendering), which places one `UIFrame` box per slot
   on a circle snapped to whole cells, growing out of the HUD's gear box; the highlighted box
-  is lit with `UIRenderer.SelectionColor` (see the world-select selector). The HUD and ring
-  both render each slot's `IconFrame` through `UIRenderer.AddMonochromeIcon`, interpreting `^`
+  is lit with `UIRenderer.SelectionColor` (see the world-select selector). Its center shows the
+  count and, when configured, the held item's resource value in parentheses; the HUD and ring
+  share `UIRenderer.FormatGearResource` for the value. Both render each slot's `IconFrame`
+  through `UIRenderer.AddMonochromeIcon`, interpreting `^`
   as the active interface foreground and empty foreground cells as the interface background.
 
 ### Game Loop
@@ -1026,7 +1029,8 @@ large jumps after e.g. a tab switch):
    Once it has closed, Action1, Action2, Escape and gear ring key edges are re-seeded from
    the held keys and `Playing` resumes. A later fresh Action1 press uses selected healing gear
    to restore only missing health, unless already full; unused resource remains until later use,
-   and a non-refillable item is dropped on depletion. A dev/testing FPS overlay (`InputState.IsFpsToggleKeyDown`, bound to `F`) can be
+   and a non-refillable item is dropped on depletion. A successful Action2 container drop queues
+   the item's optional `DropSound`; blocked and automatic drops do not. A dev/testing FPS overlay (`InputState.IsFpsToggleKeyDown`, bound to `F`) can be
    toggled on top of the HUD, showing a smoothed frames-per-second reading computed each
    frame from that frame's own raw, unclamped elapsed time (not the fixed
    Physics/Collision step size), right-aligned using the rendered text's own length

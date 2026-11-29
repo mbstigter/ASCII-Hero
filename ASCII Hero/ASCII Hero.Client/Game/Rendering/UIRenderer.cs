@@ -1,4 +1,5 @@
 using ASCII_Hero.Client.Game.Assets;
+using ASCII_Hero.Client.Game.World;
 
 namespace ASCII_Hero.Client.Game.Rendering;
 
@@ -34,6 +35,23 @@ public static class UIRenderer
     /// </summary>
     public static string SelectionColor(double selectedSeconds, string darkColor, string color, string lightColor) =>
         GlowColor(selectedSeconds + (2 * GlowStepSeconds), darkColor, color, lightColor);
+
+    /// <summary>Formats the selected item's resource for the gear UI, or null when the slot displays count instead.</summary>
+    public static string? FormatGearResource(Gear2D gear)
+    {
+        if (!gear.TryPeek(out var item) || item is not Collectable2D { Resource: { } resource }
+            || item.Sprite.Resource is not { } definition)
+        {
+            return null;
+        }
+
+        return definition.Display switch
+        {
+            ResourceDisplay.Percent => $"{Math.Ceiling(resource.Remaining / resource.Capacity * 100)}%",
+            ResourceDisplay.Amount => resource.Remaining.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture),
+            _ => null
+        };
+    }
 
     public static void AddFrame(List<Glyph> glyphs, UIFrame frame, double cellWidthPixels, double cellHeightPixels)
     {

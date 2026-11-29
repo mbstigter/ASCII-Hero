@@ -5,8 +5,8 @@ namespace ASCII_Hero.Client.Game.Rendering;
 /// <summary>
 /// Draws the gear ring (<see cref="GearRingScreen"/>) on top of the paused world: one small box per
 /// gear slot, spaced evenly around a circle and snapped to whole cells, with the highlighted slot lit
-/// up and its name and count in the middle. While opening (and closing) the circle grows out of (and
-/// shrinks back into) the HUD's gear box, the highlighted box staying lit as it travels; once the
+/// up and its name, count and configured resource display in the middle. While opening (and closing)
+/// the circle grows out of (and shrinks back into) the HUD's gear box; once the
 /// highlight stands still on the open ring its border glows. Only builds glyphs; state and timing
 /// come from <see cref="GearRingScreen"/>.
 /// </summary>
@@ -27,7 +27,7 @@ public class GearRingRenderer
     /// <summary>The single fallback-text icon row inside a slot's box.</summary>
     private readonly UILabel _icon = new(col: 0, row: 0, width: TileWidth - 2, height: 1);
 
-    /// <summary>The highlighted slot's name (first line) and count (second line), centered in the ring.</summary>
+    /// <summary>The highlighted slot's name and count, with an optional resource amount, centered in the ring.</summary>
     private readonly UILabel _caption = new(col: 0, row: 0, width: 0, height: 1);
 
     /// <summary>
@@ -93,7 +93,10 @@ public class GearRingRenderer
         _caption.BackColor = backColor;
         var nameRow = Snap(centerRow - 1);
         AddCaptionLine(glyphs, $" {ring.SelectedSlot.Name} ", centerCol, nameRow, color, cellWidthPixels, cellHeightPixels);
-        AddCaptionLine(glyphs, $" x{ring.SelectedSlot.Count} ", centerCol, nameRow + 1, darkColor, cellWidthPixels, cellHeightPixels);
+        var resource = UIRenderer.FormatGearResource(ring.SelectedSlot);
+        var count = $"x{ring.SelectedSlot.Count}";
+        var caption = resource is null ? count : $"{count} ({resource})";
+        AddCaptionLine(glyphs, $" {caption} ", centerCol, nameRow + 1, darkColor, cellWidthPixels, cellHeightPixels);
     }
 
     /// <summary>Rounds to the nearest whole cell, halves always up, so the ring stays symmetric.</summary>

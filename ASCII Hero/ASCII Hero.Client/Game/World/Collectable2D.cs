@@ -29,6 +29,9 @@ public class Collectable2D : Body2D, ICollectableBody, IEffectTrigger, IPhysicsB
     /// <summary>Optional sound played when using this collectable, from the placement's <c>UseSound</c> key.</summary>
     public string? UseSoundName { get; set; }
 
+    /// <summary>Optional sound played when the player drops this container, from the placement's <c>DropSound</c> key.</summary>
+    public string? DropSoundName { get; set; }
+
     /// <summary>Optional resource retained with this individual collected item.</summary>
     public ItemResource? Resource { get; private set; }
 

@@ -6,12 +6,18 @@ namespace ASCII_Hero.Client.Game.Menu;
 /// <summary>
 /// State and input handling for the gear ring: the player's gear slots laid out on a ring that
 /// opens out of the HUD's gear box while gameplay is paused, for as long as a gear ring key
-/// is held. Left/Right moves the selection around the ring; releasing all gear ring keys confirms it
-/// and Escape cancels, both closing the ring again. Only tracks state and timing; drawing is done by
-/// <see cref="Rendering.GearRingRenderer"/>.
+/// is held. Left/Right moves the selection around the ring, and number keys select slots directly;
+/// releasing all gear ring keys confirms it and Escape cancels. Only tracks state and timing; drawing
+/// is done by <see cref="Rendering.GearRingRenderer"/>.
 /// </summary>
 public class GearRingScreen
 {
+    private static readonly string[] SlotKeys =
+    [
+        "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9",
+        "Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6", "Numpad7", "Numpad8", "Numpad9"
+    ];
+
     /// <summary>How long the ring takes to open out of the gear box.</summary>
     public const double OpenSeconds = 0.35;
 
@@ -58,6 +64,7 @@ public class GearRingScreen
     private bool _wasLeftPressed;
     private bool _wasRightPressed;
     private bool _wasEscapePressed;
+    private uint _previousSlotKeys;
 
     /// <summary>
     /// Starts opening the ring on <paramref name="slots"/> with <paramref name="selected"/> highlighted
@@ -81,9 +88,10 @@ public class GearRingScreen
         _wasLeftPressed = input.IsLeftKeyDown;
         _wasRightPressed = input.IsRightKeyDown;
         _wasEscapePressed = input.IsEscapeKeyDown;
+        _previousSlotKeys = GetPressedSlotKeys(input);
     }
 
-    /// <summary>Advances the open/close animation and handles fresh Left/Right and Escape presses and the gear ring key's release.</summary>
+    /// <summary>Advances the animation and handles fresh selection and cancel presses and the gear ring key's release.</summary>
     public void Update(InputState input, double deltaSeconds)
     {
         _elapsedSeconds += deltaSeconds;
@@ -91,11 +99,28 @@ public class GearRingScreen
         var leftPressed = input.IsLeftKeyDown;
         var rightPressed = input.IsRightKeyDown;
         var escapePressed = input.IsEscapeKeyDown;
+        var slotKeys = GetPressedSlotKeys(input);
+        var newSlotKeys = slotKeys & ~_previousSlotKeys;
         var previousIndex = SelectedIndex;
 
         if (!IsClosing)
         {
-            if (rightPressed && !_wasRightPressed)
+            var directSlot = -1;
+            for (var i = 0; i < SlotKeys.Length; i++)
+            {
+                var slot = i % 9;
+                if (slot < Slots.Count && (newSlotKeys & (1u << i)) != 0)
+                {
+                    directSlot = slot;
+                    break;
+                }
+            }
+
+            if (directSlot >= 0)
+            {
+                SelectedIndex = directSlot;
+            }
+            else if (rightPressed && !_wasRightPressed)
             {
                 SelectedIndex = (SelectedIndex + 1) % Slots.Count;
             }
@@ -121,6 +146,20 @@ public class GearRingScreen
         _wasLeftPressed = leftPressed;
         _wasRightPressed = rightPressed;
         _wasEscapePressed = escapePressed;
+        _previousSlotKeys = slotKeys;
+    }
+
+    private static uint GetPressedSlotKeys(InputState input)
+    {
+        uint pressed = 0;
+        for (var i = 0; i < SlotKeys.Length; i++)
+        {
+            if (input.IsKeyDown(SlotKeys[i]))
+            {
+                pressed |= 1u << i;
+            }
+        }
+        return pressed;
     }
 
     /// <summary>Starts closing, from however far the ring had opened, so an early close doesn't jump.</summary>

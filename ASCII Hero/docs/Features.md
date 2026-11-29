@@ -133,11 +133,11 @@ behind as a permanent "already used" marker, for example a lit checkpoint.
   lands; a single-use one is gone after its first hit or landing.
 - **Gear.** Carried items are kept as gear, listed game-wide in `Global/Settings.ini`
   `[Gear]`. Each slot references a monochrome sprite clip; the HUD gear box and ring render
-  the same icon with the active interface colors. The ring shows counts; the gear box can show
-  a resource percentage. Action1 interacts with the selected gear; Action2 drops selected
-  resource gear, whether refillable or not.
+  the same icon with the active interface colors. The gear box can show a resource percentage
+  or amount; the ring shows it alongside the count. Action1 interacts with the selected gear;
+  Action2 drops selected resource gear, whether refillable or not.
 - **Gear ring.** Hold `Tab` to pause the game and open a ring of all listed gear out of the
-  box. Left/Right picks a gear, the chosen box glowing; release `Tab` to take it or press
+  box. Left/Right or number keys `1`-`9` highlight gear; release `Tab` to take it or press
   `Esc` to cancel. Empty slots remain visible with a dim count.
 
 ## Sprites and animation
@@ -219,7 +219,7 @@ Climbable and hangable surfaces are ordinary terrain objects marked with `Climba
   with a waveform (`Square`, `Triangle`, `Sawtooth`, `Sine` or `Noise`), a pitch slide, a
   duration, a volume, an attack and an optional vibrato.
 - **Reference by name** from event-specific placement keys: `CollectSound`, `UseSound`,
-  `HitSound`, `OperateSound`, `HurtSound`, `KillSound`, `PortalEnteredSound` and
+  `DropSound`, `HitSound`, `OperateSound`, `HurtSound`, `KillSound`, `PortalEnteredSound` and
   `PortalArrivedSound`, or from a sprite's `[Sounds]` section. The damaged player's or
   hazard's own `HurtSound` or `KillSound` plays for non-fatal or fatal damage, including
   falls. A throwable's `HitSound` plays on solid impacts, independently of hazard damage.

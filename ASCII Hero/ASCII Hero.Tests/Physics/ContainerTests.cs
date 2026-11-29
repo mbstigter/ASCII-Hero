@@ -9,6 +9,9 @@ namespace ASCII_Hero.Tests.Physics;
 [TestClass]
 public sealed class ContainerTests
 {
+    private static readonly string[] JetPackPickupSound = ["JetPackPickup"];
+    private static readonly string[] JetPackBurnSound = ["JetPackBurn"];
+
     private sealed class AmmoFixtureProvider : IAssetFileProvider
     {
         private readonly DiskAssetFileProvider _disk = new();
@@ -47,6 +50,20 @@ public sealed class ContainerTests
             if (text is null || !relativePath.EndsWith("Throwables_objects.ini", StringComparison.Ordinal))
                 return text;
             return text.Replace("Motion = Dynamic", "");
+        }
+    }
+
+    private sealed class InvalidDropSoundProvider : IAssetFileProvider
+    {
+        private readonly DiskAssetFileProvider _disk = new();
+
+        public async Task<string?> TryReadTextAsync(string relativePath)
+        {
+            var text = await _disk.TryReadTextAsync(relativePath);
+            return text is not null && relativePath.EndsWith("Throwables_objects.ini", StringComparison.Ordinal)
+                ? text.Replace("Type = Resource\n", "Type = Resource\nDropSound = InvalidDrop\n")
+                    .Replace("Type = Resource\r\n", "Type = Resource\r\nDropSound = InvalidDrop\r\n")
+                : text;
         }
     }
 
@@ -155,8 +172,10 @@ public sealed class ContainerTests
         world.ApplyPendingRemovals();
         Assert.IsTrue(world.Player.TrySelectGear(gear));
         pack.Resource!.Consume(pack.Resource.Remaining);
+        world.DrainPendingSounds();
         InteractionHandler.OnCollected(world, world.Player, replacement);
         world.ApplyPendingRemovals();
+        CollectionAssert.AreEqual(JetPackPickupSound, world.DrainPendingSounds().ToArray());
         Assert.AreSame(replacement, world.Player.EquippedItem);
         Assert.AreEqual(1, gear.Count);
         Assert.AreEqual(pickupPosition, pack.Position);
@@ -180,7 +199,9 @@ public sealed class ContainerTests
         pack.Resource!.Consume(99.75);
         var input = new InputState();
         input.KeyDown(input.Preset.Action1.Code);
+        world.DrainPendingSounds();
         new PhysicsSystem().Step(world, input, 0.1);
+        CollectionAssert.AreEqual(JetPackBurnSound, world.DrainPendingSounds().ToArray());
         Assert.AreEqual(0, pack.Resource.Remaining, 1e-9);
         Assert.AreEqual(0, gear.Count);
         Assert.Contains(pack, world.Objects);
@@ -223,6 +244,69 @@ public sealed class ContainerTests
         var packs = world.Objects.OfType<Collectable2D>().Where(item => item.Type == CollectableType.Container && item.ContainerGearName == "HealthPack").ToList();
         Assert.IsNotEmpty(packs);
         Assert.IsTrue(packs.All(item => item.MotionMode == MotionMode.Dynamic));
+    }
+
+    [TestMethod]
+    [DataRow("MovingClimbables", "HealthPack", "HealthDrop")]
+    [DataRow("RopesAndVines", "HealthPack", "HealthDrop")]
+    [DataRow("TheMountains", "HealthPack", "HealthDrop")]
+    [DataRow("Throwables", "HealthPack", "HealthDrop")]
+    [DataRow("Throwables", "JetPack", "JetPackDrop")]
+    public async Task ContainerPlacements_HaveDefinedDropSounds(string worldName, string gearName, string soundName)
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), worldName);
+        var packs = world.Objects.OfType<Collectable2D>()
+            .Where(item => item.Type == CollectableType.Container && item.ContainerGearName == gearName).ToList();
+        Assert.IsNotEmpty(packs);
+        Assert.IsTrue(packs.All(item => item.DropSoundName == soundName));
+        Assert.IsTrue(world.Sounds.Definitions.Any(sound => sound.Name == soundName));
+    }
+
+    [TestMethod]
+    public async Task DropSound_OnResourceSupply_IsRejected()
+    {
+        var error = await Assert.ThrowsExactlyAsync<FormatException>(
+            () => World2D.LoadAsync(new InvalidDropSoundProvider(), "Throwables"));
+        Assert.Contains("DropSound", error.Message);
+    }
+
+    [TestMethod]
+    [DataRow("HealthPack", "HealthDrop", false)]
+    [DataRow("HealthPack", "HealthDrop", true)]
+    [DataRow("JetPack", "JetPackDrop", false)]
+    [DataRow("JetPack", "JetPackDrop", true)]
+    public async Task ManualDrop_PlaysConfiguredSoundOnce(string gearName, string soundName, bool empty)
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "Throwables");
+        var pack = world.Objects.OfType<Collectable2D>()
+            .First(item => item.Type == CollectableType.Container && item.ContainerGearName == gearName);
+        var gear = world.Player.FindGear(gearName)!;
+        InteractionHandler.OnCollected(world, world.Player, pack);
+        world.ApplyPendingRemovals();
+        Assert.IsTrue(world.Player.TrySelectGear(gear));
+        if (empty) pack.Resource!.Consume(pack.Resource.Remaining);
+        world.Objects.RemoveAll(body => body != world.Player);
+        world.DrainPendingSounds();
+
+        Assert.IsTrue(world.TryDropContainer());
+        CollectionAssert.AreEqual(new[] { soundName }, world.DrainPendingSounds().ToArray());
+        Assert.IsFalse(world.TryDropContainer());
+        Assert.IsEmpty(world.DrainPendingSounds());
+    }
+
+    [TestMethod]
+    public async Task ManualDrop_WithoutSoundIsSilent()
+    {
+        var (world, pack, _, gear) = await LoadAsync();
+        pack.DropSoundName = null;
+        InteractionHandler.OnCollected(world, world.Player, pack);
+        world.ApplyPendingRemovals();
+        Assert.IsTrue(world.Player.TrySelectGear(gear));
+        world.Objects.RemoveAll(body => body != world.Player);
+        world.DrainPendingSounds();
+
+        Assert.IsTrue(world.TryDropContainer());
+        Assert.IsEmpty(world.DrainPendingSounds());
     }
 
     [TestMethod]
@@ -312,7 +396,9 @@ public sealed class ContainerTests
         Assert.IsTrue(world.Player.TrySelectGear(gear));
         pack.Resource!.Consume(40);
         world.Player.Position = world.Objects.Single(body => body.MaterialName == "Concrete").Position;
+        world.DrainPendingSounds();
         Assert.IsFalse(world.TryDropContainer());
+        Assert.IsEmpty(world.DrainPendingSounds());
         Assert.AreEqual(1, gear.Count);
         Assert.AreSame(pack, world.Player.EquippedItem);
         Assert.AreEqual(60, pack.Resource.Remaining, 1e-9);

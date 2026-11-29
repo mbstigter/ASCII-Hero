@@ -6,7 +6,7 @@ namespace ASCII_Hero.Client.Game.Browser;
 public sealed record KeyBinding(string Label, string Code);
 
 /// <summary>One advertised binding per function; the standard supplementary keys are applied by InputState.</summary>
-public sealed record KeyBindingsPreset(
+public sealed partial record KeyBindingsPreset(
     string Name, KeyBinding MoveLeft, KeyBinding MoveRight, KeyBinding MoveUp, KeyBinding MoveDown,
     KeyBinding Jump, KeyBinding Action1, KeyBinding Action2, KeyBinding GearWheel)
 {
@@ -61,8 +61,11 @@ public sealed record KeyBindingsPreset(
         return presets;
     }
 
+    [GeneratedRegex(@"^(Key[A-Z]|Digit[0-9]|Numpad[0-9]|F([1-9]|1[0-9]|2[0-4]))$")]
+    private static partial Regex SupportedCodePattern();
+
     private static bool IsSupportedCode(string code) =>
-        Regex.IsMatch(code, @"^(Key[A-Z]|Digit[0-9]|Numpad[0-9]|F([1-9]|1[0-9]|2[0-4]))$") ||
+        SupportedCodePattern().IsMatch(code) ||
         code is "ArrowLeft" or "ArrowRight" or "ArrowUp" or "ArrowDown" or "Space" or "Tab" or "Enter" or "NumpadEnter"
             or "ControlLeft" or "ControlRight" or "ShiftLeft" or "ShiftRight" or "AltLeft" or "AltRight" or "MetaLeft" or "MetaRight"
             or "CapsLock" or "NumLock" or "ScrollLock" or "Pause" or "PrintScreen" or "Backspace" or "ContextMenu"
