@@ -320,6 +320,10 @@ public partial class World2D
         foreach (var sectionName in objectsIni.Section("ObjectCodes").Values.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var section = new ObjectSection(objectsIni.Section(sectionName), sectionName, worldName);
+            if (section.Text("Kind") == "LightingArea")
+            {
+                continue;
+            }
             var assetName = section.Text("Asset");
             if (assetName is null)
             {
@@ -408,6 +412,33 @@ public partial class World2D
         Dictionary<(string Material, char Glyph, int Width, int Height), SpriteAsset> syntheticSpriteCache)
     {
         var kind = section.Required("Kind");
+        if (kind == "LightingArea")
+        {
+            foreach (var key in section.Values.Keys)
+            {
+                if (key.ToUpperInvariant() is not ("KIND" or "WIDTH" or "HEIGHT" or "LIGHTING" or "LINK" or "INITIALSTATE"))
+                {
+                    throw section.Error($"is a LightingArea and cannot use '{key}'");
+                }
+            }
+            var width = section.PositiveInt("Width") ?? throw section.Error("requires 'Width'");
+            var height = section.PositiveInt("Height") ?? throw section.Error("requires 'Height'");
+            var lightingText = section.Required("Lighting");
+            if (!IniValueParser.TryParseDouble(lightingText, out var lighting) || !double.IsFinite(lighting) || lighting < -100 || lighting > 100)
+            {
+                throw section.Error("requires 'Lighting' to be a finite percentage between -100 and 100");
+            }
+            var initialState = section.Text("InitialState") ?? "On";
+            if (!string.Equals(initialState, "On", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(initialState, "Off", StringComparison.OrdinalIgnoreCase))
+            {
+                throw section.Error("requires 'InitialState' to be On or Off");
+            }
+            world.Objects.Add(new LightingArea2D(position, width, height, lighting,
+                initialOn: string.Equals(initialState, "On", StringComparison.OrdinalIgnoreCase))
+            { LinkName = section.Text("Link") });
+            return;
+        }
         foreach (var oldKey in new[] { "Sound", "TurnSound", "PickupSound" })
         {
             if (section.Values.ContainsKey(oldKey))
@@ -434,6 +465,11 @@ public partial class World2D
         RequireSoundKind("PortalEnteredSound", isPlayer);
         RequireSoundKind("PortalArrivedSound", isPlayer);
 
+        var dimLight = section.FiniteNonNegativeNumber("DimLight") ?? 0;
+        if (dimLight > 100)
+        {
+            throw section.Error("requires 'DimLight' to be a percentage between 0 and 100");
+        }
         var span = section.PositiveInt("Span") ?? 0;
         var (sprite, clipName, frameIndex, effects) = ResolveSprite(world, section, spriteCache, syntheticSpriteCache);
         var collectableTypeText = section.Text("Type");
@@ -448,6 +484,10 @@ public partial class World2D
             // A named placement is only an arrival point for portals; the one unnamed placement is the player itself.
             if (section.Text("Entry") is { } entryName)
             {
+                if (section.Text("DimLight") is not null)
+                {
+                    throw section.Error("has 'DimLight' on an arrival spot rather than a sprite placement");
+                }
                 if (!world._entries.TryAdd(entryName, position))
                 {
                     throw section.Error($"names the player entry '{entryName}' a second time; entry names are unique");
@@ -462,6 +502,7 @@ public partial class World2D
             }
 
             SpawnPlayer(world, section, sprite, position, effects);
+            world.Player.DimLight = dimLight;
             return;
         }
 
@@ -476,6 +517,33 @@ public partial class World2D
         }
 
         var linkName = section.Text("Link");
+        var openDirection = section.Direction("OpenDirection");
+        var lightDirection = section.Direction("LightDirection");
+        var lightDepth = section.PositiveInt("LightDepth");
+        var lightStrength = section.FiniteNonNegativeNumber("LightStrength");
+        if (kind != "Gate" && (openDirection is not null || lightDirection is not null || lightDepth is not null || lightStrength is not null))
+        {
+            throw section.Error($"is a {kind} and cannot use gate direction or light options");
+        }
+        if (kind == "Gate")
+        {
+            if (lightDirection is null && (lightDepth is not null || lightStrength is not null))
+            {
+                throw section.Error("requires 'LightDirection' when 'LightDepth' or 'LightStrength' is set");
+            }
+            if (lightDirection is not null && lightDepth is null)
+            {
+                throw section.Error("requires a positive 'LightDepth' with 'LightDirection'");
+            }
+            if (lightDirection is not null && lightStrength is null)
+            {
+                throw section.Error("requires 'LightStrength' with 'LightDirection'");
+            }
+            if (lightStrength is > 100)
+            {
+                throw section.Error("requires 'LightStrength' to be between 0 and 100");
+            }
+        }
         if (kind != "Collectable" && section.Text("Motion") is not null)
         {
             throw section.Error($"is a {kind} and cannot have 'Motion'; only a Collectable can choose its motion");
@@ -522,7 +590,15 @@ public partial class World2D
                     throw section.Error("has both 'Lock' and 'Link'; a gate is opened by either a key or a switch, not both");
                 }
 
-                body = SpawnTwoState(new Gate2D { LockName = lockName, LinkName = linkName });
+                body = SpawnTwoState(new Gate2D
+                {
+                    LockName = lockName,
+                    LinkName = linkName,
+                    OpenDirection = openDirection,
+                    LightDirection = lightDirection,
+                    LightDepth = lightDepth ?? 0,
+                    LightStrength = lightStrength ?? 0,
+                });
                 break;
 
             case "Switch":
@@ -733,6 +809,7 @@ public partial class World2D
             body.ConveyorVelocity = conveyorVelocity;
         }
 
+        body.DimLight = dimLight;
         body.ForeColorOverride = IniValueParser.ParseColorCode(section.Values.TryGetValue("ForegroundColor", out var foreColorText) ? foreColorText : null);
         body.BackColorOverride = ReadBackColorOverride(world, section);
         ApplyMaterial(world, body, section);

@@ -39,6 +39,11 @@ into C# once per frame.
 - The renderer converts game state into ASCII glyphs and draws them on
   Canvas at pixel positions derived from the camera transform, so glyphs can
   move smoothly even though the visual language is grid-based.
+- A separate, reusable in-memory lighting mask composites signed black/white adjustments
+  after world glyphs and foreground decoration, before the interface. C# supplies
+  visible lighting rectangles, gate beams scaled to their displayed opening animation, and
+  animated sprite light cells; canvas interop only rasterizes/composites them. Lighting never
+  changes physics or collision geometry.
 - The game renders using a single bundled bitmap font (WebPlus IBM VGA 8x16,
   a CP437 superset with extra Unicode glyphs), scaled to a
   fixed pixel cell size configured in `Global/Settings.ini` (`[Render]

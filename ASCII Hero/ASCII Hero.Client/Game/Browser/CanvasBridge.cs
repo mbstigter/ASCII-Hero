@@ -27,7 +27,8 @@ public class CanvasBridge(IJSRuntime jsRuntime) : IAsyncDisposable
         return await _module.InvokeAsync<CellMetrics>("initialize", canvasElementId, _dotNetRef, fontFamily, viewportColumns, viewportRows, fontWidthPixels, fontHeightPixels);
     }
 
-    public async Task DrawFrameAsync(int width, int height, double cellWidthPixels, double cellHeightPixels, IReadOnlyList<Rendering.Glyph> glyphs, string? backdropColor)
+    public async Task DrawFrameAsync(int width, int height, double cellWidthPixels, double cellHeightPixels, IReadOnlyList<Rendering.Glyph> glyphs, string? backdropColor,
+            Rendering.LightingFrame? lighting = null, int? worldGlyphCount = null)
     {
         if (_module is null)
         {
@@ -50,7 +51,8 @@ public class CanvasBridge(IJSRuntime jsRuntime) : IAsyncDisposable
             backColors[i] = glyph.BackColor;
         }
 
-        await _module.InvokeVoidAsync("drawFrame", width, height, cellWidthPixels, cellHeightPixels, backdropColor, new string(characters), xs, ys, foreColors, backColors);
+        await _module.InvokeVoidAsync("drawFrame", width, height, cellWidthPixels, cellHeightPixels, backdropColor, new string(characters), xs, ys, foreColors, backColors,
+                    lighting, worldGlyphCount ?? count);
     }
 
     public async ValueTask DisposeAsync()

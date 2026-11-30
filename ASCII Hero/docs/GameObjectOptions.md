@@ -20,6 +20,9 @@ P = Player
 
 ## 1. Common keys (every Kind except where noted)
 
+`LightingArea` is the purely visual exception to these common keys; it accepts
+only the settings listed in section 11 below.
+
 ### 1.1 Appearance source (one of two styles is required)
 
 Sprite-based: uses an authored asset.
@@ -48,7 +51,12 @@ Character = #                ; (optional) overrides the material's glyph; requir
 ```ini
 ForegroundColor = G          ; (optional) palette color code
 BackgroundColor = B          ; (optional) color code, None (no fill) or WorldBackdrop
+DimLight = 0                 ; percentage removed from sprite light masks: 0 unchanged, 50 half, 100 none
 ```
+
+`DimLight` must be finite and between 0 and 100. It follows all clips/frames and carried
+gear, without changing artwork or shared assets. It does not affect generated gate beams
+(use `LightStrength`) or lighting areas, and is not accepted on player arrival spots.
 
 ### 1.3 Material and physics overrides (all Kinds)
 
@@ -177,10 +185,14 @@ Kind = Gate
 Asset = Gate
 Clip = default
 Lock = RedDoor               ; (optional) opened and closed by a Key collectable with the same lock name
+OpenDirection = Left         ; (optional) Left/Right/Up/Down; omission keeps the top-left fixed
+LightDirection = Right       ; (optional) Left/Right/Up/Down beam beside the closed doorway
+LightDepth = 6               ; required with LightDirection; positive beam length in cells
+LightStrength = 80           ; required with LightDirection; finite percentage from 0 to 100
 OperateSound = DoorMove      ; (optional) played when operated by a key or switch
 ```
 
-The matching key (`Kind = Collectable`, `Type = Key`, `Lock = RedDoor`) takes `CollectSound` (played on pickup) and `UseSound` (played together with the gate's `OperateSound`). The key is never used up. A gate may instead use one timed, one-shot `Clip` and omit `ClipWhenOn`: its first frame is closed, its last is open, and it plays between them in either direction. Switches and their linked gates, devices, flow zones and kinematic objects can also have `OperateSound`; timer-driven changes are silent.
+The matching key (`Kind = Collectable`, `Type = Key`, `Lock = RedDoor`) takes `CollectSound` (played on pickup) and `UseSound` (played together with the gate's `OperateSound`). The key is never used up. A gate may instead use one timed, one-shot `Clip` and omit `ClipWhenOn`: its first frame is closed, its last is open, and it plays between them in either direction. `OpenDirection` optionally changes the expansion anchor. A beam needs all three `LightDirection`, `LightDepth` and `LightStrength` settings; it fades from the closed doorway and follows the displayed animation progress. Switches and their linked gates, devices, flow zones and kinematic objects can also have `OperateSound`; timer-driven changes are silent.
 
 ### 4.2 Gate, opened by a switch
 
@@ -192,9 +204,14 @@ Clip = default
 Link = Bridge1               ; (optional) opened by a Switch with the same link name
 ```
 
-A gate cannot have both `Lock` and `Link`.
+A gate cannot have both `Lock` and `Link`. Omitting `OpenDirection` preserves the
+sprite's top-left anchor: shared doors expand Right and hatches Down. Explicit Left
+keeps the closed right edge fixed; Up keeps the closed bottom edge fixed. No alternate
+sprite or reversed frame order is needed. Opening direction is independent of beam direction.
+Omitting `LightDirection`, `LightDepth` and `LightStrength` produces no light; supplying
+only part of that group is a load error. `DimLight` affects sprite masks, not gate beams.
 
-### 4.3 Switch, momentary
+### 4.3 Switch, toggling
 
 ```ini
 [Lever]
@@ -203,7 +220,7 @@ Asset = Lever
 Clip = off
 ClipWhenOn = on
 Link = Bridge1               ; (optional) the link name it controls
-Latching = false             ; default: false (on only while pressed)
+Latching = false             ; default: false (each operation toggles on/off)
 ```
 
 ### 4.4 Switch, latching
@@ -777,16 +794,38 @@ See AssetFormat §4.4 for container sprite settings.
 
 ---
 
-## 11. Kind summary
+## 11. LightingArea
+
+A rectangular signed lighting adjustment, placed through the usual object grid.
+It has no sprite, material or collisions and accepts no common appearance/physics keys.
+
+```ini
+[RoomLighting]
+Kind = LightingArea
+Width = 24                   ; required: whole cells, 1 or more
+Height = 8                   ; required: whole cells, 1 or more
+Lighting = 80                ; required: -100 (white) through 0 (normal) to 100 (black)
+InitialState = On            ; default: On; Off disables the adjustment
+Link = RoomLighting          ; optional: existing switch link; switch On enables this contribution
+```
+
+Overlapping areas use the strongest darkness and strongest brightening, combined.
+Sprite `_light.txt` strengths add and subtract from that result; only the final value
+is limited to -100 through 100. For sprite light masks and offsets, see AssetFormat
+section 2.1; for the full lighting rules, see section 3.5. A `Device` with off/on clips
+can switch a sprite light source through its existing `Link`, independently of any area.
+
+## 12. Kind summary
 
 | Kind | Moves | Hurts | Special keys |
 | --- | --- | --- | --- |
 | Player | Yes (input) | No | Entry, WalkSpeed, CrawlSpeed, FallDamage... |
 | StaticObject | No | No | Span |
-| Gate | No | No | Lock, Link, ClipWhenOn, InitialState |
+| Gate | No | No | Lock, Link, OpenDirection, LightDirection, LightDepth, LightStrength, ClipWhenOn, InitialState |
 | Switch | No | No | Link, Latching, ClipWhenOn, InitialState |
 | Device | No | No | Link, Conveyor*, ClipWhenOn, InitialState |
 | FlowZone | No | No | FlowDirection, FlowSpeed, Link |
+| LightingArea | No | No | Width, Height, Lighting, Link, InitialState |
 | DynamicObject | Physics | No | Patrol*, GravityAffected, InitialVelocity* |
 | ThrowableObject | Physics | Yes (thrown) | Gear, Damage, HitSpeed, ThrowSpeed |
 | DynamicHazard | Physics | Yes | Patrol*, hazard keys |

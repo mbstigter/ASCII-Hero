@@ -1,5 +1,6 @@
 using ASCII_Hero.Client.Game.Assets;
 using ASCII_Hero.Client.Game.Physics;
+using ASCII_Hero.Client.Game.Rendering;
 using ASCII_Hero.Client.Game.World;
 
 namespace ASCII_Hero.Tests.Physics;
@@ -79,6 +80,74 @@ public sealed class GateAnimationTests
     }
 
     [TestMethod]
+    [DataRow("Door", "Left")]
+    [DataRow("Door", "Right")]
+    [DataRow("Hatch", "Up")]
+    [DataRow("Hatch", "Down")]
+    public async Task Gate_DirectionalOpeningKeepsItsClosedEdgeAndCollisionAnchored(string asset, string direction)
+    {
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync(asset, ["default"], null);
+        var closedPosition = new Vector2D(10, 10);
+        var gate = new Gate2D
+        {
+            OpenDirection = direction switch
+            {
+                "Left" => new Vector2D(-1, 0),
+                "Right" => new Vector2D(1, 0),
+                "Up" => new Vector2D(0, -1),
+                _ => new Vector2D(0, 1),
+            }
+        };
+        gate.SpawnTwoState(sprite, "default", null, initialOn: false, position: closedPosition, span: 8);
+        var closedSize = gate.ClosedSize;
+        var closedRects = gate.ClosedCollisionRects.ToArray();
+
+        gate.SetState(true);
+        gate.AdvanceAnimation(0.5);
+        Assert.AreEqual(closedPosition, gate.ClosedPosition);
+        if (direction == "Left")
+        {
+            Assert.AreEqual(closedPosition.X + closedSize.X, gate.Position.X + gate.Frame.Width);
+        }
+        else if (direction == "Up")
+        {
+            Assert.AreEqual(closedPosition.Y + closedSize.Y, gate.Position.Y + gate.Frame.Height);
+        }
+        else
+        {
+            Assert.AreEqual(closedPosition, gate.Position);
+        }
+        CollectionAssert.AreEqual(
+            gate.LocalCollisionRects.Select(rect => rect.Translate(gate.Position)).ToArray(),
+            gate.CollisionRects.ToArray());
+
+        gate.SetState(false);
+        CollectionAssert.AreEqual(closedRects, gate.ClosedCollisionRects.ToArray());
+        CollectionAssert.AreEqual(closedRects, gate.CollisionRects.ToArray());
+        gate.AdvanceAnimation(0.25);
+        Assert.AreEqual(closedPosition, gate.ClosedPosition);
+        CollectionAssert.AreEqual(closedRects, gate.CollisionRects.ToArray());
+        gate.AdvanceAnimation(0.25);
+        Assert.AreEqual(closedPosition, gate.Position);
+        Assert.AreEqual(0, gate.OpeningProgress);
+    }
+
+    [TestMethod]
+    [DataRow("Door")]
+    [DataRow("Hatch")]
+    public async Task Gate_OmittedDirectionKeepsTopLeftFixed(string asset)
+    {
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync(asset, ["default"], null);
+        var closedPosition = new Vector2D(10, 10);
+        var gate = new Gate2D();
+        gate.SpawnTwoState(sprite, "default", null, initialOn: false, position: closedPosition, span: 8);
+        gate.SetState(true);
+        gate.AdvanceAnimation(0.5);
+        Assert.AreEqual(closedPosition, gate.Position);
+        Assert.AreEqual(closedPosition, gate.ClosedPosition);
+    }
+
+    [TestMethod]
     [DataRow(false, 2)]
     [DataRow(true, 6)]
     public async Task SingleClipGate_InitialStateHoldsItsEndpoint(bool initialOn, int expectedWidth)
@@ -89,6 +158,49 @@ public sealed class GateAnimationTests
         gate.AdvanceAnimation(2);
         Assert.AreEqual(expectedWidth, gate.Frame.Width);
         Assert.AreEqual(initialOn, gate.IsPassable);
+        Assert.AreEqual(initialOn ? 1 : 0, gate.OpeningProgress);
+    }
+
+    [TestMethod]
+    public async Task Gate_CullingUsesExpandedLeftwardArtworkPosition()
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "DoorsAndHatches");
+        world.Objects.Clear();
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Door", ["default"], null);
+        var gate = new Gate2D { OpenDirection = new Vector2D(-1, 0) };
+        gate.SpawnTwoState(sprite, "default", null, initialOn: false, position: new Vector2D(10, 5), span: 8);
+        gate.SetState(true);
+        gate.AdvanceAnimation(0.25);
+        world.Objects.Add(gate);
+
+        var camera = new Camera();
+        camera.SnapTo(new Vector2D(8, 6), Vector2D.Zero, world.WidthCells, world.HeightCells, 2, 2);
+        var glyphs = new WorldRenderer().BuildFrame(world, camera, 2, 2);
+
+        Assert.AreEqual(8, gate.Position.X);
+        Assert.IsTrue(glyphs.Any(glyph => glyph.PixelX == 16 && glyph.PixelY == 0));
+    }
+
+    [TestMethod]
+    public async Task Gate_ReachUsesExpandedArtworkAndClosingUsesAuthoredClosedShape()
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld", subWorld: 1);
+        var gate = world.Objects.OfType<Gate2D>().Single(item => item.LockName == "LockLeft");
+        var closedPosition = gate.ClosedPosition;
+        var key = world.Objects.OfType<Key2D>().Single(item => item.LockName == "LockLeft");
+        var gear = world.Player.FindGear(Key2D.GearName)!;
+        world.Objects.Remove(key);
+        gear.Add(key);
+        world.Player.SelectedGear = gear;
+        gate.SetState(true);
+        gate.AdvanceAnimation(0.25);
+        Assert.AreEqual(gate.ClosedPosition.X - 2, gate.Position.X);
+        world.Player.Position = new Vector2D(gate.Position.X - world.Player.Size.X - 0.5, gate.Position.Y);
+
+        Assert.IsTrue(world.TryOperateGate());
+        Assert.IsFalse(gate.IsOn);
+        Assert.AreEqual(closedPosition, gate.ClosedPosition);
+        Assert.IsFalse(world.Player.CollisionRects.Any(playerRect => gate.ClosedCollisionRects.Any(playerRect.Overlaps)));
     }
 
     [TestMethod]
@@ -124,6 +236,37 @@ public sealed class GateAnimationTests
         gate.AdvanceAnimation(1);
         Assert.AreEqual("closed", gate.Clip.Name);
         Assert.AreEqual(2, gate.Frame.Width);
+    }
+
+    [TestMethod]
+    public async Task TwoClipGate_InitiallyOpenStartsAndStaysAtOpenEndpoint()
+    {
+        var original = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Door", ["default"], null);
+        var loadedOpen = original.GetClip("default");
+        var open = new SpriteClip
+        {
+            Name = loadedOpen.Name,
+            Frames = loadedOpen.Frames,
+            FrameDurationSeconds = loadedOpen.FrameDurationSeconds,
+            AnimationMode = loadedOpen.AnimationMode,
+            Reverse = true,
+        };
+        var closed = new SpriteClip { Name = "closed", Frames = [open.Frames[0]] };
+        var sprite = new SpriteAsset
+        {
+            Name = "TestGate",
+            EmptyChar = original.EmptyChar,
+            Clips = new Dictionary<string, SpriteClip> { ["closed"] = closed, ["default"] = open },
+        };
+        var gate = new Gate2D();
+        gate.SpawnTwoState(sprite, "closed", "default", initialOn: true, position: new Vector2D(0, 0));
+        var openWidth = open.Frames[^1].Width;
+
+        Assert.AreEqual(openWidth, gate.Frame.Width);
+        Assert.AreEqual(1, gate.OpeningProgress);
+        gate.AdvanceAnimation(1);
+        Assert.AreEqual(openWidth, gate.Frame.Width);
+        Assert.AreEqual(1, gate.OpeningProgress);
     }
 
     [TestMethod]

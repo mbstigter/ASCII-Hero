@@ -18,6 +18,8 @@ Built with C# and .NET 10 (Blazor WebAssembly). It needs no server, plugins or i
   `.ini` files you can edit in Notepad. Most new content is a new file, not new code.
 - **Rich world parts.** Moving platforms, conveyors, ropes, vines and ladders, doors and
   hatches, keys, buttons and levers, fans, lasers, enemies and collectables.
+- **Light and darkness.** Dark rooms, switchable flickering lanterns, lights that move with
+  objects, and daylight spilling through opening doors and hatches. All authored in plain text.
 - **Synthesized sound.** Sound effects are generated from a text description, so there are no
   audio files.
 

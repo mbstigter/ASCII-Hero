@@ -16,6 +16,8 @@ This page is a tour of what the engine lets you build. For exact syntax, see
 - **Data-driven.** Most new content is a new file, not new code.
 - **Smooth, not blocky.** The ASCII grid is only how the game is drawn. Physics and movement use
   continuous coordinates.
+- **Light sets the mood.** Dark rooms, flickering lamps and daylight through opening gates,
+  all configured in text assets rather than code.
 - **Runs anywhere a browser does.** It is published as a static site, with no server needed.
 
 ## World design
@@ -27,9 +29,10 @@ This page is a tour of what the engine lets you build. For exact syntax, see
   (`0`-`9`) or a letter (`A`-`Z`), and map each code to an object type in the world's
   `objects.ini`. A marker is needed only at an object's anchor cell, however large the object
   is.
-- **Reusable object types.** A world can define up to 36 object types (one per code), and each
-  can be placed any number of times. Every placement shares its type's tuning. Give one
-  instance its own code to make it special, for example a faster enemy.
+- **Reusable object types.** Each code defines an object type that can be placed any number
+  of times. Digits and letters provide 36 codes; additional symbols can extend this.
+  Every placement shares its type's tuning. Give one instance its own code to make it
+  special, for example a faster enemy.
 - **Tileable pieces.** Author one small unit and use `Span` (total length in cells) to
   build platforms and walls of any length.
 - **Materials-only objects.** Declare a `Material`, `Width` and `Height` to get a solid block
@@ -41,6 +44,10 @@ This page is a tour of what the engine lets you build. For exact syntax, see
   example a secret passage. `Climbable` lets the player climb it (e.g. an upright ladder, pipe or
   rope). `Hangable` lets the player hang from it (e.g. a lying-flat pipe, ladder or rope). Combine
   them freely.
+- **Room darkness and sprite lighting.** Signed `LightingArea` rectangles darken or brighten
+  parts of the world. Animated sprite `_light.txt` masks illuminate local areas, follow moving
+  or carried objects, and can flicker with their artwork. Existing switches control areas and
+  light-producing devices; the interface stays unaffected. Light is not blocked by walls.
 - **Configurable display.** `Settings.ini` sets the font, cell size and viewport size in
   columns and rows.
 - **Camera control.** The camera follows the player by default. Mark any body with
@@ -50,6 +57,24 @@ This page is a tour of what the engine lets you build. For exact syntax, see
   definitions are editable in `Global/Settings.ini`.
 - **Per-world overrides.** A world can override or extend sprites, the color palette, materials
   and sounds. It needs only its own files, and everything else falls back to `Global/`.
+
+## Lighting
+
+- **Dark rooms and bright areas.** Place `LightingArea` rectangles with signed percentages:
+  positive darkens toward black, negative brightens toward white, and zero leaves the world unchanged.
+- **Shaped, animated lights.** Optional sprite `_light.txt` grids describe circles, beams or other
+  shapes independently of visible artwork and collision size. Masks follow the active frame,
+  so a flame and its light flicker together, and lights move with loose or carried objects.
+- **Switchable lighting.** Existing switches can enable lighting areas or swap a lamp's off/on
+  clips. A source can reveal only part of a dark room without removing the room's darkness.
+- **Daylight through gates.** Doors and hatches can cast rectangular, distance-fading light
+  that brightens and dims with the displayed opening animation. Opening direction and light
+  direction are independent; doors can expand left or right, hatches up or down.
+- **Placement dimming.** Reuse the same sprite with `DimLight`: 0 preserves its light masks,
+  50 halves every cell's strength, and 100 removes their effect. Gate beams use `LightStrength`.
+- **Predictable blending.** Overlapping darkness uses the strongest value rather than stacking;
+  independent lights add together and can brighten beyond normal daylight. Lighting affects
+  the world, not the HUD or menus. There are no wall shadows or material-based light blocking.
 
 ## Object types (`Kind`)
 
@@ -68,6 +93,7 @@ This page is a tour of what the engine lets you build. For exact syntax, see
 | `Switch` | A button or lever the player operates with Action1 |
 | `Device` | A machine such as a fan, lamp or pump that a switch turns on and off |
 | `FlowZone` | A moving medium, such as a river or a wind tunnel |
+| `LightingArea` | A purely visual rectangle that darkens or brightens the world, optionally switch-controlled |
 
 ### Collectables (`Type`)
 
@@ -96,10 +122,13 @@ behind as a permanent "already used" marker, for example a lit checkpoint.
 - **Gates.** A gate can use separate closed/open clips or one timed, one-shot `Clip`,
   with the first frame closed and the last frame open. It becomes passable while open and
   uses the closed frame's shape for closing collision, refusing to close over a solid moving object.
+  Optional `OpenDirection` changes its expansion anchor; optional `LightDirection`, `LightDepth`
+  and `LightStrength` add a beam beside the closed doorway that follows displayed opening progress.
 - **Keys.** A key carries a `Lock` name and toggles a matching gate when the player selects
   the Key gear and presses Action1 beside it. The key is never used up.
-- **Switches.** A switch drives every gate, device, flow zone or kinematic object with the same
-  `Link` name. Switches can toggle or latch on; a blocked linked gate prevents the whole operation.
+- **Switches.** A switch drives every gate, device, flow zone, lighting area or kinematic object
+  with the same `Link` name. Switches can toggle or latch on; a blocked linked gate prevents the
+  whole operation.
 
 ### Enemies and moving hazards
 
@@ -142,8 +171,9 @@ behind as a permanent "already used" marker, for example a lit checkpoint.
 
 ## Sprites and animation
 
-- **Layered sprite files.** Each clip has characters, foreground colors, background colors and
-  materials. Sizes are inferred from the content.
+- **Layered sprite files.** Each clip has characters and optional foreground/background color
+  and light layers. Materials are selected per object, not drawn as a layer. Sizes are inferred
+  from the content; light masks may extend beyond the artwork.
 - **Multiple clips per sprite**, such as `idle`, `walk_left` and `walk_right`.
 - **Multi-frame animation**, with frames separated by `//end` in the file.
 - **Playback modes:** `Loop`, `PingPong` and `Once`, with configurable frame duration and start

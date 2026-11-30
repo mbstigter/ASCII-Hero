@@ -10,7 +10,7 @@ namespace ASCII_Hero.Client.Game.World;
 /// </summary>
 public class Device2D : TwoStateObject2D, ILinkTarget
 {
-    /// <summary>Name of the switch that drives this device, from the placement's <c>Link</c> key. Null if it is not switch-operated.</summary>
+    /// <summary>This placement's Link key, matched to a switch's link name. Null if the device is unlinked.</summary>
     public string? LinkName { get; set; }
 
     /// <summary>The surface velocity applied while the device is on (zero for a device without a moving surface).</summary>

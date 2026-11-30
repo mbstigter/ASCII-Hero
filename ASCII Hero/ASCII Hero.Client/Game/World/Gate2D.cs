@@ -14,24 +14,69 @@ namespace ASCII_Hero.Client.Game.World;
 /// </summary>
 public class Gate2D : TwoStateObject2D, ILinkTarget
 {
+    private Vector2D _closedPosition;
+    private bool _closing;
+
     /// <summary>Name of the key that opens this gate, from the placement's <c>Lock</c> key. Null if it is not key-operated.</summary>
     public string? LockName { get; set; }
 
     /// <summary>Name of the switch that drives this gate, from the placement's <c>Link</c> key. Null if it is not switch-operated.</summary>
     public string? LinkName { get; set; }
 
-    private bool _closing;
+    /// <summary>Optional direction in which the gate artwork expands. Omitted keeps the authored top-left corner fixed.</summary>
+    public Vector2D? OpenDirection { get; set; }
 
-    private bool UsesSingleMotionClip => OnClipName is null && Clip.AnimationMode == AnimationMode.Once
-        && Clip.FrameDurationSeconds is > 0 && Clip.Frames.Count > 1;
+    /// <summary>Direction in which this gate casts its optional rectangular light.</summary>
+    public Vector2D? LightDirection { get; set; }
+
+    /// <summary>Length in cells of the optional gate light beam.</summary>
+    public int LightDepth { get; set; }
+
+    /// <summary>Maximum brightness adjustment of the optional gate light, from 0 to 100.</summary>
+    public double LightStrength { get; set; }
+
+    /// <summary>The authored position of the closed doorway, unchanged as the artwork animates.</summary>
+    public Vector2D ClosedPosition => _closedPosition;
+
+    /// <summary>Closed doorway dimensions used to anchor the opening and optional light.</summary>
+    public Vector2D ClosedSize => new(ClosedFrame.Width, ClosedFrame.Height);
+
+    /// <summary>Fraction of the gate's opening animation currently displayed, from 0 (closed) to 1 (open).</summary>
+    public double OpeningProgress
+    {
+        get
+        {
+            if (UsesSingleMotionClip)
+            {
+                return FrameProgress(Clip);
+            }
+            if (OnClipName is not null && string.Equals(Clip.Name, OnClipName, StringComparison.OrdinalIgnoreCase)
+                && IsTimedOneShot(Clip))
+            {
+                return FrameProgress(Clip);
+            }
+            return IsOn ? 1 : 0;
+        }
+    }
+
+    private bool UsesSingleMotionClip => OnClipName is null && IsTimedOneShot(Clip);
+
+    protected override Vector2D CollisionPosition => IsOn ? Position : _closedPosition;
 
     public override void SpawnTwoState(SpriteAsset sprite, string? offClipName, string? onClipName, bool initialOn, Vector2D position, int span = 0)
     {
         base.SpawnTwoState(sprite, offClipName, onClipName, initialOn, position, span);
+        _closedPosition = position;
         if (UsesSingleMotionClip)
         {
             SetFrame(sprite, Clip.Name, initialOn ? Clip.Frames.Count - 1 : 0, span, reverse: !initialOn);
         }
+        else if (initialOn && onClipName is not null && IsTimedOneShot(sprite.GetClip(onClipName)))
+        {
+            var openClip = sprite.GetClip(onClipName);
+            SetFrame(sprite, onClipName, openClip.Frames.Count - 1, span, reverse: false);
+        }
+        UpdatePosition();
     }
 
     private SpriteFrame ClosedFrame
@@ -46,7 +91,7 @@ public class Gate2D : TwoStateObject2D, ILinkTarget
     /// <summary>The gate's closed collision shape in world coordinates, even while it is open.</summary>
     public IReadOnlyList<Rect> ClosedCollisionRects => [.. CollisionShapeBuilder
         .DeriveRectangles(ClosedFrame.Chars, Sprite.EmptyChar)
-        .Select(rect => rect.Translate(Position))];
+        .Select(rect => rect.Translate(_closedPosition))];
 
     internal void InitializeLinkedState(bool on)
     {
@@ -55,6 +100,12 @@ public class Gate2D : TwoStateObject2D, ILinkTarget
         {
             SetFrame(Sprite, Clip.Name, on ? Clip.Frames.Count - 1 : 0, Span, reverse: !on);
         }
+        else if (on && OnClipName is not null && IsTimedOneShot(Sprite.GetClip(OnClipName)))
+        {
+            var openClip = Sprite.GetClip(OnClipName);
+            SetFrame(Sprite, OnClipName, openClip.Frames.Count - 1, Span, reverse: false);
+        }
+        UpdatePosition();
     }
 
     public override void SetState(bool on)
@@ -74,25 +125,29 @@ public class Gate2D : TwoStateObject2D, ILinkTarget
         if (singleMotionClip)
         {
             SetFrame(Sprite, previousClipName, previousFrame, Span, reverse: !on);
+            UpdatePosition();
             return;
         }
 
         if (OnClipName is null)
         {
+            UpdatePosition();
             return;
         }
 
         var openClip = Sprite.GetClip(OnClipName);
-        if (openClip.AnimationMode != AnimationMode.Once || openClip.FrameDurationSeconds is not > 0 || openClip.Frames.Count <= 1)
+        if (!IsTimedOneShot(openClip))
         {
+            UpdatePosition();
             return;
         }
 
-        if (on && wasClosing)
+        if (on)
         {
-            SetFrame(Sprite, OnClipName, previousFrame, Span);
+            var startFrame = wasClosing ? previousFrame : AnimationFrameIndex;
+            SetFrame(Sprite, OnClipName, startFrame, Span, reverse: false);
         }
-        else if (!on)
+        else
         {
             var startFrame = string.Equals(previousClipName, OnClipName, StringComparison.OrdinalIgnoreCase)
                 ? previousFrame : openClip.Frames.Count - 1;
@@ -102,6 +157,7 @@ public class Gate2D : TwoStateObject2D, ILinkTarget
                 SetFrame(Sprite, OnClipName, startFrame, Span, reverse: true);
             }
         }
+        UpdatePosition();
     }
 
     public override bool AdvanceAnimation(double deltaSeconds)
@@ -113,10 +169,26 @@ public class Gate2D : TwoStateObject2D, ILinkTarget
             var closedClip = Sprite.GetClip(OffClipName!);
             SetFrame(Sprite, OffClipName!, closedClip.DefaultFrame, Span);
         }
+        UpdatePosition();
         return advanced;
     }
 
     protected override SpriteFrame GetCollisionFrame(SpriteFrame displayedFrame) => IsOn ? displayedFrame : ClosedFrame;
 
     protected override void OnStateChanged() => IsPassable = IsOn;
+
+    private void UpdatePosition()
+    {
+        var closedSize = ClosedSize;
+        var x = OpenDirection is { } direction && direction.Equals(new Vector2D(-1, 0))
+            ? _closedPosition.X + closedSize.X - Frame.Width : _closedPosition.X;
+        var y = OpenDirection is { } verticalDirection && verticalDirection.Equals(new Vector2D(0, -1))
+            ? _closedPosition.Y + closedSize.Y - Frame.Height : _closedPosition.Y;
+        Position = new Vector2D(x, y);
+    }
+
+    private double FrameProgress(SpriteClip clip) => clip.Frames.Count <= 1 ? 1 : AnimationFrameIndex / (double)(clip.Frames.Count - 1);
+
+    private static bool IsTimedOneShot(SpriteClip clip) => clip.AnimationMode == AnimationMode.Once
+        && clip.FrameDurationSeconds is > 0 && clip.Frames.Count > 1;
 }

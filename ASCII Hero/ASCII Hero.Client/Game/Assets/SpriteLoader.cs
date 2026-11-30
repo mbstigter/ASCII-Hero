@@ -135,6 +135,8 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
             Resource = resource,
             Healing = healing,
             Thrust = thrust,
+            LightOffsetX = ParseLightOffset(settings, assetName, "OffsetX"),
+            LightOffsetY = ParseLightOffset(settings, assetName, "OffsetY"),
             Poses = poses,
             DefaultPose = defaultPose,
             PoseSounds = new Dictionary<string, string>(
@@ -144,6 +146,18 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
             DefaultBackColor = defaultBackColor,
             DefaultMaterial = defaultMaterial,
         };
+    }
+
+    private static int ParseLightOffset(IniDocument settings, string assetName, string key)
+    {
+        var text = settings.TryGetValue("Light", key);
+        if (text is null)
+        {
+            return 0;
+        }
+        return IniValueParser.TryParseInt(text, out var offset)
+            ? offset
+            : throw new FormatException($"Sprite '{assetName}' [Light] {key} must be a whole number, not '{text}'.");
     }
 
     private static bool? ParseReverse(string? value, string assetName, string section)
@@ -176,7 +190,8 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         var charsTask = fileProvider.TryReadTextAsync($"{baseName}_characters.txt");
         var foreTask = fileProvider.TryReadTextAsync($"{baseName}_foregroundcolors.txt");
         var backTask = fileProvider.TryReadTextAsync($"{baseName}_backgroundcolors.txt");
-        await Task.WhenAll(charsTask, foreTask, backTask);
+        var lightTask = fileProvider.TryReadTextAsync($"{baseName}_light.txt");
+        await Task.WhenAll(charsTask, foreTask, backTask, lightTask);
 
         var foreContent = foreTask.Result;
         var backContent = backTask.Result;
@@ -189,6 +204,9 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
                 : throw new FileNotFoundException($"Missing required characters layer for {assetName}/{clipName}.");
         var foreFrames = AssetTextReader.ParseSecondaryLayer(foreContent, charFrames, emptyChar);
         var backFrames = AssetTextReader.ParseSecondaryLayer(backContent, charFrames, emptyChar);
+        var lightFrames = lightTask.Result is { } lightContent
+            ? AssetTextReader.ParseLightLayer(lightContent, charFrames.Count, $"{assetName}/{clipName}")
+            : null;
 
         var frames = new List<SpriteFrame>(charFrames.Count);
         for (var i = 0; i < charFrames.Count; i++)
@@ -198,6 +216,7 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
                 Chars = charFrames[i],
                 Fore = foreFrames[i],
                 Back = backFrames[i],
+                Light = lightFrames?[i],
             });
         }
 

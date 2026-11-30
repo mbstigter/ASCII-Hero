@@ -160,6 +160,37 @@ public static class AssetTextReader
         return grid;
     }
 
+    /// <summary>Light masks have their own dimensions but match the artwork's frame count.</summary>
+    public static IReadOnlyList<byte[,]> ParseLightLayer(string content, int frameCount, string assetClipName)
+    {
+        var grids = ParseCharsLayer(content, ' ');
+        if (grids.Count != frameCount)
+        {
+            throw new FormatException($"Sprite '{assetClipName}' light layer has {grids.Count} frames; expected {frameCount} to match its characters layer.");
+        }
+        var frames = new List<byte[,]>(frameCount);
+        foreach (var grid in grids)
+        {
+            var light = new byte[grid.GetLength(0), grid.GetLength(1)];
+            for (var row = 0; row < grid.GetLength(0); row++)
+            {
+                for (var col = 0; col < grid.GetLength(1); col++)
+                {
+                    var code = grid[row, col];
+                    light[row, col] = code switch
+                    {
+                        ' ' => 0,
+                        '0' => 10,
+                        >= '1' and <= '9' => (byte)(code - '0'),
+                        _ => throw new FormatException($"Sprite '{assetClipName}' light layer has invalid character '{code}' at row {row + 1}, column {col + 1}; use spaces or digits 1-9 and 0."),
+                    };
+                }
+            }
+            frames.Add(light);
+        }
+        return frames;
+    }
+
     private static List<List<string>> SplitIntoFrameBlocks(string content)
     {
         var blocks = new List<List<string>>();

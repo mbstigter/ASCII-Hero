@@ -122,6 +122,9 @@ palettes, materials) from disk/HTTP into in-memory game objects.
   to every other caller/consumer of a loaded clip. A clip with a `TintColor`
   but no `_characters.txt` loads as one blank cell (a glow-only effect,
   e.g. an enemy's `hurt`); any other clip without one fails to load.
+  Optional `_light.txt` masks have independent dimensions but strictly matching frame counts;
+  spaces/digits decode once into per-frame light strengths. Sprite `[Light] OffsetX/Y` positions
+  every clip's mask without changing the character grid or physics footprint.
 - **`EquipmentDefinition` / `ResourceDefinition` / `HealingDefinition` / `ThrustDefinition`** - parse
   sprite-authored equipment, resources, healing and continuous thrust. Equipment clips are loaded
   with the sprite; world loading checks player poses. Healing requires a resource; thrust requires
@@ -135,8 +138,8 @@ palettes, materials) from disk/HTTP into in-memory game objects.
   `SpriteFrame`s in sequence plus resolved animation timing (duration, loop
   mode, default start frame) and its tile axis (from `[Layout.{clip}]`,
   falling back to `[Layout]`). A `SpriteFrame` is the actual drawable/
-  collidable unit - parallel `Chars`/`Fore`/`Back`/`Materials` grids, one
-  entry per cell - consumed directly by `WorldRenderer` (for its glyphs) and
+  collidable unit - parallel `Chars`/`Fore`/`Back` grids, plus an optional independently
+  sized `Light` strength grid. Artwork is consumed directly by `WorldRenderer` (for its glyphs) and
   `CollisionSystem`/`Body2D` (for its silhouette/material lookup). A `Body2D`
   holds a reference to its `SpriteAsset` plus its currently-active clip/frame
   index rather than copying frame data, so many placements of the same asset
@@ -218,7 +221,11 @@ The live game state and the entity types that make it up.
     `Gate2D` (door/hatch: collision changes immediately; a single one-shot clip plays toward
     either state endpoint, or a separate one-shot open clip plays backwards on closing; operated
     by a key `Lock` via `World2D.TryOperateGate` or driven by a
-    switch through `Link`). Both operations check the closed gate shape for solid moving bodies;
+    switch through `Link`). Optional `OpenDirection` changes the animation anchor while the
+    authored closed position stays fixed; closing collision and key reach use the closed shape.
+    `LightDirection`/`LightDepth`/`LightStrength` define a beam adjacent to that closed shape,
+    scaled by the currently displayed opening frame in `LightingRenderer`. Both operations check
+    the closed gate shape for solid moving bodies;
     `Switch2D.Operate` refuses the whole operation if any linked gate is blocked,
     `Switch2D` (button/lever: toggles, or only turns on if `Latching`, and pushes the
     state to all its `Targets`; operated via `World2D.TryOperateSwitch`),
@@ -229,8 +236,9 @@ The live game state and the entity types that make it up.
     `TimedHazard2D` (an `IHazardBody` whose `IsHarmful` is true only while on, e.g. a
     retracting spike).
   - `ILinkTarget` - capability of an object a switch can drive (`LinkName`, `SetState`),
-    implemented by `Gate2D`, `Device2D`, `FlowZone2D` and `KinematicObject2D` (which stops
-    while off). `World2D.ResolveLinks` enforces one-switch-to-many-targets `Link` matching
+    implemented by `Gate2D`, `Device2D`, `FlowZone2D`, `LightingArea2D` and
+    `KinematicObject2D` (which stops while off). `World2D.ResolveLinks` enforces
+    one-switch-to-many-targets `Link` matching
     at load time.
   - `Key2D` - a `Collectable2D` that carries the key's `LockName`.
   - `StaticHazard2D` - a non-moving hazard (e.g. spikes) that can optionally
@@ -734,6 +742,18 @@ The live game state and the entity types that make it up.
   `CanvasBridge` for drawing - it carries no reference back to the world cell,
   sprite, or object it came from, so it is purely a draw instruction, never
   retained or reused across frames.
+- **`LightingArea2D`** - a static, non-collidable `ILinkTarget` in `World2D.Objects`.
+  Loaded from `Kind = LightingArea`, with positive Width/Height, signed Lighting and
+  optional Link/InitialState; it needs no asset or material. On enables its contribution.
+- **`LightingRenderer` / `LightingFrame` / `LightingRectangle`** - build screen-space
+  area and light rectangles from the current camera view. Gate beams follow the displayed
+  opening frame; sprite light masks follow the active sprite frame, including attached
+  equipment. Placement `Body2D.DimLight` (validated on load, default 0) scales sprite
+  light contributions by `1 - DimLight / 100`, without modifying shared masks. Fully dimmed
+  masks are skipped; gate beams and areas are unaffected.
+  Contributions are culled by their own extent and clipped to the world and viewport.
+  `GameLoop` retains the world-glyph boundary before appending interface glyphs and sends
+  it with the lighting frame in all playing/frozen-world modes.
 - **`GlyphBuilder`** - shared color-resolution (a code's first match in a
   caller-supplied precedence list, tried against the palette), cell-to-pixel
   glyph construction, and box-drawing-border helpers used by `WorldRenderer`,
@@ -809,8 +829,12 @@ The live game state and the entity types that make it up.
   `Global/Settings.ini`'s `[Render]` section - `FontWidthPixels`/
   `FontHeightPixels` are the final, already-scaled on-screen cell size, not
   measured by the browser), resizes the canvas element to
-  `columns/rows * cellSize`, and draws a frame's glyphs. No other game code
-  talks to JavaScript directly.
+  `columns/rows * cellSize`, and draws a frame's glyphs and optional lighting frame.
+  `lighting.js` rasterizes area maxima and additive sprite lights into reusable numeric
+  buffers, then converts the final signed percentages into a black/white mask. A reusable
+  offscreen canvas composites it between world and interface glyphs; no world-pixel readback
+  is needed. No lighting work is performed when the visible frame has no contributions.
+  No other game code talks to JavaScript directly.
 - **`KeyBindingsPreset`** - loads and validates the ordered control presets in
   `Global/Settings.ini`, including the labels and physical keyboard codes advertised
   for each gameplay function.
@@ -1009,15 +1033,17 @@ large jumps after e.g. a tab switch):
    runs once per real frame, for the same reason as Animation above.
 4. **Render** - `WorldRenderer.BuildFrame` converts the current world and camera view into
    a flat glyph list - culled to the camera's current viewport rect (see Rendering above)
-   - in the same Behind / Normal / foreground draw order described under Rendering above. `GameLoop.OnFrame`
-   then appends the HUD's own glyphs (`UIRenderer.AddFrame`/`AddLabel`/`AddBar` for
+   - in the same Behind / Normal / foreground draw order described under Rendering above.
+   `LightingRenderer.BuildFrame` collects visible area, gate-beam and sprite-light contributions.
+   `GameLoop` records the world-glyph count and then appends the HUD's own glyphs (`UIRenderer.AddFrame`/`AddLabel`/`AddBar` for
    `_hudBox`/ `_hudText`/`_hudBar`) to that same list, so the HUD is always drawn last -
    on top of the foreground layer and everything else - before
    `CanvasBridge.DrawFrameAsync` sends the complete list to JavaScript to paint onto the
    canvas (`drawFrame` first fills the whole canvas with the world's `WorldBackdrop`, if
    set, then fills backgrounds as cell rectangles and copies each character from a cache
    of pre-rendered images, one per character/color combination, cleared when the font or
-   cell size changes). `_hudText` is refreshed every `Playing` frame from
+   cell size changes). At the world-glyph boundary, the separate lighting mask is composited
+   before any interface glyph is drawn. `_hudText` is refreshed every `Playing` frame from
    `World2D.Player.Lives`/`.Rings`/`.Score` on its first row; its second row is a
    "Health:" caption followed by the `_hudBar` gauge (`Player2D.Health`). A separate gear
    box (`_hudGearBox`/`_hudGearLabel`) right of the HUD box always shows

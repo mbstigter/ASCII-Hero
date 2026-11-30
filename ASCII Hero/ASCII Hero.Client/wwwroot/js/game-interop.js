@@ -1,7 +1,12 @@
 // Minimal Canvas + keyboard interop for the ASCII game.
 // This module intentionally contains no game logic: it only forwards keyboard events
 // to C#, drives the requestAnimationFrame loop, and draws glyphs onto the canvas.
+import { LightingMask } from './lighting.js';
 
+let lightingMask = new LightingMask();
+let lightingCanvas = null;
+let lightingContext = null;
+let lightingImage = null;
 let ctx = null;
 let font = null;
 // Pre-rendered glyph images: color -> (character -> canvas). Rendering text is far more expensive
@@ -128,7 +133,7 @@ function onAnimationFrame(timestamp) {
 // Each glyph has a foreground color and an optional background color (null = none). A background
 // is a plain cell-sized rectangle; a character is copied from its cached image (see getGlyphImage).
 // backdropColor (null = none, leaving the canvas black) fills the whole canvas first.
-export function drawFrame(width, height, cellWidthPixels, cellHeightPixels, backdropColor, characters, xs, ys, foreColors, backColors) {
+export function drawFrame(width, height, cellWidthPixels, cellHeightPixels, backdropColor, characters, xs, ys, foreColors, backColors, lighting = null, worldGlyphCount = characters.length) {
     if (!ctx) {
         return;
     }
@@ -139,7 +144,13 @@ export function drawFrame(width, height, cellWidthPixels, cellHeightPixels, back
         ctx.fillRect(0, 0, width, height);
     }
 
-    for (let i = 0; i < characters.length; i++) {
+    for (let i = 0; i <= characters.length; i++) {
+        if (i === worldGlyphCount) {
+            drawLighting(width, height, lighting);
+        }
+        if (i === characters.length) {
+            break;
+        }
         const x = xs[i];
         const y = ys[i];
 
@@ -154,7 +165,34 @@ export function drawFrame(width, height, cellWidthPixels, cellHeightPixels, back
     }
 }
 
+function drawLighting(width, height, lighting) {
+    if (!lighting || (lighting.areas.length === 0 && lighting.lights.length === 0)) {
+        return;
+    }
+    if (!lightingCanvas) {
+        lightingCanvas = document.createElement('canvas');
+        lightingContext = lightingCanvas.getContext('2d');
+    }
+    if (!lightingImage || lightingCanvas.width !== width || lightingCanvas.height !== height) {
+        lightingCanvas.width = width;
+        lightingCanvas.height = height;
+        lightingImage = lightingContext.createImageData(width, height);
+    }
+    lightingImage.data.set(lightingMask.update(width, height, lighting.areas, lighting.lights));
+    if (lightingMask.bounds) {
+        const { left, top, right, bottom } = lightingMask.bounds;
+        const maskWidth = right - left;
+        const maskHeight = bottom - top;
+        lightingContext.putImageData(lightingImage, 0, 0, left, top, maskWidth, maskHeight);
+        ctx.drawImage(lightingCanvas, left, top, maskWidth, maskHeight, left, top, maskWidth, maskHeight);
+    }
+}
+
 export function dispose() {
+    lightingCanvas = null;
+    lightingContext = null;
+    lightingImage = null;
+    lightingMask = new LightingMask();
     if (rafHandle !== null) {
         window.cancelAnimationFrame(rafHandle);
         rafHandle = null;

@@ -105,7 +105,7 @@ lowercase-prefixed, matching the asset/clip name (`Hero_walk_idle_characters.txt
 ## 2. Sprite files
 
 Each sprite asset lives in its own folder and is made of per-clip layer files named
-`{AssetName}_{clipName}_{characters|foregroundcolors|backgroundcolors}.txt`
+`{AssetName}_{clipName}_{characters|foregroundcolors|backgroundcolors|light}.txt`
 plus one `{AssetName}_settings.ini` per asset folder.
 
 - `clipName` defaults to `default` for single-clip static assets (platforms, tiles).
@@ -121,8 +121,9 @@ plus one `{AssetName}_settings.ini` per asset folder.
 | `_characters.txt`           | The visible glyph for each cell. Required, except for a glow-only effect clip (see `TintColor`). |
 | `_foregroundcolors.txt`     | Foreground color code per cell (see `Global/ColorPalette.ini`). Optional.  |
 | `_backgroundcolors.txt`     | Background color code per cell (see `Global/ColorPalette.ini`). Optional.  |
+| `_light.txt`                | Light strength per cell, with independent dimensions. Optional; see below. |
 
-All layer files for the same clip share identical dimensions (rows and columns).
+The character and color layers for the same clip share identical dimensions (rows and columns).
 Dimensions are never authored explicitly — they're inferred from the content of
 `_characters.txt` (its longest line and line count). Lines shorter than the
 inferred width are padded on the right with `EmptyChar`, so trailing empty
@@ -138,7 +139,7 @@ naming pattern above) and never need a delimiter between them, since a clip's
 files only ever contain that one clip's frame(s). A single-frame clip (the
 common case, e.g. `Wall_default`) simply omits `//end` entirely - there is
 nothing to separate. The frame boundary, when used, applies at identical line
-positions across all layer files for that clip (a `_foregroundcolors.txt` frame
+positions across character/color layer files for that clip (a `_foregroundcolors.txt` frame
 boundary lines up with the corresponding `_characters.txt` frame boundary).
 
 Frames within a clip serve two purposes, both using the exact same
@@ -161,6 +162,48 @@ Frames within a clip serve two purposes, both using the exact same
 The loader does not need to distinguish these cases structurally - whether a
 clip's frames animate is determined by the presence of an `[Animation]` section
 in the asset's settings.ini.
+
+#### Sprite light masks (`_light.txt`)
+
+An optional `{AssetName}_{clipName}_light.txt` describes the light produced by the
+current sprite frame. A literal space means no light; `1` through `9` contribute
+10% through 90% light, and `0` contributes 100%. No other characters, including
+tabs, are valid. These are strengths, not palette codes. The sprite's `EmptyChar`
+does not apply to this layer.
+
+Each mask frame has its own dimensions, inferred from its content; short rows are
+padded with spaces. It may extend beyond the artwork, including over empty character
+cells, without changing the object's size or collisions. A light file must have
+exactly the same number of `//end`-separated frames as its character file. The active
+clip/frame supplies both artwork and light, so existing animation timing and facing
+changes also animate or redirect the light. Omit the file on an unlit clip.
+A frame with no light can be an empty line before its `//end` separator. For example,
+a door's closed frame can have an empty mask, followed by progressively stronger
+masks as it opens. The same masks fade out automatically when its animation reverses.
+The light adds no visible artwork and does not change the door's collision shape.
+
+Position every clip's mask using one optional section in the sprite's settings file:
+
+```ini
+[Light]
+OffsetX = -4
+OffsetY = -2
+```
+
+Both offsets are whole world cells, defaulting to zero, relative to the artwork's
+anchor. There are no per-clip or placement overrides. `Span` repeats artwork only;
+a light mask stays anchored once to the object rather than repeating with the tiles.
+Light masks work on fixed, moving and attached sprites, but not UI icons or thumbnails.
+They subtract from lighting areas and brighten toward white where their contribution
+exceeds the darkness, including in otherwise normally lit parts of a world. Lights
+are not blocked by walls; author the masks and placement accordingly.
+
+A placement may set `DimLight = 50` to remove 50% of every sprite light cell's strength.
+The default is 0 (unchanged); 100 emits no sprite light. Values must be finite numbers
+from 0 to 100, without a percent sign. Fractional strengths are retained. This applies
+across clips and frames, including carried equipment, without modifying shared masks,
+artwork or collisions. It does not dim `LightingArea` rectangles or generated gate beams
+(which use `LightStrength`). Arrival spots do not accept `DimLight`.
 
 ### 2.2 Empty space
 
@@ -751,11 +794,14 @@ filesystem" approach `[Poses]` already uses for a sprite's clips.
 
 ### 3.3 Object placement codes
 
-- A placement code is a **single character**: a digit `0`-`9` or an uppercase letter
-  `A`-`Z`, giving up to 36 distinct object types per world. Each code occupies exactly
-  one grid cell, so the placement grid stays aligned 1:1 with the background grid's
-  dimensions. There are no multi-character codes. The same code can be placed any number
-  of times, and every placement shares that code's section.
+- A placement code is a **single character**: usually a digit `0`-`9` or an uppercase
+  letter `A`-`Z`. Additional symbols such as `!`, `%` and `&` can be used when more
+  codes are needed. Do not use whitespace, the world's empty character, or INI syntax
+  characters (`;`, `=`, `[`, `]`, `'`). Letter codes are case-insensitive: lowercase
+  letters do not provide additional codes. Each code occupies exactly one grid cell,
+  so the placement grid stays aligned 1:1 with the background grid's dimensions.
+  There are no multi-character codes. The same code can be placed any number of times,
+  and every placement shares that code's section.
 - Letter choices (e.g. `P` = player/spawn, `E` = hazard, `M` = moving object,
   `S` = static/scenery) are a **world-author convention only**. The engine treats every
   code as an opaque lookup key into `[ObjectCodes]` — it does not assign meaning to the
@@ -943,7 +989,8 @@ affected by gravity or restitution), `DynamicHazard` (a hazard that moves like a
 contact), `KinematicHazard` (a hazard that moves like a `KinematicObject`, e.g. a saw blade
 or laser), `StaticHazard` (a non-moving hazard, e.g. spikes), `Collectable` (a non-solid,
 non-moving item removed from the world when the player contacts it), and the switchable
-`Gate`, `Switch`, `Device` and `FlowZone` (see their own sections below).
+`Gate`, `Switch`, `Device` and `FlowZone` (see their own sections below), plus
+`LightingArea` (a purely visual signed lighting rectangle; see section 3.5).
 `DynamicObject`, `ThrowableObject` and `DynamicHazard` use ordinary dynamic
 physics. `Collectable`, kinematic and static kinds do not:
 
@@ -1206,8 +1253,8 @@ placement. A gate is opened in one of two ways, never both (a gate with both
 A *switch* (`Kind = Switch`) is a button or lever: a passable object with an off clip
 (`Clip`) and an on clip (`ClipWhenOn`). The player operates it by standing next to it
 (within one cell) and pressing Action1. It drives every target that has the same
-`Link` name (a `Gate`, a `Device`, a `FlowZone`, or a `KinematicObject`, which stops while
-off and moves while on). A `Device` is a machine-like object (fan, lamp, pump) that
+`Link` name (a `Gate`, a `Device`, a `FlowZone`, a `LightingArea`, or a `KinematicObject`,
+which stops while off and moves while on). A `Device` is a machine-like object (fan, lamp, pump) that
 swaps between its off and on clips; if it also has `ConveyorDirection`/`ConveyorSpeed`
 (e.g. a rope), its surface only moves while on (always, if it has no `Link`). Links are
 one switch to many targets: a switch without a matching target, a target without a
@@ -1226,18 +1273,38 @@ reversing mid-animation continues from the current frame. The first frame suppli
 collision shape. In the two-clip form, a timed one-shot open clip plays in reverse on closing
 before returning to the closed clip, whose default frame supplies the closed collision shape.
 For a single-clip gate, its state determines movement direction regardless of the clip's
-`Reverse` setting. A clip's frames grow from the gate's top-left
-corner, so a growing door swings out to the right and a growing hatch swings down.
-The shared `Door` and `Hatch` sprites are drawn with `MaterialChar` (§2.4): a closed door
+`Reverse` setting. By default, frames grow from the top-left (the shared door expands right and
+hatch expands down); `OpenDirection = Left` or `Up` instead keeps the closed right edge or bottom
+edge fixed as the artwork expands. The authored closed position remains stable throughout
+animation. The shared `Door` and `Hatch` sprites are drawn with `MaterialChar` (§2.4): a closed door
 is 2 cells wide and a closed hatch 1 cell high, both shown in their material's
 character, and they swing open to 6 cells wide / 3 cells high. Set `Material` on the
 placement for a wooden, steel or other door.
 
+A gate may also cast a rectangular light beam without a separate device or sprite. `LightDirection`
+is the beam's travel direction; the beam starts immediately beside the closed doorway, extends
+`LightDepth` cells, spans the closed doorway's height for horizontal beams or width for vertical
+beams, and fades linearly from `LightStrength` at the doorway to zero at its far edge. The beam
+intensity follows the currently displayed gate animation frame while opening, closing or reversing.
+The fade uses one constant-strength strip per world cell: the first strip has full configured
+strength, then each strip reduces it by `LightStrength / LightDepth`; beyond the last strip
+there is no contribution. Without a timed opening animation, light follows the open/closed state.
+When `LightDirection` is supplied, both `LightDepth` (a positive integer) and `LightStrength` (a
+finite percentage from 0 to 100) are required. Supplying either without `LightDirection` is an error.
+Omitting all three produces no beam. Like sprite lights, beams reduce darkness and can brighten
+beyond normal daylight. Walls and other objects do not stop the beam or cast shadows: it affects
+its full configured rectangle, even beyond an intervening wall. Choose its direction and depth
+accordingly. `DimLight` does not affect gate beams; use `LightStrength` to adjust their brightness.
+
 | Key            | Meaning |
 |----------------|---------|
 | `Link`         | Name shared by a switch and its target. |
+| `OpenDirection` | Gates only. Optional `Left`, `Right`, `Up` or `Down` animation direction; left/up keep the closed right/bottom edge fixed. Omission retains top-left anchoring. |
+| `LightDirection` | Gates only. Optional `Left`, `Right`, `Up` or `Down` direction for a beam beside the closed doorway. Requires `LightDepth` and `LightStrength`. |
+| `LightDepth`   | Gates only. Positive integer beam length in cells. Required with `LightDirection`. |
+| `LightStrength` | Gates only. Finite percentage from 0 to 100, strongest beside the closed doorway and fading linearly with depth. Required with `LightDirection`. |
 | `ClipWhenOn`   | Clip shown while on/open. Without it, a gate's timed one-shot `Clip` plays between closed and open endpoints; other objects keep the same clip. |
-| `InitialState` | `On` to start on/open (the target is synchronised on load). Default off/closed. |
+| `InitialState` | `On` to start on/open. Default off/closed. |
 | `Latching`     | Switches only. `true`: operating turns it on and it stays on. `false` (default): each operation toggles it. |
 | `OnSeconds`    | Optional timer for any gate, device, flow zone or `TimedHazard`: seconds spent on before it switches off by itself. `InitialState` sets the start. |
 | `OffSeconds`   | Seconds spent off before switching on again. Defaults to `OnSeconds`, so `OnSeconds = 2` alternates 2 s on, 2 s off. |
@@ -1688,6 +1755,43 @@ ConveyorDirection = Up
 ConveyorSpeed = 3
 ```
 
+
+### 3.5 Lighting areas
+
+Place a code in the world's `_objects.txt` grid and map it in `[ObjectCodes]` to
+an ordinary object section containing:
+
+```ini
+[RoomLighting]
+Kind = LightingArea
+Width = 24
+Height = 8
+Lighting = 80
+InitialState = On
+; Link = RoomLighting
+```
+
+`Width` and `Height` are required positive whole cell counts, measured right/down
+from the placement anchor. `Lighting` is a required finite percentage from -100 to
+100: positive values darken toward black, negative values brighten toward white,
+and zero leaves the scene unchanged. No percent sign is used. Lighting areas have
+no artwork, material, physics or collision; they accept only the keys shown above.
+`InitialState` defaults to `On`. An optional `Link` uses the existing switch wiring:
+the switch's state controls whether the area contributes, and overrides its initial
+state at load. On means the signed contribution is active, not necessarily that a
+room is illuminated.
+
+Where areas overlap, the strongest positive value and strongest negative value
+are combined; overlapping darkness does not stack. Sprite light strengths add,
+then subtract from that area contribution. Only the final result is limited to
+-100 through 100. For example, 80% darkness and 100% light produce -20% lighting,
+brightening the scene 20% toward white. Switching a light source off removes only
+its light, not the area's darkness. To illuminate a whole dark room with a switch,
+a linked negative area can compensate a permanent positive area of the same size.
+
+Lighting is drawn over the whole world, including foreground decoration, but below
+the HUD, gear ring and messages. The lighting canvas exists only in memory; there
+is no world `_light.txt` or `_darkness.txt` file.
 
 ## 4. Global files
 

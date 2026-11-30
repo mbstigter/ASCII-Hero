@@ -50,7 +50,7 @@ public static class SpriteFrameTiler
             }
         }
 
-        return new SpriteFrame { Chars = chars, Fore = fore, Back = back };
+        return new SpriteFrame { Chars = chars, Fore = fore, Back = back, Light = frame.Light };
     }
 
     private static SpriteFrame TileVertical(SpriteFrame frame, int height)
@@ -73,6 +73,6 @@ public static class SpriteFrameTiler
             }
         }
 
-        return new SpriteFrame { Chars = chars, Fore = fore, Back = back };
+        return new SpriteFrame { Chars = chars, Fore = fore, Back = back, Light = frame.Light };
     }
 }

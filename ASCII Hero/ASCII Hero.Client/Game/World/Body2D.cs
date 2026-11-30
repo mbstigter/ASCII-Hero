@@ -242,6 +242,9 @@ public abstract class Body2D
     /// </summary>
     public char? BackColorOverride { get; set; }
 
+    /// <summary>Percentage removed from this placement's sprite light masks: zero is unchanged, 100 emits no light.</summary>
+    public double DimLight { get; set; }
+
     /// <summary>
     /// Temporary foreground color code applied over every visible cell of this body while a
     /// following <see cref="EffectInstance2D"/> with a tint plays (e.g. the player blinking on a
@@ -347,22 +350,24 @@ public abstract class Body2D
     public SpriteFrame CollisionFrame { get; private set; } = null!;
 
     /// <summary>
-    /// Collision shape, as one or more rectangles in local cell coordinates (relative to
-    /// <see cref="Position"/>, not world space). Derived from the active frame's actual grid
+    /// Collision shape, as one or more rectangles in local cell coordinates (relative to the
+    /// body's collision anchor, not world space). Derived from the active frame's actual grid
     /// data via <see cref="CollisionShapeBuilder"/>, excluding blank/empty cells from physics.
     /// </summary>
     public IReadOnlyList<Rect> LocalCollisionRects => _localCollisionRects;
 
+    protected virtual Vector2D CollisionPosition => Position;
+
     /// <summary>
-    /// The body's collision shape translated into world-space rectangles. Cached until
-    /// <see cref="Position"/> or the collision shape changes; a fresh array is built on change, so a
-    /// list obtained earlier keeps describing the position it was read at.
+    /// The body's collision shape translated into world-space rectangles. Cached until its
+    /// collision anchor or shape changes; a fresh array is built on change, so a list obtained
+    /// earlier keeps describing the position it was read at.
     /// </summary>
     public IReadOnlyList<Rect> CollisionRects
     {
         get
         {
-            var position = Position;
+            var position = CollisionPosition;
             if (_worldCollisionRects is null
                 || !ReferenceEquals(_worldCollisionRectsSource, _localCollisionRects)
                 || _worldCollisionRectsPosition.X != position.X

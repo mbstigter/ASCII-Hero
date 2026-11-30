@@ -38,6 +38,9 @@ public class SpriteFrame
     public required char[,] Fore { get; init; }
     public required char[,] Back { get; init; }
 
+    /// <summary>Optional independently sized light mask: 0 is no effect, 1-10 represent 10-100% light.</summary>
+    public byte[,]? Light { get; init; }
+
     public int Width => Chars.GetLength(1);
     public int Height => Chars.GetLength(0);
 }
@@ -204,6 +207,10 @@ public class SpriteAsset
     public ResourceDefinition? Resource { get; init; }
     public HealingDefinition? Healing { get; init; }
     public ThrustDefinition? Thrust { get; init; }
+
+    /// <summary>Top-left offset of every clip's light mask relative to its artwork, in world cells.</summary>
+    public int LightOffsetX { get; init; }
+    public int LightOffsetY { get; init; }
 
     /// <summary>
     /// Color code (see <c>Global/ColorPalette.ini</c>) used for a cell whose own <c>_foregroundcolors.txt</c>

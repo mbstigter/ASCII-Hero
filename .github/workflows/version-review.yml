@@ -1,0 +1,29 @@
+name: Version review reminder
+
+on:
+  schedule:
+    - cron: '0 9 1,15 * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: version-review
+  cancel-in-progress: false
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open a reminder if none is already open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          existing=$(gh issue list --state open --search '"Review game version" in:title' --limit 100 --json title --jq '.[] | select(.title == "Review game version") | .title')
+          if [ -z "$existing" ]; then
+            gh issue create --title "Review game version" --body "Review player-facing changes since the last milestone. Decide whether to bump the client project version, tag the milestone commit, and write release notes. If no release is warranted, close this reminder without a bump. See README.md for the versioning process."
+          fi
