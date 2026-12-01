@@ -1,5 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-	<rect width="32" height="32" fill="black" />
-	<text x="16" y="24" font-family="'Courier New', monospace" font-weight="bold"
-		  font-size="24" fill="#33ff66" text-anchor="middle">@</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+	<defs>
+		<linearGradient id="green" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+			<stop offset="0" stop-color="#9dff9d" />
+			<stop offset="0.5" stop-color="#00ff00" />
+			<stop offset="1" stop-color="#008f00" />
+		</linearGradient>
+	</defs>
+	<rect width="16" height="16" rx="3" fill="url(#green)" />
+	<!-- The @ outline is from the bundled IBM VGA 8x16 font. -->
+	<path fill="#001400" transform="translate(3.1 14.3) scale(0.014 -0.014)"
+		d="M0 100V800H100V900H600V800H700V300H600V200H300V600H500V800H200V100H600V0H100V100Z" />
 </svg>

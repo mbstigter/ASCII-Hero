@@ -10,7 +10,9 @@ for line in (GLOBAL / 'SoundLibrary.ini').read_text(encoding='utf-8-sig').splitl
 	heading = re.fullmatch(r';\s*---\s*(.*?)\s*---\s*', line)
 	section = re.fullmatch(r'\s*\[([^]]+)\]\s*', line)
 	if heading:
-		category = heading[1]
+		category = re.sub(r'\s*\([^)]*\)', '', heading[1]).strip()
+		if not category:
+			raise ValueError(f'Empty sound category: {heading[1]}')
 	if section:
 		groups[section[1]] = category
 

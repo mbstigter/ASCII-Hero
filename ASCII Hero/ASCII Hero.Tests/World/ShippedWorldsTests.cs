@@ -1,3 +1,4 @@
+using ASCII_Hero.Client.Game.Assets;
 using ASCII_Hero.Client.Game.World;
 
 namespace ASCII_Hero.Tests.World;
@@ -48,6 +49,32 @@ public sealed class ShippedWorldsTests
             }
         }
 
+    }
+
+    [TestMethod]
+    public async Task AncientVerticalAnchors_BothDirectionsHaveMatchingArtworkAndWorldUsesDown()
+    {
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync(
+            "AnchorVertical", ["ancient_down", "ancient_up"], worldName: null);
+        var down = sprite.GetClip("ancient_down").Frames[0];
+        var up = sprite.GetClip("ancient_up").Frames[0];
+        Assert.AreEqual(3, down.Width);
+        Assert.AreEqual(3, down.Height);
+        Assert.AreEqual(down.Width, up.Width);
+        Assert.AreEqual(down.Height, up.Height);
+        for (var y = 0; y < down.Height; y++)
+        {
+            for (var x = 0; x < down.Width; x++)
+            {
+                Assert.AreEqual(down.Chars[y, x], up.Chars[y, x]);
+                Assert.AreEqual(down.Fore[y, x], up.Fore[y, x]);
+                Assert.AreEqual(down.Back[y, x], up.Back[y, x]);
+            }
+        }
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld");
+        var anchors = world.Objects.Where(body => body.Sprite.Name == "AnchorVertical").ToList();
+        Assert.IsNotEmpty(anchors);
+        Assert.IsTrue(anchors.All(body => body.Clip.Name == "ancient_down"));
     }
 
     [TestMethod]

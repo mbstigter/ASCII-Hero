@@ -19,6 +19,9 @@ __COMMON_CSS__
         #graphs { margin-top: 16px; max-width: 520px; }
         #graphs svg { display: block; width: 100%; height: auto; }
         .category-title { border-bottom: 1px solid #3c4857; padding-bottom: 12px; }
+        nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+        nav button { color: #bac4d1; background: #222a34; border: 1px solid #364251; border-radius: 20px; padding: 4px 11px; cursor: pointer; font-size: 12px; }
+        nav button[aria-pressed="true"] { color: #101a12; background: #a6dfb1; border-color: #a6dfb1; }
     </style>
 </head>
 <body>
@@ -26,20 +29,17 @@ __COMMON_CSS__
         <div class="brand">ASCII Hero</div>
         <div class="eyebrow">Asset reference</div>
         <h1>Sound Library</h1>
-        <p>Listen to the game's synthesized effects and try different settings.</p>
+        <p>Browse sounds and try different settings.</p>
         <p class="reference-date">Date: __DATE__</p>
     </header>
     <main>
-        <p>Start quietly. Sounds play only when requested, one at a time. Preview level multiplies the game's master volume;
-            each sound keeps its authored volume. Noise has a random texture, just as in the game.</p>
-        <p id="game-settings"></p>
         <div class="controls">
             <label>Find <input id="search" type="search" placeholder="Name, category or waveform..."></label>
-            <label>Category <select id="category"><option value="">All</option></select></label>
             <label>Preview level <input id="level" type="range" min="0" max="100" value="50"><output id="level-value">50%</output></label>
             <button id="stop" type="button">Stop</button>
             <span id="status" role="status" aria-live="polite">Ready - no audio playing</span>
         </div>
+        <nav id="categories" aria-label="Sound categories"></nav>
         <p id="error" role="alert" hidden></p>
         <noscript><p>JavaScript and Web Audio are needed for playback. No internet connection is required.</p></noscript>
         <section id="editor" class="card" aria-labelledby="editor-title">
@@ -58,7 +58,6 @@ __COMMON_CSS__
                 <div class="controls">
                     <button id="play-preview" type="submit">Play edited preview</button>
                     <button id="reset" type="button">Reset to source</button>
-                    <span class="muted">The workbench limits duration to 10 seconds for auditioning.</span>
                 </div>
             </form>
             <div id="graphs" aria-label="Pitch sweep and volume envelope"></div>
@@ -67,9 +66,6 @@ __COMMON_CSS__
         <p id="empty" hidden>No matching sounds.</p>
         <div id="library"></div>
     </main>
-    <footer>Global/SoundLibrary.ini snapshot. Playback embeds the game's audio.js synthesis, including its exponential pitch sweep,
-        filtered noise, vibrato depth and minimum 2 ms attack. Workbench graphs are schematic. World-specific sound overrides are not included.
-        Previewing is available even when game sound is disabled. Regenerate after changing sounds, Settings.ini or audio.js.</footer>
     <script id="sound-data" type="application/json">__DATA__</script>
     <script>
         "use strict";
@@ -171,10 +167,14 @@ __AUDIO_SOURCE__
         }
         const entries = [];
         const categories = [...new Set(data.sounds.map(sound => sound.category))];
+        let activeCategory = "All";
+        for (const category of ["All", ...categories]) {
+            const button = node("button", category);
+            button.type = "button";
+            button.addEventListener("click", () => { activeCategory = category; filter(); });
+            document.getElementById("categories").append(button);
+        }
         for (const category of categories) {
-            const option = node("option", category);
-            option.value = category;
-            document.getElementById("category").append(option);
             const section = node("section");
             section.append(node("h2", category, "category-title"));
             const grid = node("div", undefined, "sound-grid");
@@ -208,11 +208,10 @@ __AUDIO_SOURCE__
         }
         function filter() {
             const terms = document.getElementById("search").value.toLowerCase().trim().split(/\s+/).filter(Boolean);
-            const category = document.getElementById("category").value;
             let count = 0;
             for (const entry of entries) {
                 const text = [entry.sound.name, entry.sound.category, entry.sound.wave].join(" ").toLowerCase();
-                entry.card.hidden = (category && entry.sound.category !== category) || !terms.every(term => text.includes(term));
+                entry.card.hidden = (activeCategory !== "All" && entry.sound.category !== activeCategory) || !terms.every(term => text.includes(term));
                 if (!entry.card.hidden) count++;
             }
             for (const section of document.querySelectorAll("#library section")) {
@@ -220,20 +219,21 @@ __AUDIO_SOURCE__
             }
             document.getElementById("summary").textContent = count + " / " + data.sounds.length + " sounds";
             document.getElementById("empty").hidden = count !== 0;
+            for (const button of document.getElementById("categories").children) {
+                button.setAttribute("aria-pressed", String(button.textContent === activeCategory));
+            }
         }
         form.addEventListener("submit", event => { event.preventDefault(); if (form.reportValidity()) playSound(editedSound()); });
         form.addEventListener("input", updateGraphs);
         document.getElementById("reset").addEventListener("click", () => { stop(); selectSound(selected); });
         document.getElementById("stop").addEventListener("click", stop);
         document.getElementById("search").addEventListener("input", filter);
-        document.getElementById("category").addEventListener("change", filter);
         level.addEventListener("input", () => {
             document.getElementById("level-value").textContent = level.value + "%";
             audio.setVolume(data.masterVolume * Number(level.value) / 100);
         });
         window.addEventListener("pagehide", stop);
         document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
-        document.getElementById("game-settings").textContent = "Game master: " + Math.round(data.masterVolume * 100) + "% / game sound " + (data.enabled ? "enabled" : "disabled") + ".";
         selectSound(selected);
         filter();
         document.documentElement.dataset.ready = "true";

@@ -12,7 +12,6 @@ __COMMON_CSS__
         .color-block { height: 56px; }
         .tint-info { padding: 8px 10px; }
         .hex { font: 12px Consolas, monospace; color: #aab4c2; display: block; }
-        #background-color { display: inline-block; width: 18px; height: 18px; border: 1px solid #455264; vertical-align: middle; margin-right: 6px; }
         .preview-note { margin: 12px 0; }
         @media (max-width: 700px) { .theme-row { grid-template-columns: minmax(0, 1fr); gap: 12px; } .tint-info { padding: 6px; } }
     </style>
@@ -22,13 +21,10 @@ __COMMON_CSS__
         <div class="brand">ASCII Hero</div>
         <div class="eyebrow">Asset reference</div>
         <h1>Interface Colors</h1>
-        <p>Explore the UI's dark, normal and light tints in a small playable-looking preview.</p>
+        <p>Browse interface colors and their theme previews.</p>
         <p class="reference-date">Date: __DATE__</p>
     </header>
     <main>
-        <p>Menu text, HUD and loading bars use the selected interface theme. Message boxes keep their fixed themes:
-            Green for World Complete, Amber for exit confirmation, Red for Game Over.</p>
-        <p id="defaults"></p>
         <p id="error" role="alert" hidden></p>
         <noscript><p>JavaScript is required to draw the embedded VGA previews. No internet connection is required.</p></noscript>
         <div class="controls">
@@ -40,15 +36,12 @@ __COMMON_CSS__
         <section class="grid" aria-label="Interface examples">
             <article class="card">
                 <h2>Menu &amp; HUD</h2>
-                <p class="preview-note">Normal text, light highlights and a selected border. Theme changes here are temporary.</p>
-                <div class="stage"><canvas id="menu" width="544" height="576" role="img" aria-label="Menu and HUD interface theme preview"></canvas></div>
+                <div class="stage"><canvas id="menu" width="544" height="384" role="img" aria-label="Menu and HUD interface theme preview"></canvas></div>
             </article>
             <article class="card">
                 <h2>Message box</h2>
                 <div class="controls"><label>Message <select id="message"><option value="Green">World Complete</option><option value="Amber">Exit Game</option><option value="Red">Game Over</option></select></label></div>
-                <p class="preview-note">Text stays at Normal while the border cycles Dark, Normal, Light, Normal every 0.2 seconds.</p>
                 <div class="stage"><canvas id="message-preview" width="544" height="352" role="img" aria-label="Fixed-theme message box preview"></canvas></div>
-                <p class="preview-note muted">Illustrative layouts, not game screenshots. The opening ripple is not simulated. Previews use the game's VGA font at 2x; small screens scale to fit.</p>
             </article>
         </section>
         <section aria-labelledby="tints-title">
@@ -56,9 +49,6 @@ __COMMON_CSS__
             <div id="themes"></div>
         </section>
     </main>
-    <footer>Global/InterfaceColors.ini snapshot. These are CSS hex colors for the interface, independent of the sprite ColorPalette.ini.
-        Default Foreground selects a theme; Background is the canvas backdrop unless overridden by a world.
-        Missing tint values use the game's green fallback. Regenerate after editing InterfaceColors.ini.</footer>
     <script id="interface-data" type="application/json">__DATA__</script>
     <script>
         "use strict";
@@ -116,10 +106,9 @@ __COMMON_CSS__
             const selection = animate.checked ? cycle[(glowStep + 2) % 4] : "light";
             drawCanvas("menu", [
                 ["ASCII Hero", 12, 1, "normal"], ["SELECT WORLD", 3, 3, "light"],
-                ["> Ancient ruins", 5, 6, "normal"], ["  Mountain pass", 5, 9, "dark"], ["  River crossing", 5, 10, "dark"],
-                ["Loading " + "\u2588".repeat(8) + "\u2591".repeat(5), 3, 16, "normal"],
-                ["[Enter] Play", 18, 12, "light"]
-            ], [[1, 0, 32, 18, theme.normal], [3, 5, 28, 3, theme[selection]]], theme);
+                ["> Ancient ruins", 5, 6, "normal"],
+                ["Loading " + "\u2588".repeat(8) + "\u2591".repeat(5), 3, 10, "normal"]
+            ], [[1, 0, 32, 12, theme.normal], [3, 5, 28, 3, theme[selection]]], theme);
             const messageName = document.getElementById("message").value;
             const messageTheme = themes.get(messageName);
             const messages = {
@@ -174,10 +163,6 @@ __COMMON_CSS__
                 row.append(heading, tints);
                 document.getElementById("themes").append(row);
             }
-            const background = node("span");
-            background.id = "background-color";
-            background.style.backgroundColor = data.background;
-            document.getElementById("defaults").append(background, document.createTextNode("Default Foreground: " + data.defaultTheme + " / Background: " + data.background));
             for (const stage of document.querySelectorAll(".stage")) stage.style.backgroundColor = data.background;
             selector.addEventListener("change", () => selectTheme(selector.value));
             document.getElementById("message").addEventListener("change", draw);

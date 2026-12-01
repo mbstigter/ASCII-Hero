@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from reference_page import GLOBAL, apply_font, date_label, embed_json
+from reference_page import GLOBAL, apply_backdrops, apply_font, date_label, embed_json, read_frames as frames
 
 def ini(path):
 	sections = {}
@@ -14,17 +14,6 @@ def ini(path):
 			section[key.strip().lower()] = value.strip().strip('\"\'')
 	return sections
 
-def frames(path):
-	if not path.exists():
-		return []
-	blocks = [[]]
-	for line in path.read_text(encoding='utf-8-sig').rstrip('\n').split('\n'):
-		if line.strip() == '//end':
-			blocks.append([])
-		else:
-			blocks[-1].append(line)
-	return blocks
-
 palette = ini(GLOBAL / 'ColorPalette.ini')['colors']
 materials = ini(GLOBAL / 'MaterialLibrary.ini')
 interface = ini(GLOBAL / 'InterfaceColors.ini')
@@ -35,13 +24,13 @@ categories = [
 	('Creatures', ['Snake', 'Bird/Cardinal', 'Bird/Lovebird', 'Bird/Silvereye',
 		'Fish/Bluetang', 'Fish/Emerald', 'Fish/Goldfish', 'Fish/Piranha',
 		'Insect/BlackAnt', 'Insect/FireAnt', 'Insect/Killerbee']),
-	('Plants & vegetation', ['Plant', 'Grass', 'WallPlant', 'Flower', 'Vine']),
-	('Spikes, saws & beams', ['Spike', 'Chainsaw', 'Laser']),
-	('Devices & switches', ['Button', 'Lever', 'Door', 'Hatch', 'Fan', 'Conveyor', 'Portal', 'Lantern']),
-	('Pickups & equipment', ['Diamond', 'Ring', 'Key', 'HealthPack', 'JetPack', 'JetFuel', 'LampOil']),
-	('Building blocks & materials', ['Floor', 'Wall', 'Column', 'ColumnBase', 'ColumnCapital',
-		'AnchorHorizontal', 'AnchorVertical', 'Ornament', 'Pipe']),
-	('Climbables & movable objects', ['Ladder', 'Rope', 'Crate', 'Ball', 'Rock']),
+	('Plants & foliage', ['Plant', 'Flower', 'Grass', 'WallPlant']),
+	('Traps & weapons', ['Spike', 'Chainsaw', 'Laser']),
+	('Switches, gates, devices', ['Button', 'Lever', 'Door', 'Hatch', 'Portal', 'Fan', 'Conveyor']),
+	('Pickups & equipment', ['Diamond', 'Ring', 'Key', 'HealthPack', 'Lantern', 'JetPack', 'JetFuel', 'LampOil']),
+	('Building blocks', ['Floor', 'Wall', 'Column', 'ColumnBase', 'ColumnCapital',
+		'AnchorHorizontal', 'AnchorVertical', 'Ornament']),
+	('Climbables & movables', ['Ladder', 'Pipe', 'Rope', 'Vine', 'Crate', 'Ball', 'Rock']),
 	('Scenery & markers', ['WaterSurface', 'Checkpoint', 'WorldEnd']),
 ]
 
@@ -73,8 +62,15 @@ for category, names in categories:
 			clip = path.name[len(stem) + 1:-len('_characters.txt')]
 			if clip in {'icon', 'fade', 'crumble', 'died'} or clip.startswith('carried'):
 				continue
+			if path.stat().st_size == 0:
+				continue
 			if name == 'Player' and (path.parent == folder or path.parent.name in {'JetPack', 'Lantern'}):
 				continue
+			if name == 'JetPack' and clip == 'default':
+				clip = 'firing'
+				path = folder / 'JetPack_carried_firing_idle_characters.txt'
+				if not path.is_file() or path.stat().st_size == 0:
+					raise ValueError('JetPack firing preview artwork is missing or empty')
 			clips.append((clip, path))
 		groups = {}
 		for clip, path in clips:
@@ -86,11 +82,16 @@ for category, names in categories:
 				pose_order.index(entry[0]) if entry[0] in pose_order else len(pose_order), entry[0])))
 		for group, group_clips in groups.items():
 			if name == 'Player' or category == 'Creatures':
-				direction_order = ['left', 'down', 'idle', 'up', 'right'] if name == 'Player' and group == 'Swim' else ['left', 'idle', 'right', 'down', 'up']
+				direction_order = ['down', 'idle', 'up'] if name == 'Player' and group == 'Climb' else ['left', 'idle', 'right', 'down', 'up']
 				def clip_order(entry):
 					prefix, _, direction = entry[0].rpartition('_')
 					return (prefix, direction_order.index(direction) if direction in direction_order else len(direction_order), entry[0])
 				group_clips = sorted(group_clips, key=clip_order)
+			else:
+				group_clips = sorted(group_clips, key=lambda entry: (
+					0 if entry[0] == 'default' or entry[0].startswith('default_') or (name == 'JetPack' and entry[0] == 'firing') else
+					2 if entry[0] == 'ancient' or entry[0].startswith('ancient_') else 1,
+					name == 'Lantern' and entry[0] == 'ancient_empty', entry[0]))
 			variants = []
 			for clip, path in group_clips:
 				material_name = default_material
@@ -101,7 +102,8 @@ for category, names in categories:
 				char_frames = frames(path)
 				fore_frames = frames(path.with_name(path.name.replace('_characters', '_foregroundcolors')))
 				back_frames = frames(path.with_name(path.name.replace('_characters', '_backgroundcolors')))
-				animation = {**settings.get('animation', {}), **settings.get('animation.' + clip.lower(), {})}
+				source_clip = path.name[len(stem) + 1:-len('_characters.txt')]
+				animation = {**settings.get('animation', {}), **settings.get('animation.' + source_clip.lower(), {})}
 				default_frame = int(animation.get('defaultframe', len(char_frames) - 1 if animation.get('reverse') == 'true' else 0))
 				default_frame = min(default_frame, len(char_frames) - 1)
 				rendered = []
@@ -121,12 +123,30 @@ for category, names in categories:
 							fore = resolve(code_at(fore_frames, y, x), colors.get('defaultforegroundcolor'), material.get('foregroundcolor'), default=fallback)
 							back = resolve(code_at(back_frames, y, x), colors.get('defaultbackgroundcolor'), material.get('backgroundcolor'))
 							cells.append([x, y, glyph, fore, back])
+					axis = settings.get('layout.' + clip.lower(), {}).get('tileaxis', layout.get('tileaxis', 'none')).lower()
+					if name == 'Spike':
+						axis = 'horizontal' if clip.endswith(('_up', '_down')) or clip in {'up', 'down'} else 'vertical'
+					if name in {'Pipe', 'Door', 'Hatch', 'Spike'} and axis in {'horizontal', 'vertical'}:
+						span = 3 if name == 'Spike' else 8
+						if axis == 'horizontal' and width:
+							cells = [[x + offset, y, glyph, fore, back] for offset in range(0, span, width)
+								for x, y, glyph, fore, back in cells if x + offset < span]
+							width = span
+						elif axis == 'vertical' and lines:
+							cells = [[x, y + offset, glyph, fore, back] for offset in range(0, span, len(lines))
+								for x, y, glyph, fore, back in cells if y + offset < span]
+							lines = [None] * span
 					rendered.append({'width': width, 'height': len(lines), 'cells': cells})
-				variants.append({'clip': clip, 'frames': rendered, 'start': default_frame,
+				variant = {'clip': clip, 'frames': rendered, 'start': default_frame,
 					'seconds': float(animation.get('framedurationseconds', 0.2)),
 					'mode': animation.get('mode', 'Loop').lower(),
 					'animated': 'framedurationseconds' in animation or 'cellsperframe' in animation,
-					'material': material_name})
+					'material': material_name}
+				if name in {'Door', 'Hatch'} and clip in {'default', 'ancient'} and len(rendered) > 1:
+					for state, frame in [('closed', rendered[0]), ('open', rendered[-1])]:
+						variants.append({**variant, 'clip': clip + '_' + state, 'frames': [frame], 'start': 0, 'animated': False})
+				else:
+					variants.append(variant)
 			rows.append({'category': category, 'asset': name, 'name': group if name == 'Player' else name,
 				'variants': variants})
 		all_assets.add(name)
@@ -135,20 +155,8 @@ found_assets = {str(p.parent.relative_to(GLOBAL / 'Sprites')).replace('\\', '/')
 	for p in (GLOBAL / 'Sprites').rglob('*_settings.ini')}
 if all_assets != found_assets:
 	raise ValueError(f'Update categories: uncategorized assets={sorted(found_assets - all_assets)}, missing assets={sorted(all_assets - found_assets)}')
-material_variants = []
-for name, material in materials.items():
-	if 'character' not in material:
-		continue
-	fore = resolve(material.get('foregroundcolor'), default=fallback)
-	back = resolve(material.get('backgroundcolor'))
-	material_variants.append({'clip': name, 'start': 0, 'seconds': 1, 'mode': 'loop',
-		'animated': False, 'material': name,
-		'frames': [{'width': 8, 'height': 3, 'cells': [[x, y, material['character'], fore, back]
-			for y in range(3) for x in range(8)]}]})
-rows.append({'category': 'Building blocks & materials', 'asset': 'MaterialLibrary.ini',
-	'name': 'Material swatches', 'variants': material_variants})
 template = Path(__file__).with_name('sprite-library-template.htm').read_text(encoding='utf-8')
 html = apply_font(template).replace('__DATE__', date_label()).replace('__SPRITES__', embed_json(rows))
 output = GLOBAL / 'SpriteLibrary.htm'
-output.write_text(html, encoding='utf-8')
+output.write_text(apply_backdrops(html), encoding='utf-8')
 print(f'Generated {output}: {len(all_assets)} assets, {len(rows)} rows, {sum(len(r["variants"]) for r in rows)} previews, {output.stat().st_size:,} bytes')

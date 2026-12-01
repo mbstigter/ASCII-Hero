@@ -61,8 +61,8 @@ public sealed class PortalTests
         Assert.HasCount(3, portal.Clip.Frames);
         foreach (var frame in portal.Clip.Frames)
         {
-            Assert.AreEqual(subWorld == 0 ? 1 : 2, frame.Width);
-            Assert.AreEqual(1, frame.Height);
+            Assert.AreEqual(subWorld == 0 ? 4 : 2, frame.Width);
+            Assert.AreEqual(subWorld == 0 ? 1 : 2, frame.Height);
         }
 
         foreach (var color in new[] { 'H', 'I', 'J', 'I' })

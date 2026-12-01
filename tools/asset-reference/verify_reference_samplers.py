@@ -7,9 +7,25 @@ from playwright.sync_api import sync_playwright
 from reference_page import GLOBAL, read_ini
 
 sound_settings = read_ini('SoundLibrary.ini')
+open_ring = sound_settings['GearRingOpenWoosh']
+close_ring = sound_settings['GearRingCloseWoosh']
+assert open_ring['StartFreq'] == close_ring['EndFreq'] and open_ring['EndFreq'] == close_ring['StartFreq']
+assert {k: v for k, v in open_ring.items() if k not in ('StartFreq', 'EndFreq')} == {k: v for k, v in close_ring.items() if k not in ('StartFreq', 'EndFreq')}
+assert float(open_ring['Volume']) == 0.05
+screen_sounds = [sound_settings[name] for name in ['WorldCompleteWoosh', 'GameOverWoosh', 'ConfirmExitWoosh']]
+assert len({tuple(sorted((k, v) for k, v in sound.items() if k not in ('StartFreq', 'EndFreq', 'Attack'))) for sound in screen_sounds}) == 1
+assert float(screen_sounds[0]['EndFreq']) > float(screen_sounds[0]['StartFreq'])
+assert float(screen_sounds[1]['EndFreq']) < float(screen_sounds[1]['StartFreq'])
+assert float(screen_sounds[2]['Attack']) < min(float(sound['Attack']) for sound in screen_sounds[:2])
+for prefix in ['Player', 'Hazard']:
+	hurt, kill = sound_settings[prefix + 'Hurt'], sound_settings[prefix + 'Kill']
+	assert hurt['Wave'] == kill['Wave']
+	assert float(kill['Duration']) > float(hurt['Duration']) and float(kill['Volume']) > float(hurt['Volume'])
+	assert float(kill['EndFreq']) < float(hurt['EndFreq'])
+assert float(sound_settings['PortalArrivedWoosh']['Duration']) == float(sound_settings['PortalEnteredWoosh']['Duration']) == 0.55
 interface_settings = read_ini('InterfaceColors.ini')
 font_bytes = (GLOBAL.parents[1] / 'fonts' / 'WebPlus_IBM_VGA_8x16.woff').read_bytes()
-for filename in ['SpriteLibrary.htm', 'ColorPalette.htm', 'SoundLibrary.htm', 'InterfaceColors.htm']:
+for filename in ['SpriteLibrary.htm', 'MaterialLibrary.htm', 'ColorPalette.htm', 'SoundLibrary.htm', 'InterfaceColors.htm']:
 	html = (GLOBAL / filename).read_text(encoding='utf-8')
 	embedded = re.findall(r'url\(data:font/woff;base64,([A-Za-z0-9+/=]+)\)', html)
 	assert len(embedded) == 1, filename
@@ -70,10 +86,27 @@ with sync_playwright() as p:
 	page.locator('#search').fill('no-such-sound-123')
 	assert page.locator('#empty').is_visible()
 	page.locator('#search').fill('')
-	category = definitions['sounds'][0]['category']
-	page.locator('#category').select_option(category)
-	assert page.locator('.sound-card:visible').count() == sum(s['category'] == category for s in definitions['sounds'])
-	page.locator('#category').select_option('')
+	categories = list(dict.fromkeys(sound['category'] for sound in definitions['sounds']))
+	assert categories == ['Player movement', 'Picking up goodies', 'Picking up gear', 'Dropping gear', 'Using gear', 'Switches, gates, devices', 'Progress', 'Damage and hazards', 'Interface']
+	sound_categories = {sound['name']: sound['category'] for sound in definitions['sounds']}
+	for name in ['CannotEquip', 'ThrowableUse', 'ThrowableHit']:
+		assert sound_categories[name] == 'Using gear'
+	for name in ['PortalEnteredWoosh', 'PortalArrivedWoosh']:
+		assert sound_categories[name] == 'Switches, gates, devices'
+	for name in ['MenuMove', 'MenuSelect', 'WorldCompleteWoosh', 'GameOverWoosh', 'ConfirmExitWoosh', 'GearRingOpenWoosh', 'GearRingCloseWoosh']:
+		assert sound_categories[name] == 'Interface'
+	assert page.locator('#categories button').all_text_contents() == ['All', *categories]
+	for category in categories:
+		button = page.locator('#categories').get_by_role('button', name=category, exact=True)
+		button.click()
+		assert button.get_attribute('aria-pressed') == 'true'
+		assert page.locator('.sound-card:visible').count() == sum(s['category'] == category for s in definitions['sounds'])
+		assert page.locator('#library section:visible h2').all_text_contents() == [category]
+	page.locator('#search').fill('no-such-sound-123')
+	assert page.locator('#empty').is_visible()
+	page.locator('#search').fill('')
+	page.locator('#categories').get_by_role('button', name='All', exact=True).click()
+	assert page.locator('.sound-card:visible').count() == len(definitions['sounds'])
 	page.get_by_role('button', name='Edit HealthPickup', exact=True).click()
 	page.locator('#durationSeconds').fill('2')
 	page.locator('#volume').fill('0.4')
@@ -128,6 +161,20 @@ with sync_playwright() as p:
 			rgb = 'rgb(' + ', '.join(str(int(source[i:i + 2], 16)) for i in [1, 3, 5]) + ')'
 			assert swatch.locator('.color-block').evaluate('(e) => getComputedStyle(e).backgroundColor') == rgb
 	assert page.locator('#theme').input_value() == colors['defaultTheme']
+	assert page.locator('#menu').evaluate('c => [c.width, c.height]') == [544, 384]
+	menu = page.evaluate('''() => {
+		const original = drawCanvas;
+		let result;
+		drawCanvas = (id, rows, boxes, theme) => {
+			if (id === 'menu') result = { rows, boxes };
+			original(id, rows, boxes, theme);
+		};
+		try { draw(); } finally { drawCanvas = original; }
+		return result;
+	}''')
+	assert [row[0] for row in menu['rows'][:3]] == ['ASCII Hero', 'SELECT WORLD', '> Ancient ruins']
+	assert len(menu['rows']) == 4 and menu['rows'][3][0].startswith('Loading ')
+	assert menu['boxes'][0][3] == 12
 	before = page.locator('#menu').evaluate('(c) => c.toDataURL()')
 	page.get_by_role('button', name='Preview Blue', exact=True).click()
 	assert page.locator('#theme').input_value() == 'Blue'
@@ -157,6 +204,6 @@ with sync_playwright() as p:
 	page.emulate_media(reduced_motion='reduce')
 	assert not page.locator('#animate').is_checked()
 	assert not errors, errors
-	print(f'PASS: {len(sound_settings)} source-matched sounds, actual Web Audio output, pitch ramps, noise filtering, master/preview gain, stop, reset, invalid inputs and search; {len(colors["themes"])} exact UI themes, canvas colors, selection, fixed messages and glow. All four fonts byte-match the bundled font; offline mobile checks pass.')
+	print(f'PASS: {len(sound_settings)} source-matched sounds, actual Web Audio output, pitch ramps, noise filtering, master/preview gain, stop, reset, invalid inputs and search; {len(colors["themes"])} exact UI themes, canvas colors, selection, fixed messages and glow. All five fonts byte-match the bundled font; offline mobile checks pass.')
 	context.close()
 	browser.close()

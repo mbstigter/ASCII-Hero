@@ -213,6 +213,26 @@ public sealed class TravelAnimationTests
     }
 
     [TestMethod]
+    public async Task ShippedHangFrames_KeepPlayerBoundsAndGripAligned()
+    {
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync(
+            "Player", ["hang_idle", "hang_left", "hang_right"], worldName: null);
+        foreach (var clipName in new[] { "hang_idle", "hang_left", "hang_right" })
+        {
+            var clip = sprite.GetClip(clipName);
+            Assert.IsGreaterThan(1, clip.Frames.Count, clipName);
+            foreach (var frame in clip.Frames)
+            {
+                Assert.AreEqual(3, frame.Width, clipName);
+                Assert.AreEqual(3, frame.Height, clipName);
+                Assert.AreNotEqual(' ', frame.Chars[0, 0], clipName);
+                Assert.AreNotEqual(' ', frame.Chars[0, 2], clipName);
+                Assert.AreEqual('|', frame.Chars[1, 1], clipName);
+            }
+        }
+    }
+
+    [TestMethod]
     public async Task ShippedMovingClips_AreTravelDriven()
     {
         var loader = new SpriteLoader(new DiskAssetFileProvider());

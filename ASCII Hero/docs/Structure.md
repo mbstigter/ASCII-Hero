@@ -45,10 +45,11 @@ has fetched the start-up assets and the menu is ready.
 
 ## Asset Reference Pages
 
-Four standalone pages in `ASCII Hero.Client/wwwroot/Assets/Global/` help with
+Five standalone pages in `ASCII Hero.Client/wwwroot/Assets/Global/` help with
 browsing and designing assets:
 
 - **`SpriteLibrary.htm`** - visual catalog of sprites and their main variants.
+- **`MaterialLibrary.htm`** - materials with horizontal and vertical samples.
 - **`ColorPalette.htm`** - available colors and their codes.
 - **`SoundLibrary.htm`** - sound catalog with playback and temporary parameter editing.
 - **`InterfaceColors.htm`** - interface themes and menu/HUD color examples.

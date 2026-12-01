@@ -16,6 +16,18 @@ def read_ini(filename):
 	return {name: dict(parser[name]) for name in parser.sections()}
 
 
+def read_frames(path):
+	if not path.exists():
+		return []
+	blocks = [[]]
+	for line in path.read_text(encoding='utf-8-sig').rstrip('\n').split('\n'):
+		if line.strip() == '//end':
+			blocks.append([])
+		else:
+			blocks[-1].append(line)
+	return blocks
+
+
 def date_label():
 	today = date.today()
 	return f'{today.day} {today.strftime("%B %Y")}'
@@ -30,11 +42,21 @@ def embed_json(data):
 	return json.dumps(data, ensure_ascii=True, separators=(',', ':'), allow_nan=False).replace('<', '\\u003c')
 
 
+def apply_backdrops(html):
+	palette = read_ini('ColorPalette.ini')['Colors']
+	choices = [('Black', palette['0']), ('Charcoal', palette['1']),
+		('Dark green (C)', palette['C']), ('Dark red (K)', palette['K'])]
+	script = Path(__file__).with_name('reference-backdrops.js').read_text(encoding='utf-8')
+	script = script.replace('__BACKDROPS__', embed_json(choices))
+	html = re.sub(r'\s*<script id="reference-backdrops">.*?</script>', '', html, flags=re.S)
+	return html.replace('</body>', '<script id="reference-backdrops">' + script + '</script>\n</body>')
+
+
 def apply_font(html):
 	html, count = re.subn(r'@font-face\s*\{[^}]+\}', lambda match: font_face(), html)
 	if count != 1:
 		raise ValueError('Expected exactly one VGA font-face declaration.')
-	return html
+	return re.sub(r'\s*<script id="reference-backdrops">.*?</script>', '', html, flags=re.S)
 
 
 def write_page(template_name, output_name, data, **replacements):
@@ -49,5 +71,5 @@ def write_page(template_name, output_name, data, **replacements):
 	if re.search(r'__[A-Z_]+__', html):
 		raise ValueError(f'Unresolved template placeholder in {template_name}')
 	output = GLOBAL / output_name
-	output.write_text(html, encoding='utf-8')
+	output.write_text(apply_backdrops(html) if output_name == 'MaterialLibrary.htm' else html, encoding='utf-8')
 	print(f'Generated {output}')

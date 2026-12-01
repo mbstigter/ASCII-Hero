@@ -10,6 +10,8 @@
         * { box-sizing: border-box; }
         body { margin: 0; background: #111419; color: #e6eaf0; font: 14px/1.5 "Segoe UI", sans-serif; }
         header, main, footer { max-width: 1680px; margin: auto; padding: 24px 32px; }
+        header { padding-bottom: 8px; }
+        main { padding-top: 8px; }
         .brand { color: #00ff00; font: 48px/1 SpriteVGA, monospace; margin-bottom: 20px; }
         .eyebrow { color: #91d69d; font-size: 11px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
         h1 { font-size: 32px; letter-spacing: -.04em; margin: 4px 0 8px; }
@@ -17,19 +19,16 @@
         h3 { font-size: 15px; margin: 0 0 5px; }
         p { color: #aab4c2; margin: 6px 0; }
         a { color: #a6dfb1; }
-        .toolbar { position: sticky; top: 0; z-index: 2; background: #181d24f5; border-block: 1px solid #303844; }
-        .tools { max-width: 1680px; margin: auto; padding: 12px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+        .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 16px 0; }
         input, select, button { font: inherit; }
         input[type="search"], select { color: #e6eaf0; background: #101419; border: 1px solid #455264; border-radius: 6px; padding: 7px 10px; }
         input[type="search"] { width: min(320px, 100%); }
         label { display: inline-flex; align-items: center; gap: 8px; color: #bac4d1; }
         input[type="checkbox"] { accent-color: #91d69d; }
         :focus-visible { outline: 2px solid #91d69d; outline-offset: 3px; }
-        #summary { margin-left: auto; color: #aab4c2; font-size: 12px; }
-        nav { max-width: 1680px; margin: auto; padding: 0 32px 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+        nav { display: flex; flex-wrap: wrap; gap: 6px; }
         nav button { color: #bac4d1; background: #222a34; border: 1px solid #364251; border-radius: 20px; padding: 4px 11px; cursor: pointer; font-size: 12px; }
         nav button[aria-pressed="true"] { color: #101a12; background: #a6dfb1; border-color: #a6dfb1; }
-        main { padding-top: 8px; }
         section { margin: 28px 0 40px; }
         .section-head { display: flex; align-items: baseline; gap: 16px; padding-bottom: 12px; border-bottom: 1px solid #3c4857; }
         .section-head span { color: #8390a1; font-size: 12px; }
@@ -49,13 +48,10 @@
         footer { border-top: 1px solid #303844; color: #8390a1; font-size: 12px; }
         @media (max-width: 700px) {
             header, main, footer { padding-inline: 16px; }
-            .tools, nav { padding-inline: 16px; }
             .sprite-row { grid-template-columns: 1fr; gap: 10px; }
-            #summary { margin-left: 0; }
-            .toolbar { position: static; }
         }
         @media print {
-            .toolbar { display: none; }
+            .tools, nav { display: none; }
             body { print-color-adjust: exact; }
             figure { break-inside: avoid; }
             .sprite-row { break-inside: avoid; }
@@ -67,32 +63,23 @@
         <div class="brand">ASCII Hero</div>
         <div class="eyebrow">Asset reference</div>
         <h1>Sprite Library</h1>
-        <p>Sprites down the page. Main shapes, poses and states side by side.</p>
+        <p>Browse sprites and their main variants.</p>
         <p class="reference-date">Date: __DATE__</p>
     </header>
-    <div class="toolbar">
+    <main>
         <div class="tools">
             <label>Find <input id="search" type="search" placeholder="Sprite, variant or material..."></label>
             <label>Size <select id="zoom"><option value="1">1x / native</option><option value="2">2x / game size</option><option value="3">3x</option></select></label>
-            <label>Backdrop <select id="backdrop"><option value="#000000">Black</option><option value="#3A3D45">Charcoal</option><option value="#D9A57E">Sand</option></select></label>
+            <label>Backdrop <select id="backdrop"><option value="#000000">Black</option><option value="#3A3D45">Charcoal</option></select></label>
             <label><input id="animate" type="checkbox"> Animate previews</label>
             <span id="summary" role="status" aria-live="polite">Loading embedded sprites...</span>
         </div>
         <nav id="categories" aria-label="Sprite categories"></nav>
-    </div>
-    <main>
-        <p>Original VGA font and 8 &times; 16 cells. Colors use each cell's palette code, then sprite and material defaults.
-            Ancient gates and pipes use their sandstone material. No world lighting or placement-specific tints.</p>
-        <p>Categories describe the artwork, not behavior: creatures and plants may be harmless or hazardous depending on placement.
-            Carried-gear poses, HUD icons and transient effects are omitted. Click a frame label to step through a clip.</p>
         <noscript><p>This library needs JavaScript to draw its embedded sprite previews. No network connection is required.</p></noscript>
         <p id="error" role="alert" hidden></p>
         <p id="empty" hidden>No matching sprites. Try another name or choose All.</p>
         <div id="library"></div>
     </main>
-    <footer>Self-contained visual snapshot of Global/Sprites and MaterialLibrary.ini. Embedded artwork, palette and font work offline;
-        edits to the source assets are not reflected automatically. Material swatches are 8 &times; 3 samples, not separate sprite assets.
-        Movement-driven animation uses a representative preview speed. Light masks and glow-only effects are not shown.</footer>
     <script id="sprite-data" type="application/json">__SPRITES__</script>
     <script>
         "use strict";
@@ -122,8 +109,8 @@
         function draw(preview) {
             const frame = preview.variant.frames[preview.index];
             const canvas = preview.canvas;
-            canvas.width = Math.max(1, frame.width * 8);
-            canvas.height = Math.max(1, frame.height * 16);
+            canvas.width = Math.max(1, ...preview.variant.frames.map(item => item.width)) * 8;
+            canvas.height = Math.max(1, ...preview.variant.frames.map(item => item.height)) * 16;
             const scale = Number(document.getElementById("zoom").value);
             canvas.style.width = canvas.width * scale + "px";
             canvas.style.height = canvas.height * scale + "px";
@@ -176,8 +163,7 @@
                 section.element.hidden = visibleRows === 0;
             }
             document.getElementById("empty").hidden = rowCount !== 0;
-            const swatches = assets.delete("MaterialLibrary.ini");
-            document.getElementById("summary").textContent = assets.size + " sprites / " + clipCount + " previews" + (swatches ? " incl. materials" : "");
+            document.getElementById("summary").textContent = assets.size + " sprites / " + clipCount + " previews";
             for (const button of document.getElementById("categories").children) {
                 button.setAttribute("aria-pressed", String(button.textContent === activeCategory));
             }
@@ -205,7 +191,7 @@
                     const rowElement = element("article", "sprite-row");
                     const rowHeading = element("div", "row-heading");
                     rowHeading.append(element("h3", "", row.name));
-                    rowHeading.append(element("div", "asset-path", row.asset === "MaterialLibrary.ini" ? row.asset : "Sprites/" + row.asset));
+                    rowHeading.append(element("div", "asset-path", "Sprites/" + row.asset));
                     const variants = element("div", "variants");
                     const rowInfo = { data: row, element: rowElement, previews: [] };
                     for (const variant of row.variants) {

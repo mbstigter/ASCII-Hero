@@ -363,9 +363,9 @@ capture the "why" behind a decision without needing a lengthy narrative.
   adds no shared settings or inheritance between variants.
 - **World building kits are styles, expressed as clips**: each architectural
   component is one sprite family (`Floor`, `Wall`, `Column`, `ColumnCapital`,
-  `ColumnBase`, `AnchorVertical`, `AnchorHorizontal`, `Ornament`) with one clip
-  per style (`ancient`, ...), plus one `{Style}Stone`-like material per style
-  for physics and default colors. A world names its placements
+  `ColumnBase`, `AnchorVertical`, `AnchorHorizontal`, `Ornament`) with clips
+  for each style and any directional variants, plus one `{Style}Stone`-like material
+  per style for physics and default colors. A world names its placements
   `{Style}{Component}`; swapping style means changing clip and material, never
   geometry. Footprints are shared across styles so a world can be restyled
   without re-laying it. Column shafts use half blocks at their sides so

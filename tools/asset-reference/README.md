@@ -1,7 +1,7 @@
 # Asset reference pages
 
-Manual maintenance tools for `SpriteLibrary.htm`, `ColorPalette.htm`,
-`SoundLibrary.htm` and `InterfaceColors.htm` in
+Manual maintenance tools for `SpriteLibrary.htm`, `MaterialLibrary.htm`,
+`ColorPalette.htm`, `SoundLibrary.htm` and `InterfaceColors.htm` in
 `ASCII Hero\ASCII Hero.Client\wwwroot\Assets\Global`.
 The generated pages are checked into the repository; these tools are not part of
 the game build, runtime, or deployment pipeline.
@@ -13,6 +13,7 @@ From the repository root:
 
 ```powershell
 python tools\asset-reference\generate_sprite_library.py
+python tools\asset-reference\generate_material_library.py
 python tools\asset-reference\generate_color_palette.py
 python tools\asset-reference\generate_sound_library.py
 python tools\asset-reference\generate_interface_colors.py
@@ -23,10 +24,19 @@ CSS alias for branding and game samples, with system-font explanatory text. They
 are self-contained: opening a page from disk requires no server, font download or
 INI fetch. All use the same `Date:` format and green VGA header. Shared font, date
 and JSON helpers live in `reference_page.py`; the new samplers share
-`reference-page.css`. Regenerate all four after changing the bundled font.
+`reference-page.css`. Shared backdrop controls live in `reference-backdrops.js`
+and affect sprite and material previews only. Regenerate those two pages after
+changing the backdrop script, and all five after changing the bundled font.
+Backdrops use palette colors Black (0), Charcoal (1), Dark green (C), and Dark red (K).
 
 Paths are resolved relative to each script, so the commands also work from another
 working directory when invoked with the correct script path.
+
+The app's `wwwroot\favicon.svg` is the source for its multi-size ICO (16–256px)
+and 512px PNG. After changing it, run `python tools\asset-reference\generate_favicon.py`
+to regenerate both files. This separate tool requires Playwright and Microsoft Edge,
+like the browser checks below; the reference-page generators still use only Python's
+standard library.
 
 - Run the sprite generator after changing artwork, sprite settings, materials,
   palette colors, interface defaults or the bundled VGA font. It embeds the
@@ -37,7 +47,13 @@ working directory when invoked with the correct script path.
   the exclusion rules omit carried poses, HUD icons and transient effects.
   Player rows run Walk, Jump, Crawl, Hang, Clamber, Climb, then Swim. Player and
   creature directional families run left, idle, right, down, up, omitting directions
-  that do not exist. Player swimming instead runs left, down, idle, up, right.
+  that do not exist. Climb and shimmy each run down, idle, up. Preview canvases
+  retain a fixed size across frames so changes in frame width do not shift artwork.
+  Defaults precede ancient variants, and the empty ancient lantern comes last;
+  empty placeholder clips are omitted. The jetpack's firing idle clip replaces
+  its default preview and uses its authored animation. Pipe and gate artwork is
+  shown at an eight-cell span; spike previews repeat to three cells along their
+  surface. Gate closed/open previews use the first/last frames of their motion clips.
 - Edit `sprite-library-template.htm` for sprite page layout, branding or controls;
   do not hand-edit the generated sprite page. Category selection describes artwork,
   not whether an object is hazardous.
@@ -52,9 +68,20 @@ working directory when invoked with the correct script path.
   narrower screens use two or one column.
   Existing text contrast is preserved for unchanged swatches; changed/new colors
   receive contrasting black or white labels.
-- Sprite palette changes affect SpriteLibrary and ColorPalette: run those two generators.
+- The material generator reads every section of `MaterialLibrary.ini`, resolving its
+  colors through `ColorPalette.ini`. Materials with a Character have horizontal
+  (12 by 1 cell) and vertical (2 by 6 cells) samples; sprite-only materials list
+  their properties without inventing artwork. Water tiles the authored WaterSurface
+  still and vertical_down clips, with a plain blue layer below or beside the edge.
+  Animate previews uses each clip's authored frame timing. Edit
+  `material-library-template.htm` and regenerate after material, WaterSurface artwork/settings,
+  palette or interface-default changes.
+- Sprite palette changes affect SpriteLibrary, MaterialLibrary and ColorPalette,
+  including the two libraries' backdrop choices: run those three generators.
 - The sound generator reads every sound and the `; --- Category ---` headings from
-  `SoundLibrary.ini`, plus the `[Sound]` master volume from `Settings.ini`. It embeds
+  `SoundLibrary.ini`, omitting parenthetical qualifiers in displayed categories, plus
+  the `[Sound]` master volume from `Settings.ini`. Category buttons filter the list.
+  It embeds
   the current game `wwwroot\js\audio.js` inside an isolated sampler wrapper rather
   than maintaining a second synthesizer. Regenerate after changing any of those sources.
   Playback uses authored volume times game master volume times the preview level.
@@ -86,15 +113,17 @@ Then run:
 
 ```powershell
 python tools\asset-reference\verify_sprite_library.py
+python tools\asset-reference\verify_material_library.py
 python tools\asset-reference\verify_reference_branding.py
 python tools\asset-reference\verify_reference_samplers.py
 ```
 
-Checks cover current sprite inventory, rendered previews, offline font loading,
-frame stepping, animation, category/search filters, zoom, backdrop, mobile layout,
-matching branding, palette colors, interface swatches and default/fixed themes,
-glow, source-matched sounds, actual Web Audio output, pitch ramps, noise filtering,
+Checks cover current sprite inventory, rendered previews, material properties,
+exact horizontal/vertical sample dimensions, plain blue water interiors, offline
+font loading, frame stepping, animation, category/search filters, zoom, backdrop,
+mobile layout, matching branding, palette colors, interface swatches and default/fixed
+themes, glow, source-matched sounds, actual Web Audio output, pitch ramps, noise filtering,
 volume scaling, stop/reset and workbench validity. The sampler check verifies all
-four embedded fonts byte-for-byte against the bundled font. Inventory counts are
+five embedded fonts byte-for-byte against the bundled font. Inventory counts are
 computed from the current assets rather than a fixed snapshot. These are browser
 smoke checks, not a substitute for the game tests or a visual review of new artwork.

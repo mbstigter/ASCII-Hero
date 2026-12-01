@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ASCII Hero - Material Library</title>
+    <style>
+__COMMON_CSS__
+        :root { --backdrop: #000000; }
+        input[type="search"] { width: min(320px, 100%); }
+        .material-row { display: grid; grid-template-columns: minmax(180px, 1fr) repeat(2, minmax(140px, 1fr)); gap: 20px; margin-bottom: 16px; }
+        .properties { font-size: 12px; color: #aab4c2; overflow-wrap: anywhere; }
+        figure { margin: 0; min-width: 0; }
+        figcaption { color: #bac4d1; font-size: 12px; margin-bottom: 8px; }
+        .stage { background: var(--backdrop); min-height: 136px; align-items: center; }
+        canvas { max-width: none; flex-shrink: 0; }
+        @media (max-width: 700px) { .material-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .description { grid-column: 1 / -1; } }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="brand">ASCII Hero</div>
+        <div class="eyebrow">Asset reference</div>
+        <h1>Material Library</h1>
+        <p>Browse materials and their horizontal and vertical examples.</p>
+        <p class="reference-date">Date: __DATE__</p>
+    </header>
+    <main>
+        <div class="controls">
+            <label>Find <input id="search" type="search" placeholder="Material name..."></label>
+            <label>Size <select id="zoom"><option value="1">1x / native</option><option value="2">2x / game size</option><option value="3">3x</option></select></label>
+            <label>Backdrop <select id="backdrop"><option value="#000000">Black</option><option value="#3A3D45">Charcoal</option></select></label>
+            <label><input id="animate" type="checkbox"> Animate previews</label>
+            <span id="summary" role="status" aria-live="polite"></span>
+        </div>
+        <noscript><p>This library needs JavaScript to draw its embedded samples. No network connection is required.</p></noscript>
+        <p id="error" role="alert" hidden></p>
+        <p id="empty" hidden>No matching materials.</p>
+        <div id="library"></div>
+    </main>
+    <script id="material-data" type="application/json">__DATA__</script>
+    <script>
+        "use strict";
+        const data = JSON.parse(document.getElementById("material-data").textContent);
+        const samples = [];
+        const rows = [];
+        function element(tag, className, text) {
+            const node = document.createElement(tag);
+            if (className) node.className = className;
+            if (text !== undefined) node.textContent = text;
+            return node;
+        }
+        function draw(sample) {
+            const { canvas, variant } = sample;
+            canvas.width = variant.width * 8;
+            canvas.height = variant.height * 16;
+            const zoom = Number(document.getElementById("zoom").value);
+            canvas.style.width = canvas.width * zoom + "px";
+            canvas.style.height = canvas.height * zoom + "px";
+            const context = canvas.getContext("2d");
+            context.font = "16px SpriteVGA";
+            context.textBaseline = "top";
+            canvas.dataset.frame = sample.index;
+            for (const [x, y, glyph, fore, back] of variant.frames[sample.index]) {
+                if (back) {
+                    context.fillStyle = back;
+                    context.fillRect(x * 8, y * 16, 8, 16);
+                }
+                context.fillStyle = fore;
+                context.fillText(glyph, x * 8, y * 16);
+            }
+        }
+        function filter() {
+            const terms = document.getElementById("search").value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+            let count = 0;
+            for (const row of rows) {
+                row.node.hidden = !terms.every(term => row.name.toLowerCase().includes(term));
+                if (!row.node.hidden) count++;
+            }
+            document.getElementById("summary").textContent = count + " materials";
+            document.getElementById("empty").hidden = count !== 0;
+        }
+        async function initialize() {
+            await document.fonts.load("16px SpriteVGA");
+            if (!document.fonts.check("16px SpriteVGA")) throw new Error("The embedded VGA font could not be loaded.");
+            for (const material of data) {
+                const row = element("article", "card material-row");
+                const description = element("div", "description");
+                description.append(element("h2", "", material.name));
+                for (const [key, value] of Object.entries(material.properties)) {
+                    description.append(element("div", "properties", key + ": " + value));
+                }
+                row.append(description);
+                if (!material.variants.length) row.append(element("p", "", "No material character; appearance comes from the sprite."));
+                for (const variant of material.variants) {
+                    const figure = element("figure");
+                    const caption = element("figcaption", "", variant.name + " / " + variant.width + " x " + variant.height + " cells");
+                    const stage = element("div", "stage");
+                    const canvas = element("canvas");
+                    canvas.setAttribute("role", "img");
+                    canvas.setAttribute("aria-label", material.name + " / " + variant.name);
+                    canvas.textContent = material.name + " / " + variant.name;
+                    stage.append(canvas);
+                    figure.append(caption, stage);
+                    row.append(figure);
+                    const sample = { canvas, variant, row, index: 0, elapsed: 0 };
+                    samples.push(sample);
+                    draw(sample);
+                }
+                rows.push({ node: row, name: material.name });
+                document.getElementById("library").append(row);
+            }
+            document.getElementById("search").addEventListener("input", filter);
+            document.getElementById("zoom").addEventListener("change", () => samples.forEach(draw));
+            document.getElementById("backdrop").addEventListener("change", event => {
+                document.documentElement.style.setProperty("--backdrop", event.target.value);
+            });
+            const animate = document.getElementById("animate");
+            const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+            reducedMotion.addEventListener("change", () => { if (reducedMotion.matches) animate.checked = false; });
+            filter();
+            document.documentElement.dataset.ready = "true";
+            let last = 0;
+            function tick(timestamp) {
+                const elapsed = Math.min((timestamp - last) / 1000, 0.1);
+                last = timestamp;
+                if (animate.checked && !document.hidden) {
+                    for (const sample of samples) {
+                        if (sample.row.hidden || sample.variant.frames.length < 2) continue;
+                        const bounds = sample.canvas.getBoundingClientRect();
+                        if (bounds.bottom < 0 || bounds.top > innerHeight) continue;
+                        sample.elapsed += elapsed;
+                        if (sample.elapsed < sample.variant.seconds) continue;
+                        sample.elapsed = 0;
+                        sample.index = (sample.index + 1) % sample.variant.frames.length;
+                        draw(sample);
+                    }
+                }
+                requestAnimationFrame(tick);
+            }
+            requestAnimationFrame(tick);
+        }
+        initialize().catch(error => {
+            const message = document.getElementById("error");
+            message.hidden = false;
+            message.textContent = "Unable to render the material library: " + error.message;
+            document.getElementById("summary").textContent = "Preview error";
+            console.error(error);
+        });
+    </script>
+</body>
+</html>
