@@ -51,8 +51,11 @@ public sealed class ClimbStyleTests
     public async Task ClimbStyle_IsParsed(string value, ClimbStyle expected)
     {
         var world = await World2D.LoadAsync(new OverrideProvider($"Climbable = true\nClimbStyle = {value}"), "Crates");
+        var crates = world.Objects.OfType<DynamicObject2D>()
+            .Where(body => body.Sprite.Name == "Crate" && body.IsClimbable).ToArray();
 
-        Assert.IsTrue(world.Objects.Any(body => body.IsClimbable && body.ClimbStyle == expected));
+        Assert.IsNotEmpty(crates);
+        Assert.IsTrue(crates.All(body => body.ClimbStyle == expected));
     }
 
     [TestMethod]
@@ -60,9 +63,16 @@ public sealed class ClimbStyleTests
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld");
 
-        var climbables = world.Objects.Where(body => body.IsClimbable).ToList();
-        Assert.IsTrue(climbables.Any(body => body.ClimbStyle == ClimbStyle.Shimmy));
-        Assert.IsTrue(climbables.Any(body => body.ClimbStyle == ClimbStyle.Climb));
+        var pipe = world.Objects.Single(body => body.Sprite.Name == "Pipe" && body.Position.Equals(new Vector2D(22, 8)));
+        var rope = world.Objects.Single(body => body.Sprite.Name == "Rope" && body.Position.Equals(new Vector2D(61, 10)));
+        var ladder = world.Objects.Single(body => body.Sprite.Name == "Ladder" && body.Position.Equals(new Vector2D(2, 8)));
+
+        Assert.IsTrue(pipe.IsClimbable);
+        Assert.AreEqual(ClimbStyle.Shimmy, pipe.ClimbStyle);
+        Assert.IsTrue(rope.IsClimbable);
+        Assert.AreEqual(ClimbStyle.Shimmy, rope.ClimbStyle);
+        Assert.IsTrue(ladder.IsClimbable);
+        Assert.AreEqual(ClimbStyle.Climb, ladder.ClimbStyle);
     }
 
     private static void Grab(Player2D player, ClimbStyle style)

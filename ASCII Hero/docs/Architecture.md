@@ -42,8 +42,14 @@ into C# once per frame.
 - A separate, reusable in-memory lighting mask composites signed black/white adjustments
   after world glyphs and foreground decoration, before the interface. C# supplies
   visible lighting rectangles, gate beams scaled to their displayed opening animation, and
-  animated sprite light cells; canvas interop only rasterizes/composites them. Lighting never
-  changes physics or collision geometry.
+  animated sprite light cells. Gate daylight and emitted sprite light accumulate separately by
+  fractional coverage of whole world character cells before the camera transform and viewport
+  clipping; each cell receives one uniform adjustment. Both strengths combine to remove darkness,
+  but only emitted sprite light adds up to 50% white brightening; gate beams never exceed daylight
+  on their own. C# resolves area overlap and source saturation into non-overlapping signed
+  rectangles. JavaScript only rasterizes those final rectangles into pixels and composites the
+  mask; it owns no lighting rules.
+  Lighting never changes physics or collision geometry.
 - The game renders using a single bundled bitmap font (WebPlus IBM VGA 8x16,
   a CP437 superset with extra Unicode glyphs), scaled to a
   fixed pixel cell size configured in `Global/Settings.ini` (`[Render]

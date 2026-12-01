@@ -107,6 +107,7 @@ public class PhysicsSystem
         }
         player.Velocity = velocity;
 
+        world.TickLights(deltaSeconds);
         IntegrateBodies(world, deltaSeconds);
         if (thrust is not null && resource is { Remaining: <= 0 })
         {

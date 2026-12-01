@@ -43,6 +43,19 @@ Start-up shows a green "Loading..." message throughout: first from `index.html`,
 `Home.razor` mounts) from an overlay in `Home.razor` that stays until `GameLoop.StartAsync`
 has fetched the start-up assets and the menu is ready.
 
+## Asset Reference Pages
+
+Four standalone pages in `ASCII Hero.Client/wwwroot/Assets/Global/` help with
+browsing and designing assets:
+
+- **`SpriteLibrary.htm`** - visual catalog of sprites and their main variants.
+- **`ColorPalette.htm`** - available colors and their codes.
+- **`SoundLibrary.htm`** - sound catalog with playback and temporary parameter editing.
+- **`InterfaceColors.htm`** - interface themes and menu/HUD color examples.
+
+They work offline and are separate from the game runtime. Refresh instructions
+are in [tools/asset-reference](../../tools/asset-reference/README.md).
+
 ## Subsystems
 
 ### Assets
@@ -125,10 +138,11 @@ palettes, materials) from disk/HTTP into in-memory game objects.
   Optional `_light.txt` masks have independent dimensions but strictly matching frame counts;
   spaces/digits decode once into per-frame light strengths. Sprite `[Light] OffsetX/Y` positions
   every clip's mask without changing the character grid or physics footprint.
-- **`EquipmentDefinition` / `ResourceDefinition` / `HealingDefinition` / `ThrustDefinition`** - parse
-  sprite-authored equipment, resources, healing and continuous thrust. Equipment clips are loaded
-  with the sprite; world loading checks player poses. Healing requires a resource; thrust requires
-  equipment and a resource, and a sprite cannot declare both use capabilities.
+- **`EquipmentDefinition` / `ResourceDefinition` / `HealingDefinition` / `ThrustDefinition` / `LightSourceDefinition`** - parse
+  sprite-authored equipment, resources, healing, continuous thrust and toggleable lights. Equipment clips are loaded
+  with the sprite; world loading checks player poses. Healing requires a resource; thrust and light require
+  equipment and a resource. Light additionally requires an empty world clip and active carried family;
+  its `WorldOnClip` loads automatically. The three use capabilities are mutually exclusive.
 - **`SpriteAsset` / `SpriteClip` / `SpriteFrame`** - the in-memory result of
   loading, and the game's one representation of "what a game object looks
   like": a `SpriteAsset` is one named asset (e.g. `Player`, `Ball`) holding
@@ -223,9 +237,10 @@ The live game state and the entity types that make it up.
     by a key `Lock` via `World2D.TryOperateGate` or driven by a
     switch through `Link`). Optional `OpenDirection` changes the animation anchor while the
     authored closed position stays fixed; closing collision and key reach use the closed shape.
-    `LightDirection`/`LightDepth`/`LightStrength` define a beam adjacent to that closed shape,
-    scaled by the currently displayed opening frame in `LightingRenderer`. Both operations check
-    the closed gate shape for solid moving bodies;
+    `LightDirection`/`LightDepth`/`LightStrength` define a beam adjacent to that closed shape;
+    optional `LightAngleTop`/`Bottom` or `LightAngleLeft`/`Right` steer its edges independently.
+    `LightingRenderer` scales it by the currently displayed
+    opening frame. Both operations check the closed gate shape for solid moving bodies;
     `Switch2D.Operate` refuses the whole operation if any linked gate is blocked,
     `Switch2D` (button/lever: toggles, or only turns on if `Latching`, and pushes the
     state to all its `Targets`; operated via `World2D.TryOperateSwitch`),
@@ -288,6 +303,12 @@ The live game state and the entity types that make it up.
 	sets `IsAwaitingSeparation` to prevent immediate pickup. Dropped items draw `DrawLayer.Behind`.
 	These world objects survive cached sub-world transitions. An equipped collectable with
 	thrust consumes resource while action is held; its use sound is queued once at activation.
+	`World2D.TryToggleLight` handles a fresh Action1 press for light-capable equipment.
+	`Collectable2D.IsLightOn` belongs to the item: a drop preserves it, selecting another gear slot
+	extinguishes it, and picking it up into an unselected slot also extinguishes it.
+	`PhysicsSystem.Step` calls `World2D.TickLights` before integration: loose and equipped lit items
+	consume once per simulation substep; queued pickups, hidden inventory items and frozen transitions do not.
+	Depletion extinguishes the light and uses the normal resource retention/drop rules.
 	Refillable depletion retains the item and its restrictions, displaying its facing-specific empty carried clip.
 	Equipment permissions gate movement and select replacement player poses; `Player2D.UpdateAttachedEquipment`
 	selects the carried clip by facing and places it at the player's position. Blank cells in the artwork
@@ -346,9 +367,11 @@ The live game state and the entity types that make it up.
 	at the right moment). `Body2D.ResolveHorizontalFacing(velocityX)` is the
 	one shared rule every horizontally-facing implementer (`Player2D`,
 	`DynamicHazard2D`) derives `Facing.Left`/`Right`/`Idle` from. `Player2D`
-	faces by input intent, except swimming and a jetpack's airborne pose, which
+	faces by input intent, except swimming and thrust equipment's airborne pose, which
 	follow the actual drift via `ResolveDriftFacing` (deadzone
-	`GameDefaults.HorizontalFacingVelocityDeadzone`).
+	`GameDefaults.HorizontalFacingVelocityDeadzone`). The lantern replaces `Jump` with the
+	`Lantern` pose (`Player/Lantern`, `lantern_idle/left/right`), retaining normal jump facing.
+	These independently editable clips start with the regular Jump artwork and colors.
   - `IHazardBody` - damages the player on contact by its `Damage` (default
 	1 = a full bar); the actual damage is applied by
 	`InteractionHandler.OnHazardHit`, which deducts it from
@@ -745,12 +768,22 @@ The live game state and the entity types that make it up.
 - **`LightingArea2D`** - a static, non-collidable `ILinkTarget` in `World2D.Objects`.
   Loaded from `Kind = LightingArea`, with positive Width/Height, signed Lighting and
   optional Link/InitialState; it needs no asset or material. On enables its contribution.
-- **`LightingRenderer` / `LightingFrame` / `LightingRectangle`** - build screen-space
-  area and light rectangles from the current camera view. Gate beams follow the displayed
-  opening frame; sprite light masks follow the active sprite frame, including attached
-  equipment. Placement `Body2D.DimLight` (validated on load, default 0) scales sprite
+- **`LightingRenderer` / `LightingFrame` / `LightingRectangle`** - `BuildOverlay` returns final
+  screen-space lighting rectangles. Internal `BuildFrame` gathers `LightingContributions` in separate
+  area, gate-daylight and emitted sprite-light channels. `Resolve` partitions their edges into
+  non-overlapping regions and combines signed area maxima. Combined daylight/emission strength
+  saturates to remove darkness; separately saturated sprite emission alone adds up to 50% glow.
+  `MaximumLightBrightening` holds the tuning constant in C#. No per-pixel lighting rules run in
+  JavaScript. Gate beams follow the displayed opening frame. Its gate-independent beam helper uses the opening size, direction and
+  two signed outward edge angles to build strips that steer, widen or narrow.
+  A narrowing beam stops when its edges meet. Sprite light masks follow the active sprite frame,
+  including attached equipment. Placement `Body2D.DimLight` (validated on load, default 0) scales sprite
   light contributions by `1 - DimLight / 100`, without modifying shared masks. Fully dimmed
   masks are skipped; gate beams and areas are unaffected.
+  Beam strips and sprite masks use the same fractional-coverage helper with separate daylight
+  and emission world-cell maps. Each contributed cell becomes one uniform rectangle per channel;
+  source coverage uses whole cells before screen conversion and viewport clipping, including
+  partially visible edge cells.
   Contributions are culled by their own extent and clipped to the world and viewport.
   `GameLoop` retains the world-glyph boundary before appending interface glyphs and sends
   it with the lighting frame in all playing/frozen-world modes.
@@ -830,8 +863,9 @@ The live game state and the entity types that make it up.
   `FontHeightPixels` are the final, already-scaled on-screen cell size, not
   measured by the browser), resizes the canvas element to
   `columns/rows * cellSize`, and draws a frame's glyphs and optional lighting frame.
-  `lighting.js` rasterizes area maxima and additive sprite lights into reusable numeric
-  buffers, then converts the final signed percentages into a black/white mask. A reusable
+  `lighting.js` receives only `LightingFrame.Rectangles`, already resolved and non-overlapping.
+  It rounds their bounds to pixels and converts each final signed percentage to black/white RGBA
+  in one reusable pixel buffer, with no area/source accumulation or brightness tuning. A reusable
   offscreen canvas composites it between world and interface glyphs; no world-pixel readback
   is needed. No lighting work is performed when the visible frame has no contributions.
   No other game code talks to JavaScript directly.
@@ -988,8 +1022,9 @@ large jumps after e.g. a tab switch):
    tunneling risk, but the estimate and substep cap do not guarantee prevention.
    Each step runs `PhysicsSystem.Step` (resolves player jump/stance/pose
    input, feeding the player's own force-based ground/climb/hang locomotion,
-   see `IMotorBody` above; applies gravity to affected bodies; and
-   integrates every moving body's position from its accumulated forces) and
+   see `IMotorBody` above; consumes lit portable-light resources once per substep;
+   applies gravity to affected bodies; and integrates every moving body's position
+   from its accumulated forces) and
    then `CollisionSystem.Resolve` (resolves overlaps: moving bodies against
    solid terrain and world bounds, moving bodies against each other,
    hazard/collectable contact - including collector pickups (collectables and
@@ -1055,7 +1090,10 @@ large jumps after e.g. a tab switch):
    Once it has closed, Action1, Action2, Escape and gear ring key edges are re-seeded from
    the held keys and `Playing` resumes. A later fresh Action1 press uses selected healing gear
    to restore only missing health, unless already full; unused resource remains until later use,
-   and a non-refillable item is dropped on depletion. A successful Action2 container drop queues
+   and a non-refillable item is dropped on depletion. A selected portable light instead toggles on a fresh
+   Action1 press (after switch/gate/healing priority); holding or releasing it does not retoggle.
+   Gear-ring and confirmation pauses consume no oil because simulation steps do not run.
+   A successful Action2 container drop queues
    the item's optional `DropSound`; blocked and automatic drops do not. A dev/testing FPS overlay (`InputState.IsFpsToggleKeyDown`, bound to `F`) can be
    toggled on top of the HUD, showing a smoothed frames-per-second reading computed each
    frame from that frame's own raw, unclamped elapsed time (not the fixed

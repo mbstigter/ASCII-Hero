@@ -122,10 +122,12 @@ public sealed class ContainerTests
         InteractionHandler.OnCollected(world, world.Player, fuel);
         Assert.AreEqual(100, pack.Resource.Remaining, 1e-9);
         Assert.IsTrue(world.IsQueuedForRemoval(fuel));
+        Assert.AreEqual("Pickup", Assert.ContainsSingle(world.DrainPendingSounds()));
         pack.Resource.Consume(20);
         InteractionHandler.OnCollected(world, world.Player, fuel);
         Assert.AreEqual(80, pack.Resource.Remaining, 1e-9);
         Assert.AreEqual(1, gear.Count);
+        Assert.IsEmpty(world.DrainPendingSounds());
     }
 
     [TestMethod]
@@ -225,10 +227,10 @@ public sealed class ContainerTests
     [TestMethod]
     public async Task PlacedPacks_AreDynamicAndUsePackMaterial()
     {
-        var (world, jetPack, fuelPack, _) = await LoadAsync();
+        var (world, jetPack, jetFuel, _) = await LoadAsync();
         var healthPack = world.Objects.OfType<Collectable2D>().Single(item => item.Type == CollectableType.Container && item.ContainerGearName == "HealthPack");
         Assert.AreEqual(MotionMode.Dynamic, jetPack.MotionMode);
-        Assert.AreEqual(MotionMode.Dynamic, fuelPack.MotionMode);
+        Assert.AreEqual(MotionMode.Dynamic, jetFuel.MotionMode);
         Assert.AreEqual(MotionMode.Dynamic, healthPack.MotionMode);
         Assert.AreEqual(1.0, jetPack.Density, 1e-9);
         Assert.AreEqual(0.8, healthPack.Friction, 1e-9);

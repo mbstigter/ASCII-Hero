@@ -13,7 +13,11 @@ Assets/
 		Settings.ini
 		ColorPalette.ini
 		ColorPalette.htm
+		SpriteLibrary.htm
 		InterfaceColors.ini
+		InterfaceColors.htm
+		SoundLibrary.ini
+		SoundLibrary.htm
 		MaterialLibrary.ini
 		Worlds.ini
 		Sprites/
@@ -194,9 +198,16 @@ Both offsets are whole world cells, defaulting to zero, relative to the artwork'
 anchor. There are no per-clip or placement overrides. `Span` repeats artwork only;
 a light mask stays anchored once to the object rather than repeating with the tiles.
 Light masks work on fixed, moving and attached sprites, but not UI icons or thumbnails.
-They subtract from lighting areas and brighten toward white where their contribution
-exceeds the darkness, including in otherwise normally lit parts of a world. Lights
-are not blocked by walls; author the masks and placement accordingly.
+Their strength proportionally removes local area darkness and adds a restrained white glow:
+full strength removes all darkness and adds 50% white brightening, including in daylight.
+Lights are not blocked by walls; author the masks and placement accordingly.
+
+Light is resolved onto the world character grid, with one uniform adjustment per world cell.
+A moving mask cell shares its strength among the world cells it overlaps, proportional to area:
+a strength-80 cell halfway across both axes contributes 20 to each of four cells. Neighbouring
+mask cells and independent sources add together before source strength saturates at 100%. Artwork still
+moves freely; the light blends between world cells without snapping the object or cutting
+across individual world cells. Camera scrolling does not change the coverage or brightness.
 
 A placement may set `DimLight = 50` to remove 50% of every sprite light cell's strength.
 The default is 0 (unchanged); 100 emits no sprite light. Values must be finite numbers
@@ -1183,8 +1194,9 @@ supplies remain when their pickup conditions are not met. A placement's own
   (like a missing `Type`). Optional `UseSound = <name>` is played when the key is turned in
   its gate, before the gate's own `OperateSound`. See "Gates, keys and switches" below.
 - `Container` — a resource item; `Gear` names its slot and the sprite's `[Resource]`
-  must declare `Capacity` and `EmptyClip`. Its optional `[Capability.Healing]` or
-  `[Capability.Thrust]` section declares what using it does (see §4.4); thrust also requires `[Equipment]`.
+  must declare `Capacity` and `EmptyClip`. Its optional `[Capability.Healing]`,
+  `[Capability.Thrust]` or `[Capability.Light]` section declares what using it does (see §4.4);
+  thrust and light also require `[Equipment]`.
 
 Each container slot carries one item. A usable container pickup replaces a carried empty
 container in that slot, leaving it at the pickup's position; otherwise another stays in the world. Action2
@@ -1281,28 +1293,55 @@ is 2 cells wide and a closed hatch 1 cell high, both shown in their material's
 character, and they swing open to 6 cells wide / 3 cells high. Set `Material` on the
 placement for a wooden, steel or other door.
 
-A gate may also cast a rectangular light beam without a separate device or sprite. `LightDirection`
-is the beam's travel direction; the beam starts immediately beside the closed doorway, extends
-`LightDepth` cells, spans the closed doorway's height for horizontal beams or width for vertical
-beams, and fades linearly from `LightStrength` at the doorway to zero at its far edge. The beam
-intensity follows the currently displayed gate animation frame while opening, closing or reversing.
-The fade uses one constant-strength strip per world cell: the first strip has full configured
-strength, then each strip reduces it by `LightStrength / LightDepth`; beyond the last strip
-there is no contribution. Without a timed opening animation, light follows the open/closed state.
+A gate may also cast a light beam without a separate device or sprite. `LightDirection`
+is the beam's travel direction; the beam starts immediately beside the closed doorway and extends
+up to `LightDepth` cells along that axis. Its starting cross-section is the closed doorway's height
+for horizontal beams or width for vertical beams. Its brightness fades linearly with depth, while
+its intensity follows the displayed gate animation frame when opening, closing or reversing.
+The fade uses one constant-strength strip per world cell: at depth `d` (0 through `LightDepth - 1`),
+strength is `LightStrength * OpeningProgress * (1 - d / LightDepth)`, where `OpeningProgress` is the
+currently displayed opening fraction from 0 to 1. The last strip still contributes light; beyond
+it there is none. Without a timed opening animation, light follows the open/closed state.
 When `LightDirection` is supplied, both `LightDepth` (a positive integer) and `LightStrength` (a
-finite percentage from 0 to 100) are required. Supplying either without `LightDirection` is an error.
-Omitting all three produces no beam. Like sprite lights, beams reduce darkness and can brighten
-beyond normal daylight. Walls and other objects do not stop the beam or cast shadows: it affects
-its full configured rectangle, even beyond an intervening wall. Choose its direction and depth
-accordingly. `DimLight` does not affect gate beams; use `LightStrength` to adjust their brightness.
+finite percentage from 0 to 100) are required. Optional edge angles steer, widen or narrow the
+beam independently:
+
+- Horizontal beams (`Left`/`Right`): `LightAngleTop` and `LightAngleBottom`.
+- Vertical beams (`Up`/`Down`): `LightAngleLeft` and `LightAngleRight`.
+
+Each defaults to 0 (parallel); positive degrees point that edge outward and negative degrees
+point inward. Edge names refer to world top/bottom/left/right, regardless of travel direction.
+For example, `LightAngleTop = -15` and `LightAngleBottom = 15` slope both edges downward equally,
+steering without changing the beam's height. `LightAngleTop = 15` with `LightAngleBottom = 0`
+spreads upward while keeping the lower edge level.
+Angles must be finite and strictly between -90 and 90 degrees. They assume cells twice as tall
+as wide: a 45-degree edge shifts one row per two columns for horizontal beams, or two columns
+per row for vertical beams. The first strip matches the closed opening; subsequent strips shift,
+widen or narrow. Only cells overlapping these strips receive light; partial edge coverage is
+resolved as described below. Wrong-axis keys are errors even at 0. Narrowing ends the beam when its edges meet; it never reappears beyond the tip.
+Spread changes coverage, not the existing depth-based strength: there is no additional
+energy-conservation dimming. No separate enclosing rectangle needs to be configured.
+
+Like sprite masks, beam strips resolve onto whole world character cells:
+partially covered edge cells receive proportionally weaker light, not a sub-cell boundary.
+Supplying depth, strength or edge angles without `LightDirection` is an error. Only the four
+edge-angle keys listed above are supported; obsolete whole-beam angle and spread keys are rejected.
+Omitting all beam settings produces no beam. Gate beams admit daylight: they reduce darkness
+but add no glow and cannot brighten beyond normal daylight on their own, even where beams overlap.
+Sprite lights can still add glow in a daylight beam. Walls and other objects do not stop the beam or cast shadows:
+it affects its full configured shape, even beyond an intervening wall. Choose its direction,
+depth and edge angles accordingly. `DimLight` does not affect gate beams; use `LightStrength` to adjust
+their brightness.
 
 | Key            | Meaning |
 |----------------|---------|
 | `Link`         | Name shared by a switch and its target. |
 | `OpenDirection` | Gates only. Optional `Left`, `Right`, `Up` or `Down` animation direction; left/up keep the closed right/bottom edge fixed. Omission retains top-left anchoring. |
 | `LightDirection` | Gates only. Optional `Left`, `Right`, `Up` or `Down` direction for a beam beside the closed doorway. Requires `LightDepth` and `LightStrength`. |
-| `LightDepth`   | Gates only. Positive integer beam length in cells. Required with `LightDirection`. |
+| `LightDepth`   | Gates only. Positive integer maximum beam depth along `LightDirection`, in cells; narrowing may end it sooner. Required with `LightDirection`. |
 | `LightStrength` | Gates only. Finite percentage from 0 to 100, strongest beside the closed doorway and fading linearly with depth. Required with `LightDirection`. |
+| `LightAngleTop` / `LightAngleBottom` | Gates with horizontal beams only. Optional edge angles in degrees, strictly between -90 and 90; positive outward, negative inward, default 0. |
+| `LightAngleLeft` / `LightAngleRight` | Gates with vertical beams only. Optional edge angles in degrees, strictly between -90 and 90; positive outward, negative inward, default 0. |
 | `ClipWhenOn`   | Clip shown while on/open. Without it, a gate's timed one-shot `Clip` plays between closed and open endpoints; other objects keep the same clip. |
 | `InitialState` | `On` to start on/open. Default off/closed. |
 | `Latching`     | Switches only. `true`: operating turns it on and it stays on. `false` (default): each operation toggles it. |
@@ -1422,7 +1461,7 @@ Entry = FromCellar
 | Key | Event |
 |-----|-------|
 | `CollectSound` | A typed collectable or throwable is picked up. An untyped collectable is inert. |
-| `UseSound` | A key is used on a gate, a healing container heals the player, a throwable is thrown, or thrust equipment starts firing. |
+| `UseSound` | A key is used on a gate, a healing container heals the player, a portable light toggles on or off, a throwable is thrown, or thrust equipment starts firing. |
 | `DropSound` | A container is successfully dropped with Action2; blocked drops and automatic depletion drops are silent. |
 | `HitSound` | A throwable physically impacts a surface, object or world edge, at or above 1 cell/second closing speed. |
 | `OperateSound` | A switch is operated, or a linked gate, device, flow zone or kinematic object is operated by a switch; a gate also plays it when operated by a key. Timers are silent. |
@@ -1782,12 +1821,21 @@ state at load. On means the signed contribution is active, not necessarily that 
 room is illuminated.
 
 Where areas overlap, the strongest positive value and strongest negative value
-are combined; overlapping darkness does not stack. Sprite light strengths add,
-then subtract from that area contribution. Only the final result is limited to
--100 through 100. For example, 80% darkness and 100% light produce -20% lighting,
-brightening the scene 20% toward white. Switching a light source off removes only
-its light, not the area's darkness. To illuminate a whole dark room with a switch,
-a linked negative area can compensate a permanent positive area of the same size.
+are combined into an area adjustment `A`; overlapping darkness does not stack. Sprite and
+gate-beam strengths add, then saturate at 100%, giving normalized darkness-removal strength `S`
+from 0 to 1. Emitted sprite strengths also sum and saturate independently, giving glow strength `E`.
+The final adjustment is `min(A, 0) + max(A, 0) * (1 - S) - 50 * E`, limited to -100 through 100.
+Gate daylight removes darkness without glow: 80% darkness with 50% gate daylight leaves 40%
+darkness; full gate daylight removes it entirely. Gates have no effect in existing daylight,
+even when their beams overlap. Sprite emission proportionally removes darkness and adds glow
+independently of the ambient level: 80% darkness with 50% emitted light gives 15% darkness;
+full emitted light gives 50% white brightening both there and in daylight.
+At a full-strength mask cell, `DimLight = 50` yields 25% white brightening in daylight and halves
+local darkness before adding that glow. Weaker mask cells contribute proportionally less;
+multiple sources still combine before saturation. Negative areas retain their authored brightening,
+with only emitted sprite glow added on top.
+Switching a source off removes only its light, not the area's darkness. To illuminate a whole
+dark room with a switch, a linked negative area can compensate a permanent positive area of the same size.
 
 Lighting is drawn over the whole world, including foreground decoration, but below
 the HUD, gear ring and messages. The lighting canvas exists only in memory; there
@@ -2031,8 +2079,8 @@ Browser and operating-system shortcuts may intercept some keys.
 
 WASD and the arrows always move, Space always jumps, and Tab always opens the
 gear ring, in addition to the selected preset's bindings. Action1 operates switches and
-key gates, uses healing gear, throws selected gear, and activates held thrust equipment. Action2 drops
-a selected resource item, whether refillable or not. Each effective key must belong to only one gameplay
+key gates, uses healing gear, toggles portable lights, throws selected gear, and activates held
+thrust equipment. Action2 drops a selected resource item, whether refillable or not. Each effective key must belong to only one gameplay
 function; Escape is reserved for cancel/exit. Q is available for a preset to use.
 Enter always confirms menus, even if a preset assigns it to a movement direction
 or the gear wheel; use the other movement keys for menu navigation in that case.
@@ -2071,7 +2119,8 @@ line out switches that gear off everywhere. A `ThrowableObject` names its gear
 with its `Gear` key and can only be picked up when that gear is listed here;
 keys use the gear named `Key`, while each container names its slot with `Gear`.
 Action1 throws selected gear, unlocks a matching gate when `Key` is selected, uses
-selected healing gear when the player is hurt, or activates equipped thrust while held.
+selected healing gear when the player is hurt, toggles an equipped light on a fresh press,
+or activates equipped thrust while held.
 Action2 drops a selected resource item, refillable or not.
 Holding `Tab` opens the gear ring with every listed gear in the order listed here;
 Left/Right moves the highlight, or press `1`-`9` for slots 1-9 (on the number row or
@@ -2172,7 +2221,7 @@ HealthPerResource = 1
 
 `[Capability.Healing]` requires `[Resource]`; `HealthPerResource` is a positive finite number giving health
 restored per resource unit. Full player health is 1. Action1 consumes only enough to restore missing
-health and does nothing at full health or when empty. `[Capability.Healing]` and `[Capability.Thrust]`
+health and does nothing at full health or when empty. Healing, thrust and light capabilities
 cannot be combined on one sprite.
 
 `[Capability.Thrust]` requires both `[Resource]` and `[Equipment]`; both `Acceleration` (cells
@@ -2182,6 +2231,28 @@ movement restrictions remain in effect; a non-refillable item is dropped when de
 A partially fueled final physics step applies proportional thrust. A collectable's optional `UseSound` plays once when thrust starts,
 not continuously while held. Switch/gate operations take priority over thrust for that
 key press. Supplies can refill an Ammo resource, but projectile firing is not implemented.
+
+A toggleable portable light declares:
+
+```ini
+[Capability.Light]
+WorldOnClip = lit
+ConsumptionPerSecond = 1
+```
+
+This requires `[Resource]` with `EmptyClip` and `[Equipment]` with `ActiveClip`.
+`WorldOnClip` is required and loaded automatically; `ConsumptionPerSecond` must be positive
+and finite. Put `_light.txt` masks on the lit world clip and active carried direction variants.
+The placement's `Clip` provides the unlit world artwork; it and the empty/carried-off clips
+should have no mask. The usual facing padding and sprite-wide `[Light] OffsetX/Y` apply.
+A container starts off and full; capacity divided by consumption gives seconds of light.
+Action1 toggles it once per press, after switch/gate interactions; holding or releasing the key
+has no effect. Optional `UseSound` plays on either successful toggle. Dropping preserves its
+lit state, resource and ongoing consumption. Selecting different gear, picking it up into an
+unselected slot, or depletion extinguishes it. Reselection and refill do not relight it.
+Only lit items in the active world's simulation consume resource; gear-ring/menu pauses and
+frozen transitions do not. Dropped lights in cached inactive worlds also pause. Empty items
+follow the normal retention/drop rules. Static fixtures sharing the sprite do not consume resource.
 
 ### 4.5 `Global/SoundLibrary.ini`
 

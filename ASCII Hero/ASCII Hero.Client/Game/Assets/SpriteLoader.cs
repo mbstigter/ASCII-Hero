@@ -36,6 +36,15 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         var resource = ResourceDefinition.Parse(settings, assetName);
         var healing = HealingDefinition.Parse(settings, assetName);
         var thrust = ThrustDefinition.Parse(settings, assetName);
+        var lightSource = LightSourceDefinition.Parse(settings, assetName);
+        if (lightSource is not null && (equipment?.ActiveClip is null || resource?.EmptyClip is null))
+        {
+            throw new FormatException($"Sprite '{assetName}' [Capability.Light] requires [Resource] with EmptyClip and [Equipment] with ActiveClip.");
+        }
+        if (lightSource is not null && (healing is not null || thrust is not null))
+        {
+            throw new FormatException($"Sprite '{assetName}' [Capability.Light] cannot combine with healing or thrust.");
+        }
         if (healing is not null && resource is null)
         {
             throw new FormatException($"Sprite '{assetName}' [Capability.Healing] requires [Resource].");
@@ -50,6 +59,10 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         }
 
         var allClipNames = new List<string>(clipNames);
+        if (lightSource is not null)
+        {
+            allClipNames.Add(lightSource.WorldOnClip);
+        }
         if (resource?.EmptyClip is { } emptyClip)
         {
             allClipNames.Add(emptyClip);
@@ -135,6 +148,7 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
             Resource = resource,
             Healing = healing,
             Thrust = thrust,
+            LightSource = lightSource,
             LightOffsetX = ParseLightOffset(settings, assetName, "OffsetX"),
             LightOffsetY = ParseLightOffset(settings, assetName, "OffsetY"),
             Poses = poses,

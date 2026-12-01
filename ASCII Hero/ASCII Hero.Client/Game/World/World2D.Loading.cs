@@ -447,6 +447,14 @@ public partial class World2D
             }
         }
 
+        foreach (var oldKey in new[] { "LightAngle", "LightSpread", "LightSpreadTop", "LightSpreadBottom", "LightSpreadLeft", "LightSpreadRight" })
+        {
+            if (section.Values.ContainsKey(oldKey))
+            {
+                throw section.Error($"uses obsolete '{oldKey}'; use 'LightAngleTop'/'LightAngleBottom' for horizontal beams or 'LightAngleLeft'/'LightAngleRight' for vertical beams");
+            }
+        }
+
         void RequireSoundKind(string key, bool allowed)
         {
             if (!allowed && section.Text(key) is not null)
@@ -465,6 +473,30 @@ public partial class World2D
         RequireSoundKind("PortalEnteredSound", isPlayer);
         RequireSoundKind("PortalArrivedSound", isPlayer);
 
+        double? BeamAngle(string key)
+        {
+            var text = section.Text(key);
+            if (text is null)
+            {
+                return null;
+            }
+            if (kind != "Gate")
+            {
+                throw section.Error($"is a {kind} and cannot use '{key}'; only a Gate can configure beam edge angles");
+            }
+            if (!IniValueParser.TryParseDouble(text, out var angle) || !double.IsFinite(angle) || angle <= -90 || angle >= 90)
+            {
+                throw section.Error($"requires '{key}' to be a finite number greater than -90 and less than 90 degrees");
+            }
+            return angle;
+        }
+
+        var lightAngleTop = BeamAngle("LightAngleTop");
+        var lightAngleBottom = BeamAngle("LightAngleBottom");
+        var lightAngleLeft = BeamAngle("LightAngleLeft");
+        var lightAngleRight = BeamAngle("LightAngleRight");
+        var hasLightAngles = lightAngleTop is not null || lightAngleBottom is not null || lightAngleLeft is not null || lightAngleRight is not null;
+
         var dimLight = section.FiniteNonNegativeNumber("DimLight") ?? 0;
         if (dimLight > 100)
         {
@@ -474,7 +506,7 @@ public partial class World2D
         var (sprite, clipName, frameIndex, effects) = ResolveSprite(world, section, spriteCache, syntheticSpriteCache);
         var collectableTypeText = section.Text("Type");
         RequireSoundKind("UseSound", kind == "ThrowableObject" ||
-            (kind == "Collectable" && (sprite.Thrust is not null || sprite.Healing is not null
+            (kind == "Collectable" && (sprite.Thrust is not null || sprite.Healing is not null || sprite.LightSource is not null
                 || string.Equals(collectableTypeText, "Key", StringComparison.OrdinalIgnoreCase))));
         RequireSoundKind("DropSound", kind == "Collectable" &&
             string.Equals(collectableTypeText, "Container", StringComparison.OrdinalIgnoreCase));
@@ -527,9 +559,9 @@ public partial class World2D
         }
         if (kind == "Gate")
         {
-            if (lightDirection is null && (lightDepth is not null || lightStrength is not null))
+            if (lightDirection is null && (lightDepth is not null || lightStrength is not null || hasLightAngles))
             {
-                throw section.Error("requires 'LightDirection' when 'LightDepth' or 'LightStrength' is set");
+                throw section.Error("requires 'LightDirection' when depth, strength or edge angles are set");
             }
             if (lightDirection is not null && lightDepth is null)
             {
@@ -542,6 +574,18 @@ public partial class World2D
             if (lightStrength is > 100)
             {
                 throw section.Error("requires 'LightStrength' to be between 0 and 100");
+            }
+            if (lightDirection is { } beamDirection)
+            {
+                var horizontal = beamDirection.X != 0;
+                if (horizontal && (lightAngleLeft is not null || lightAngleRight is not null))
+                {
+                    throw section.Error("requires 'LightAngleTop'/'LightAngleBottom' for horizontal beams, not 'LightAngleLeft'/'LightAngleRight'");
+                }
+                if (!horizontal && (lightAngleTop is not null || lightAngleBottom is not null))
+                {
+                    throw section.Error("requires 'LightAngleLeft'/'LightAngleRight' for vertical beams, not 'LightAngleTop'/'LightAngleBottom'");
+                }
             }
         }
         if (kind != "Collectable" && section.Text("Motion") is not null)
@@ -598,6 +642,10 @@ public partial class World2D
                     LightDirection = lightDirection,
                     LightDepth = lightDepth ?? 0,
                     LightStrength = lightStrength ?? 0,
+                    LightAngleTop = lightAngleTop ?? 0,
+                    LightAngleBottom = lightAngleBottom ?? 0,
+                    LightAngleLeft = lightAngleLeft ?? 0,
+                    LightAngleRight = lightAngleRight ?? 0,
                 });
                 break;
 

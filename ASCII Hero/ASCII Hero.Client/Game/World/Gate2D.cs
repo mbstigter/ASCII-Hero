@@ -26,14 +26,26 @@ public class Gate2D : TwoStateObject2D, ILinkTarget
     /// <summary>Optional direction in which the gate artwork expands. Omitted keeps the authored top-left corner fixed.</summary>
     public Vector2D? OpenDirection { get; set; }
 
-    /// <summary>Direction in which this gate casts its optional rectangular light.</summary>
+    /// <summary>Direction in which this gate admits daylight, removing darkness without adding glow.</summary>
     public Vector2D? LightDirection { get; set; }
 
-    /// <summary>Length in cells of the optional gate light beam.</summary>
+    /// <summary>Maximum axial depth in cells of the optional beam; narrowing may end it sooner.</summary>
     public int LightDepth { get; set; }
 
-    /// <summary>Maximum brightness adjustment of the optional gate light, from 0 to 100.</summary>
+    /// <summary>Source strength at the closed opening, from 0 to 100, before opening progress and depth fade.</summary>
     public double LightStrength { get; set; }
+
+    /// <summary>Horizontal beam's upper edge angle in degrees: positive outward (up), negative inward (down).</summary>
+    public double LightAngleTop { get; set; }
+
+    /// <summary>Horizontal beam's lower edge angle in degrees: positive outward (down), negative inward (up).</summary>
+    public double LightAngleBottom { get; set; }
+
+    /// <summary>Vertical beam's left edge angle in degrees: positive outward (left), negative inward (right).</summary>
+    public double LightAngleLeft { get; set; }
+
+    /// <summary>Vertical beam's right edge angle in degrees: positive outward (right), negative inward (left).</summary>
+    public double LightAngleRight { get; set; }
 
     /// <summary>The authored position of the closed doorway, unchanged as the artwork animates.</summary>
     public Vector2D ClosedPosition => _closedPosition;

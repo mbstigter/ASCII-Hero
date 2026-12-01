@@ -27,7 +27,10 @@ public sealed class RestingStackTests
             world.ApplyPendingRemovals();
         }
 
-        return (world, world.Objects.OfType<DynamicObject2D>().ToList());
+        var crates = world.Objects.OfType<DynamicObject2D>().ToList();
+        Assert.IsGreaterThan(1, crates.Count, "Crates world must provide multiple dynamic bodies.");
+
+        return (world, crates);
     }
 
     [TestMethod]

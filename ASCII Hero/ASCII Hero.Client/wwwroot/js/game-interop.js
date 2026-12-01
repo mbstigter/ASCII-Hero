@@ -166,7 +166,7 @@ export function drawFrame(width, height, cellWidthPixels, cellHeightPixels, back
 }
 
 function drawLighting(width, height, lighting) {
-    if (!lighting || (lighting.areas.length === 0 && lighting.lights.length === 0)) {
+    if (!lighting || lighting.rectangles.length === 0) {
         return;
     }
     if (!lightingCanvas) {
@@ -178,7 +178,7 @@ function drawLighting(width, height, lighting) {
         lightingCanvas.height = height;
         lightingImage = lightingContext.createImageData(width, height);
     }
-    lightingImage.data.set(lightingMask.update(width, height, lighting.areas, lighting.lights));
+    lightingImage.data.set(lightingMask.update(width, height, lighting.rectangles));
     if (lightingMask.bounds) {
         const { left, top, right, bottom } = lightingMask.bounds;
         const maskWidth = right - left;

@@ -21,8 +21,11 @@ public sealed class GlyphBuilderTests
     {
         var palette = await ColorPalette.LoadAsync(new DiskAssetFileProvider(), null);
 
+        var expectedColor = palette.TryGetColor('0');
+
+        Assert.IsNotNull(expectedColor);
         var color = GlyphBuilder.ResolveColor(palette, null, '0', IniValueParser.NoFillColorCode);
 
-        Assert.AreEqual(palette.TryGetColor('0'), color);
+        Assert.AreEqual(expectedColor, color);
     }
 }

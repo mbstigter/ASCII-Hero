@@ -65,16 +65,22 @@ This page is a tour of what the engine lets you build. For exact syntax, see
 - **Shaped, animated lights.** Optional sprite `_light.txt` grids describe circles, beams or other
   shapes independently of visible artwork and collision size. Masks follow the active frame,
   so a flame and its light flicker together, and lights move with loose or carried objects.
+- **Character-grid lighting.** Beams and sprite lights share a world-cell grid. Partial coverage
+  blends brightness across neighbouring cells while artwork and camera movement stay smooth.
 - **Switchable lighting.** Existing switches can enable lighting areas or swap a lamp's off/on
   clips. A source can reveal only part of a dark room without removing the room's darkness.
-- **Daylight through gates.** Doors and hatches can cast rectangular, distance-fading light
-  that brightens and dims with the displayed opening animation. Opening direction and light
+- **Daylight through gates.** Doors and hatches can cast distance-fading light, optionally tilted,
+  widened or narrowed independently at each edge, that brightens and dims with the displayed
+  opening animation. Opening direction and light
   direction are independent; doors can expand left or right, hatches up or down.
 - **Placement dimming.** Reuse the same sprite with `DimLight`: 0 preserves its light masks,
   50 halves every cell's strength, and 100 removes their effect. Gate beams use `LightStrength`.
 - **Predictable blending.** Overlapping darkness uses the strongest value rather than stacking;
-  independent lights add together and can brighten beyond normal daylight. Lighting affects
-  the world, not the HUD or menus. There are no wall shadows or material-based light blocking.
+  gate daylight and sprite emission add together up to full strength to remove local darkness.
+  Only sprite emission adds up to 50% white glow; gate beams alone never exceed daylight.
+  Current oil lanterns are dimmed by 50% for a softer flame, leaving undimmed headroom for brighter
+  lamps. Negative lighting areas retain their authored brightening.
+  Lighting affects the world, not the HUD or menus. There are no wall shadows or material-based light blocking.
 
 ## Object types (`Kind`)
 
@@ -110,6 +116,16 @@ This page is a tour of what the engine lets you build. For exact syntax, see
   The jetpack is refillable, remains carried when empty, and accepts matching fuel supplies. A usable
   jetpack replaces a carried empty one. Action2 drops it at any fill level; it keeps its contents and
   can be picked up again.
+- One portable lantern can be carried, off by default, with two minutes of refillable Oil.
+  Action1 toggles it and Action2 drops it; a lit drop continues burning. Selecting another gear
+  switches it off; reselection or refill does not ignite an extinguished lantern. Refilling an
+  already lit lantern keeps it burning. Empty lanterns remain carried. Walk, jump and climb/shimmy
+  are allowed; crawl, hang, clamber and swim are blocked, including when empty. It is drawn
+  in front of the upright/idle and jumping player, behind climb and shimmy poses.
+  Oil consumption pauses with simulation; the gear icon shows only the fixture.
+  Pickup plays a subtle rising chime; dropping plays the matching reversed pitch sweep.
+  A LampOil can on the right-hand building's roof in Ancient's main world supplies 120 Oil,
+  enough for a full refill. It is collected only when a carried lantern has room, even if unselected.
 - Resource gear is refillable when its sprite's `[Resource]` has a `ResourceType`; otherwise it
   drops automatically when depleted by use. Supplies stay put when no matching carried item has
   room. Drops persist between sub-worlds but reset on a new world selection.
@@ -123,7 +139,8 @@ behind as a permanent "already used" marker, for example a lit checkpoint.
   with the first frame closed and the last frame open. It becomes passable while open and
   uses the closed frame's shape for closing collision, refusing to close over a solid moving object.
   Optional `OpenDirection` changes its expansion anchor; optional `LightDirection`, `LightDepth`
-  and `LightStrength` add a beam beside the closed doorway that follows displayed opening progress.
+  and `LightStrength` add a beam beside the closed doorway that follows displayed opening progress;
+  optional `LightAngleTop`/`Bottom` or `LightAngleLeft`/`Right` steer, widen or narrow its edges.
 - **Keys.** A key carries a `Lock` name and toggles a matching gate when the player selects
   the Key gear and presses Action1 beside it. The key is never used up.
 - **Switches.** A switch drives every gate, device, flow zone, lighting area or kinematic object
@@ -256,7 +273,10 @@ Climbable and hangable surfaces are ordinary terrain objects marked with `Climba
 - **Per-pose footstep sounds.** `[Sounds]` maps a pose (`Walk`, `Crawl`, `Climb`, `Shimmy`, `Hang`,
   `Clamber`, `Swim`) to a sound played on each animation frame step. `JumpStart` plays on
   upward take-off or wall push-off; `Land` plays when the airborne player lands.
-- **Built-in sounds** in the global library include `DiamondPickup`, `RingPickup`,
+- **Pickup cues.** Supplies (including LampOil and JetFuel) share the very subtle `Pickup`
+  sound, with no matching drop sound. Gear items, diamonds and rings retain their distinct
+  pickup cues; checkpoint and world-completion cues are also separate.
+- **Built-in sounds** in the global library include `Pickup`, `DiamondPickup`, `RingPickup`,
   `KeyPickup`, `KeyTurn`, `DoorMove`, `HatchMove`, `ButtonPress`, `LeverPull`, `Checkpoint`, `WorldEnd`, `PlayerHurt`, `PlayerKill`, `HazardKill`, `ThrowableUse`, `Jump`, `Land`, `Step`,
   `SoftStep`, `Grab`, `Splash`, `PortalEnteredWoosh`, `PortalArrivedWoosh`, `MenuMove` and
   `MenuSelect` (subtle sounds for moving through the world selection menu and choosing a world).

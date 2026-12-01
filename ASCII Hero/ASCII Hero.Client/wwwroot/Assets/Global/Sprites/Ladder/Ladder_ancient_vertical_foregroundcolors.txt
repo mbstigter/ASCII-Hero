@@ -1,8 +1,8 @@
-W 8
-WWW
-8 W
-WW8
-W W
-8WW
-W W
-W8W
+X 9
+XXX
+9 X
+XX9
+X X
+9XX
+X X
+X9X

@@ -207,6 +207,7 @@ public class SpriteAsset
     public ResourceDefinition? Resource { get; init; }
     public HealingDefinition? Healing { get; init; }
     public ThrustDefinition? Thrust { get; init; }
+    public LightSourceDefinition? LightSource { get; init; }
 
     /// <summary>Top-left offset of every clip's light mask relative to its artwork, in world cells.</summary>
     public int LightOffsetX { get; init; }

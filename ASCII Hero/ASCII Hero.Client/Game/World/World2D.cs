@@ -363,6 +363,44 @@ public partial class World2D
             && body.CollisionRects.Any(rect => closedRects.Any(rect.Overlaps)));
     }
 
+    /// <summary>Toggles the selected portable light on a fresh Action1 press.</summary>
+    public bool TryToggleLight()
+    {
+        if (Player.EquippedItem is not Collectable2D { Sprite.LightSource: not null } light
+            || light.Resource is not { Remaining: > 0 })
+        {
+            return false;
+        }
+        light.SetLightOn(!light.IsLightOn);
+        Player.UpdateAttachedEquipment();
+        PlaySound(light.UseSoundName);
+        return true;
+    }
+
+    /// <summary>Ticks loose and equipped lights in the active world, including offscreen drops but not hidden inventory.</summary>
+    public void TickLights(double deltaSeconds)
+    {
+        if (PendingTransition != PendingTransition.None)
+        {
+            return;
+        }
+        foreach (var light in Objects.OfType<Collectable2D>())
+        {
+            if (!IsQueuedForRemoval(light))
+            {
+                light.TickLight(deltaSeconds);
+            }
+        }
+        if (Player.EquippedItem is Collectable2D { IsLightOn: true } equipped)
+        {
+            equipped.TickLight(deltaSeconds);
+            if (Player.SelectedGear is { } gear)
+            {
+                DiscardDepletedResource(gear, equipped);
+            }
+        }
+    }
+
     /// <summary>Drops a non-refillable item when its resource has been depleted by use.</summary>
     public void DiscardDepletedResource(Gear2D gear, Collectable2D item)
     {

@@ -27,9 +27,9 @@ public sealed class ContainerArtworkTests
     }
 
     [TestMethod]
-    public async Task FuelPack_HasRequestedArtwork()
+    public async Task JetFuel_HasRequestedArtwork()
     {
-        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("FuelPack", ["default"], null);
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("JetFuel", ["default"], null);
         var frame = sprite.GetClip("default").Frames[0];
         Assert.AreEqual(1, frame.Width);
         Assert.AreEqual(2, frame.Height);

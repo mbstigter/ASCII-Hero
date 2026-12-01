@@ -28,14 +28,15 @@ Built with C# and .NET 10 (Blazor WebAssembly). It needs no server, plugins or i
 Choose a control preset with Up/Down or W/S on the world-selection screen.
 The choice lasts until the page is reloaded.
 
-| Action | Modern (default) | Retro |
-|---|---|---|
-| Move, climb, crouch | `W` `A` `S` `D` | Arrow keys |
-| Jump | `Space` | `Z` |
-| Action (keys, buttons, levers) | `J` | `X` |
-| Gear wheel | `Tab` | `Tab` |
+| Action | Retro (default) | Modern | GTA |
+|---|---|---|---|
+| Move, climb, crouch | Arrow keys | `W` `A` `S` `D` | `W` `A` `S` `D` |
+| Jump | `Z` | `Space` | `Space` |
+| Action1 (interact/use gear, toggle lantern, hold for thrust) | `X` | `J` | `E` |
+| Action2 (drop selected resource gear) | `C` | `K` | `Q` |
+| Gear wheel | `Tab` | `Tab` | `Tab` |
 
-Arrow keys, WASD, Space and Tab also work with either preset. `Enter` confirms
+Arrow keys, WASD, Space and Tab also work with every preset. `Enter` confirms
 menus, and `Escape` opens the Exit Game prompt.
 
 ## Running it locally

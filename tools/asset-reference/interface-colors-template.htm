@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ASCII Hero - Interface Colors</title>
+    <style>
+__COMMON_CSS__
+        .theme-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 20px; margin-bottom: 12px; }
+        .tints { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+        .swatch { border: 1px solid #455264; border-radius: 6px; overflow: hidden; }
+        .color-block { height: 56px; }
+        .tint-info { padding: 8px 10px; }
+        .hex { font: 12px Consolas, monospace; color: #aab4c2; display: block; }
+        #background-color { display: inline-block; width: 18px; height: 18px; border: 1px solid #455264; vertical-align: middle; margin-right: 6px; }
+        .preview-note { margin: 12px 0; }
+        @media (max-width: 700px) { .theme-row { grid-template-columns: minmax(0, 1fr); gap: 12px; } .tint-info { padding: 6px; } }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="brand">ASCII Hero</div>
+        <div class="eyebrow">Asset reference</div>
+        <h1>Interface Colors</h1>
+        <p>Explore the UI's dark, normal and light tints in a small playable-looking preview.</p>
+        <p class="reference-date">Date: __DATE__</p>
+    </header>
+    <main>
+        <p>Menu text, HUD and loading bars use the selected interface theme. Message boxes keep their fixed themes:
+            Green for World Complete, Amber for exit confirmation, Red for Game Over.</p>
+        <p id="defaults"></p>
+        <p id="error" role="alert" hidden></p>
+        <noscript><p>JavaScript is required to draw the embedded VGA previews. No internet connection is required.</p></noscript>
+        <div class="controls">
+            <label>Interface theme <select id="theme"></select></label>
+            <label><input id="animate" type="checkbox"> Animate border glow</label>
+            <button id="reset" type="button">Reset to game default</button>
+            <span id="status" role="status" aria-live="polite"></span>
+        </div>
+        <section class="grid" aria-label="Interface examples">
+            <article class="card">
+                <h2>Menu &amp; HUD</h2>
+                <p class="preview-note">Normal text, light highlights and a selected border. Theme changes here are temporary.</p>
+                <div class="stage"><canvas id="menu" width="544" height="576" role="img" aria-label="Menu and HUD interface theme preview"></canvas></div>
+            </article>
+            <article class="card">
+                <h2>Message box</h2>
+                <div class="controls"><label>Message <select id="message"><option value="Green">World Complete</option><option value="Amber">Exit Game</option><option value="Red">Game Over</option></select></label></div>
+                <p class="preview-note">Text stays at Normal while the border cycles Dark, Normal, Light, Normal every 0.2 seconds.</p>
+                <div class="stage"><canvas id="message-preview" width="544" height="352" role="img" aria-label="Fixed-theme message box preview"></canvas></div>
+                <p class="preview-note muted">Illustrative layouts, not game screenshots. The opening ripple is not simulated. Previews use the game's VGA font at 2x; small screens scale to fit.</p>
+            </article>
+        </section>
+        <section aria-labelledby="tints-title">
+            <h2 id="tints-title">Theme tints</h2>
+            <div id="themes"></div>
+        </section>
+    </main>
+    <footer>Global/InterfaceColors.ini snapshot. These are CSS hex colors for the interface, independent of the sprite ColorPalette.ini.
+        Default Foreground selects a theme; Background is the canvas backdrop unless overridden by a world.
+        Missing tint values use the game's green fallback. Regenerate after editing InterfaceColors.ini.</footer>
+    <script id="interface-data" type="application/json">__DATA__</script>
+    <script>
+        "use strict";
+        const data = JSON.parse(document.getElementById("interface-data").textContent);
+        const themes = new Map(data.themes.map(theme => [theme.name, theme]));
+        const selector = document.getElementById("theme");
+        const animate = document.getElementById("animate");
+        const glyphCache = new Map();
+        let glowStep = 1;
+        let lastStep = -1;
+        let startedAt = 0;
+
+        function node(tag, className, text) {
+            const element = document.createElement(tag);
+            if (className) element.className = className;
+            if (text !== undefined) element.textContent = text;
+            return element;
+        }
+        function drawCanvas(id, rows, boxes, theme) {
+            const canvas = document.getElementById(id);
+            const context = canvas.getContext("2d");
+            context.fillStyle = data.background;
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            function text(value, x, y, color) {
+                for (let i = 0; i < value.length; i++) {
+                    const character = value[i];
+                    const key = character + color;
+                    if (!glyphCache.has(key)) {
+                        const glyph = document.createElement("canvas");
+                        glyph.width = 8; glyph.height = 16;
+                        const gc = glyph.getContext("2d");
+                        gc.font = "16px SpriteVGA";
+                        gc.textBaseline = "top";
+                        gc.fillStyle = color;
+                        gc.fillText(character, 0, 0);
+                        glyphCache.set(key, glyph);
+                    }
+                    context.imageSmoothingEnabled = false;
+                    context.drawImage(glyphCache.get(key), (x + i) * 16, y * 32, 16, 32);
+                }
+            }
+            for (const [x, y, width, height, color] of boxes) {
+                text("\u250c" + "\u2500".repeat(width - 2) + "\u2510", x, y, color);
+                for (let row = 1; row < height - 1; row++) {
+                    text("\u2502", x, y + row, color); text("\u2502", x + width - 1, y + row, color);
+                }
+                text("\u2514" + "\u2500".repeat(width - 2) + "\u2518", x, y + height - 1, color);
+            }
+            for (const [value, x, y, tint] of rows) text(value, x, y, theme[tint]);
+        }
+        function draw() {
+            const theme = themes.get(selector.value);
+            const cycle = ["dark", "normal", "light", "normal"];
+            const border = animate.checked ? cycle[glowStep] : "normal";
+            const selection = animate.checked ? cycle[(glowStep + 2) % 4] : "light";
+            drawCanvas("menu", [
+                ["ASCII Hero", 12, 1, "normal"], ["SELECT WORLD", 3, 3, "light"],
+                ["> Ancient ruins", 5, 6, "normal"], ["  Mountain pass", 5, 9, "dark"], ["  River crossing", 5, 10, "dark"],
+                ["Loading " + "\u2588".repeat(8) + "\u2591".repeat(5), 3, 16, "normal"],
+                ["[Enter] Play", 18, 12, "light"]
+            ], [[1, 0, 32, 18, theme.normal], [3, 5, 28, 3, theme[selection]]], theme);
+            const messageName = document.getElementById("message").value;
+            const messageTheme = themes.get(messageName);
+            const messages = {
+                Green: ["WORLD COMPLETE!", "The next world awaits.", "[Enter] Continue"],
+                Amber: ["EXIT GAME?", "Leave this world?", "[Y] Exit  [N] Stay"],
+                Red: ["GAME OVER!", "Try another adventure.", "[Enter] World select"]
+            };
+            const message = messages[messageName];
+            drawCanvas("message-preview", [
+                [message[0], Math.floor((34 - message[0].length) / 2), 3, "normal"],
+                [message[1], Math.floor((34 - message[1].length) / 2), 5, "normal"],
+                [message[2], Math.floor((34 - message[2].length) / 2), 7, "normal"]
+            ], [[1, 1, 32, 9, messageTheme[border]]], messageTheme);
+            document.getElementById("menu").dataset.theme = theme.name;
+            document.getElementById("message-preview").dataset.theme = messageName;
+            document.getElementById("message-preview").dataset.borderTint = border;
+        }
+        function selectTheme(name) {
+            selector.value = name;
+            document.getElementById("status").textContent = name + (name === data.defaultTheme ? " / game default" : " / preview only");
+            draw();
+        }
+        async function initialize() {
+            await document.fonts.load("16px SpriteVGA");
+            if (!document.fonts.check("16px SpriteVGA")) throw new Error("The embedded VGA font could not load.");
+            for (const theme of data.themes) {
+                const option = node("option", "", theme.name);
+                option.value = theme.name;
+                selector.append(option);
+                const row = node("article", "card theme-row");
+                const heading = node("div");
+                heading.append(node("h3", "", theme.name));
+                if (theme.name === data.defaultTheme) heading.append(node("span", "badge", "Game default"));
+                const usage = { Green: "World Complete", Amber: "Exit confirmation", Red: "Game Over" }[theme.name];
+                if (usage) heading.append(node("span", "badge", usage));
+                const preview = node("button", "", "Preview " + theme.name);
+                preview.type = "button";
+                preview.addEventListener("click", () => selectTheme(theme.name));
+                heading.append(preview);
+                const tints = node("div", "tints");
+                for (const tint of ["dark", "normal", "light"]) {
+                    const swatch = node("div", "swatch");
+                    swatch.dataset.theme = theme.name;
+                    swatch.dataset.tint = tint;
+                    const color = node("div", "color-block");
+                    color.style.backgroundColor = theme[tint];
+                    const info = node("div", "tint-info", tint[0].toUpperCase() + tint.slice(1));
+                    info.append(node("span", "hex", theme[tint]));
+                    swatch.append(color, info);
+                    tints.append(swatch);
+                }
+                row.append(heading, tints);
+                document.getElementById("themes").append(row);
+            }
+            const background = node("span");
+            background.id = "background-color";
+            background.style.backgroundColor = data.background;
+            document.getElementById("defaults").append(background, document.createTextNode("Default Foreground: " + data.defaultTheme + " / Background: " + data.background));
+            for (const stage of document.querySelectorAll(".stage")) stage.style.backgroundColor = data.background;
+            selector.addEventListener("change", () => selectTheme(selector.value));
+            document.getElementById("message").addEventListener("change", draw);
+            animate.addEventListener("change", () => { startedAt = performance.now(); lastStep = -1; glowStep = 1; draw(); });
+            document.getElementById("reset").addEventListener("click", () => { animate.checked = false; selectTheme(data.defaultTheme); });
+            const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+            reducedMotion.addEventListener("change", () => { if (reducedMotion.matches) { animate.checked = false; draw(); } });
+            selectTheme(data.defaultTheme);
+            document.documentElement.dataset.ready = "true";
+            function tick(timestamp) {
+                if (animate.checked && !document.hidden) {
+                    const step = Math.floor((timestamp - startedAt) / (data.glowStepSeconds * 1000)) % 4;
+                    if (step !== lastStep) { glowStep = step; lastStep = step; draw(); }
+                }
+                requestAnimationFrame(tick);
+            }
+            requestAnimationFrame(tick);
+        }
+        initialize().catch(error => {
+            document.getElementById("error").textContent = "Unable to render interface previews: " + error.message;
+            document.getElementById("error").hidden = false;
+            console.error(error);
+        });
+    </script>
+</body>
+</html>

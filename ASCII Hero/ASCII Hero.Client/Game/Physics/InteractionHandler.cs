@@ -399,6 +399,10 @@ public static class InteractionHandler
                         world.Objects.Add(emptyPack);
                     }
                     containerGear.Add(typedCollectable);
+                    if (!ReferenceEquals(carryingPlayer.SelectedGear, containerGear) && typedCollectable.Sprite.LightSource is not null)
+                    {
+                        typedCollectable.SetLightOn(false);
+                    }
                     carryingPlayer.UpdatePose();
                     SpawnEffectIfConfigured(collectable, world, typedCollectable.EffectPersists);
                     world.QueueRemoval(collectable);

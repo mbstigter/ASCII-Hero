@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ASCII Hero - Sound Library</title>
+    <style>
+__COMMON_CSS__
+        #search { width: min(320px, 100%); }
+        .sound-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; }
+        .sound-card h3 { overflow-wrap: anywhere; }
+        dl { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin: 12px 0; font-size: 12px; }
+        dt { color: #8390a1; } dd { margin: 0; text-align: right; }
+        #editor label { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+        #editor input, #editor select { width: 100%; }
+        .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
+        #editor { margin-bottom: 28px; }
+        #status { color: #a6dfb1; }
+        #graphs { margin-top: 16px; max-width: 520px; }
+        #graphs svg { display: block; width: 100%; height: auto; }
+        .category-title { border-bottom: 1px solid #3c4857; padding-bottom: 12px; }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="brand">ASCII Hero</div>
+        <div class="eyebrow">Asset reference</div>
+        <h1>Sound Library</h1>
+        <p>Listen to the game's synthesized effects and try different settings.</p>
+        <p class="reference-date">Date: __DATE__</p>
+    </header>
+    <main>
+        <p>Start quietly. Sounds play only when requested, one at a time. Preview level multiplies the game's master volume;
+            each sound keeps its authored volume. Noise has a random texture, just as in the game.</p>
+        <p id="game-settings"></p>
+        <div class="controls">
+            <label>Find <input id="search" type="search" placeholder="Name, category or waveform..."></label>
+            <label>Category <select id="category"><option value="">All</option></select></label>
+            <label>Preview level <input id="level" type="range" min="0" max="100" value="50"><output id="level-value">50%</output></label>
+            <button id="stop" type="button">Stop</button>
+            <span id="status" role="status" aria-live="polite">Ready - no audio playing</span>
+        </div>
+        <p id="error" role="alert" hidden></p>
+        <noscript><p>JavaScript and Web Audio are needed for playback. No internet connection is required.</p></noscript>
+        <section id="editor" class="card" aria-labelledby="editor-title">
+            <h2 id="editor-title">Sound workbench</h2>
+            <p><span id="selected-name"></span> &middot; Temporary edits only; nothing is written to the INI file.</p>
+            <form id="sound-form">
+                <div class="fields">
+                    <label>Waveform<select id="wave" name="wave"><option>sine</option><option>triangle</option><option>square</option><option>sawtooth</option><option>noise</option></select></label>
+                    <label>Start pitch (Hz)<input id="startFrequency" name="startFrequency" type="number" min="1" step="any" required></label>
+                    <label>End pitch (Hz)<input id="endFrequency" name="endFrequency" type="number" min="1" step="any" required></label>
+                    <label>Duration (s)<input id="durationSeconds" name="durationSeconds" type="number" min="0.01" max="10" step="any" required></label>
+                    <label>Volume (0-1)<input id="volume" name="volume" type="number" min="0" max="1" step="any" required></label>
+                    <label>Attack (s)<input id="attackSeconds" name="attackSeconds" type="number" min="0" max="10" step="any" required></label>
+                    <label>Vibrato (Hz)<input id="vibratoHz" name="vibratoHz" type="number" min="0" max="100" step="any" required></label>
+                </div>
+                <div class="controls">
+                    <button id="play-preview" type="submit">Play edited preview</button>
+                    <button id="reset" type="button">Reset to source</button>
+                    <span class="muted">The workbench limits duration to 10 seconds for auditioning.</span>
+                </div>
+            </form>
+            <div id="graphs" aria-label="Pitch sweep and volume envelope"></div>
+        </section>
+        <p id="summary" role="status" aria-live="polite"></p>
+        <p id="empty" hidden>No matching sounds.</p>
+        <div id="library"></div>
+    </main>
+    <footer>Global/SoundLibrary.ini snapshot. Playback embeds the game's audio.js synthesis, including its exponential pitch sweep,
+        filtered noise, vibrato depth and minimum 2 ms attack. Workbench graphs are schematic. World-specific sound overrides are not included.
+        Previewing is available even when game sound is disabled. Regenerate after changing sounds, Settings.ini or audio.js.</footer>
+    <script id="sound-data" type="application/json">__DATA__</script>
+    <script>
+        "use strict";
+        function createGameAudio() {
+__AUDIO_SOURCE__
+            return {
+                initialize, setSounds, play, dispose,
+                async resume() {
+                    userHasInteracted = true;
+                    if (audioContext.state === "suspended") await audioContext.resume();
+                    if (audioContext.state !== "running") throw new Error("Audio could not start. Check your browser's audio permissions.");
+                },
+                setVolume(value) {
+                    if (masterGain) masterGain.gain.setTargetAtTime(value, audioContext.currentTime, 0.01);
+                }
+            };
+        }
+        const data = JSON.parse(document.getElementById("sound-data").textContent);
+        const audio = createGameAudio();
+        const form = document.getElementById("sound-form");
+        const numericFields = ["startFrequency", "endFrequency", "durationSeconds", "volume", "attackSeconds", "vibratoHz"];
+        const status = document.getElementById("status");
+        const level = document.getElementById("level");
+        let selected = data.sounds[0];
+        let generation = 0;
+        let finishTimer;
+
+        function errorMessage(error) {
+            document.getElementById("error").textContent = "Unable to preview sound: " + error.message;
+            document.getElementById("error").hidden = false;
+            status.textContent = "Preview error";
+            console.error(error);
+        }
+        function node(tag, text, className) {
+            const element = document.createElement(tag);
+            if (text !== undefined) element.textContent = text;
+            if (className) element.className = className;
+            return element;
+        }
+        function stop() {
+            generation++;
+            clearTimeout(finishTimer);
+            audio.dispose();
+            status.textContent = "Stopped";
+        }
+        async function playSound(definition) {
+            stop();
+            const token = generation;
+            document.getElementById("error").hidden = true;
+            try {
+                if (!window.AudioContext && !window.webkitAudioContext) throw new Error("This browser does not support Web Audio.");
+                audio.initialize(data.masterVolume * Number(level.value) / 100);
+                audio.setSounds([definition]);
+                await audio.resume();
+                if (token !== generation) return;
+                if (definition.durationSeconds <= 0 || definition.volume <= 0 || Number(level.value) === 0 || data.masterVolume === 0) {
+                    status.textContent = "Silent - duration or volume is zero";
+                    audio.dispose();
+                    return;
+                }
+                audio.play(definition.name);
+                status.textContent = "Playing: " + definition.name;
+                finishTimer = setTimeout(() => {
+                    if (token !== generation) return;
+                    audio.dispose();
+                    status.textContent = "Finished: " + definition.name;
+                }, definition.durationSeconds * 1000 + 100);
+            } catch (error) {
+                if (token !== generation) return;
+                stop();
+                errorMessage(error);
+            }
+        }
+        function editedSound() {
+            const result = { ...selected, wave: form.elements.wave.value };
+            for (const key of numericFields) result[key] = form.elements[key].valueAsNumber;
+            return result;
+        }
+        function updateGraphs() {
+            if (!form.checkValidity()) return;
+            const sound = editedSound();
+            const attack = Math.min(Math.max(sound.attackSeconds, 0.002), sound.durationSeconds);
+            const peakX = 12 + 476 * attack / sound.durationSeconds;
+            const rising = sound.endFrequency >= sound.startFrequency;
+            document.getElementById("graphs").innerHTML =
+                '<svg viewBox="0 0 500 110" role="img" aria-label="Schematic pitch sweep and volume envelope">' +
+                '<path d="M12 48H488 M12 100H488" stroke="#455264" fill="none"/>' +
+                '<path d="M12 ' + (rising ? 40 : 10) + ' L488 ' + (rising ? 10 : 40) + '" stroke="#91d69d" stroke-width="2"/>' +
+                '<path d="M12 100 L' + peakX + ' ' + (100 - 38 * sound.volume) + ' L488 100" stroke="#8BE3FF" stroke-width="2" fill="none"/>' +
+                '<text x="12" y="60" fill="#aab4c2" font-size="10">Pitch: ' + sound.startFrequency + ' to ' + sound.endFrequency + ' Hz (exponential)</text>' +
+                '<text x="12" y="109" fill="#aab4c2" font-size="10">Gain: attack then fade out / ' + sound.durationSeconds + ' s</text></svg>';
+        }
+        function selectSound(sound) {
+            selected = sound;
+            document.getElementById("selected-name").textContent = sound.name;
+            form.elements.wave.value = sound.wave;
+            for (const key of numericFields) form.elements[key].value = sound[key];
+            updateGraphs();
+        }
+        const entries = [];
+        const categories = [...new Set(data.sounds.map(sound => sound.category))];
+        for (const category of categories) {
+            const option = node("option", category);
+            option.value = category;
+            document.getElementById("category").append(option);
+            const section = node("section");
+            section.append(node("h2", category, "category-title"));
+            const grid = node("div", undefined, "sound-grid");
+            for (const sound of data.sounds.filter(item => item.category === category)) {
+                const card = node("article", undefined, "card sound-card");
+                card.append(node("h3", sound.name));
+                const dl = node("dl");
+                for (const [label, value] of [["Wave", sound.wave], ["Pitch (Hz)", sound.startFrequency + " > " + sound.endFrequency],
+                    ["Duration (s)", sound.durationSeconds], ["Volume", sound.volume], ["Attack (s)", sound.attackSeconds], ["Vibrato (Hz)", sound.vibratoHz]]) {
+                    dl.append(node("dt", label), node("dd", String(value)));
+                }
+                const controls = node("div", undefined, "controls");
+                const play = node("button", "Play");
+                play.type = "button";
+                play.setAttribute("aria-label", "Play " + sound.name);
+                play.addEventListener("click", () => { selectSound(sound); playSound(sound); });
+                const edit = node("button", "Edit");
+                edit.type = "button";
+                edit.setAttribute("aria-label", "Edit " + sound.name);
+                edit.addEventListener("click", () => {
+                    stop(); selectSound(sound); document.getElementById("editor").scrollIntoView({ block: "start" });
+                    document.getElementById("wave").focus({ preventScroll: true });
+                });
+                controls.append(play, edit);
+                card.append(dl, controls);
+                grid.append(card);
+                entries.push({ card, section, sound });
+            }
+            section.append(grid);
+            document.getElementById("library").append(section);
+        }
+        function filter() {
+            const terms = document.getElementById("search").value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+            const category = document.getElementById("category").value;
+            let count = 0;
+            for (const entry of entries) {
+                const text = [entry.sound.name, entry.sound.category, entry.sound.wave].join(" ").toLowerCase();
+                entry.card.hidden = (category && entry.sound.category !== category) || !terms.every(term => text.includes(term));
+                if (!entry.card.hidden) count++;
+            }
+            for (const section of document.querySelectorAll("#library section")) {
+                section.hidden = !entries.some(entry => entry.section === section && !entry.card.hidden);
+            }
+            document.getElementById("summary").textContent = count + " / " + data.sounds.length + " sounds";
+            document.getElementById("empty").hidden = count !== 0;
+        }
+        form.addEventListener("submit", event => { event.preventDefault(); if (form.reportValidity()) playSound(editedSound()); });
+        form.addEventListener("input", updateGraphs);
+        document.getElementById("reset").addEventListener("click", () => { stop(); selectSound(selected); });
+        document.getElementById("stop").addEventListener("click", stop);
+        document.getElementById("search").addEventListener("input", filter);
+        document.getElementById("category").addEventListener("change", filter);
+        level.addEventListener("input", () => {
+            document.getElementById("level-value").textContent = level.value + "%";
+            audio.setVolume(data.masterVolume * Number(level.value) / 100);
+        });
+        window.addEventListener("pagehide", stop);
+        document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
+        document.getElementById("game-settings").textContent = "Game master: " + Math.round(data.masterVolume * 100) + "% / game sound " + (data.enabled ? "enabled" : "disabled") + ".";
+        selectSound(selected);
+        filter();
+        document.documentElement.dataset.ready = "true";
+    </script>
+</body>
+</html>

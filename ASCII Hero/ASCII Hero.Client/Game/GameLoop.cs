@@ -691,7 +691,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
 
     /// <summary>
     /// Handles the once-per-press Action1 key: operates a switch, opens a key gate, uses selected
-    /// healing gear, or throws the selected gear, in that priority order.
+    /// healing gear, toggles a selected light, or throws selected gear, in that priority order.
     /// </summary>
     private void HandleActionKeys()
     {
@@ -704,6 +704,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             && (_world.TryOperateSwitch()
                 || _world.TryOperateGate()
                 || InteractionHandler.TryUseHealing(_world)
+                || _world.TryToggleLight()
                 || _world.TryThrow()))
         {
             _suppressEquipmentAction = true;
@@ -994,7 +995,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     private Task DrawWorldAsync(List<Glyph> glyphs, int worldGlyphCount) =>
         canvasBridge.DrawFrameAsync(_viewportWidthPixels, _viewportHeightPixels, _renderer.CellWidthPixels, _renderer.CellHeightPixels, glyphs,
             backdropColor: CanvasBackdrop,
-            lighting: LightingRenderer.BuildFrame(_world, _camera, _viewportWidthCells, _viewportHeightCells, _renderer.CellWidthPixels, _renderer.CellHeightPixels),
+            lighting: LightingRenderer.BuildOverlay(_world, _camera, _viewportWidthCells, _viewportHeightCells, _renderer.CellWidthPixels, _renderer.CellHeightPixels),
             worldGlyphCount: worldGlyphCount);
 
     /// <summary>The loaded world's <see cref="World2D.InterfaceBackdrop"/> as a color, or null (no panel).</summary>

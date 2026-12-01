@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ASCII Hero - Sprite Library</title>
+    <style>
+        @font-face { font-family: SpriteVGA; src: url(data:font/woff;base64,__FONT__) format("woff"); font-display: block; }
+        :root { color-scheme: dark; --backdrop: #000000; --zoom: 1; }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #111419; color: #e6eaf0; font: 14px/1.5 "Segoe UI", sans-serif; }
+        header, main, footer { max-width: 1680px; margin: auto; padding: 24px 32px; }
+        .brand { color: #00ff00; font: 48px/1 SpriteVGA, monospace; margin-bottom: 20px; }
+        .eyebrow { color: #91d69d; font-size: 11px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
+        h1 { font-size: 32px; letter-spacing: -.04em; margin: 4px 0 8px; }
+        h2 { font-size: 20px; margin: 0; }
+        h3 { font-size: 15px; margin: 0 0 5px; }
+        p { color: #aab4c2; margin: 6px 0; }
+        a { color: #a6dfb1; }
+        .toolbar { position: sticky; top: 0; z-index: 2; background: #181d24f5; border-block: 1px solid #303844; }
+        .tools { max-width: 1680px; margin: auto; padding: 12px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+        input, select, button { font: inherit; }
+        input[type="search"], select { color: #e6eaf0; background: #101419; border: 1px solid #455264; border-radius: 6px; padding: 7px 10px; }
+        input[type="search"] { width: min(320px, 100%); }
+        label { display: inline-flex; align-items: center; gap: 8px; color: #bac4d1; }
+        input[type="checkbox"] { accent-color: #91d69d; }
+        :focus-visible { outline: 2px solid #91d69d; outline-offset: 3px; }
+        #summary { margin-left: auto; color: #aab4c2; font-size: 12px; }
+        nav { max-width: 1680px; margin: auto; padding: 0 32px 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+        nav button { color: #bac4d1; background: #222a34; border: 1px solid #364251; border-radius: 20px; padding: 4px 11px; cursor: pointer; font-size: 12px; }
+        nav button[aria-pressed="true"] { color: #101a12; background: #a6dfb1; border-color: #a6dfb1; }
+        main { padding-top: 8px; }
+        section { margin: 28px 0 40px; }
+        .section-head { display: flex; align-items: baseline; gap: 16px; padding-bottom: 12px; border-bottom: 1px solid #3c4857; }
+        .section-head span { color: #8390a1; font-size: 12px; }
+        .sprite-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 18px; padding: 20px 0; border-bottom: 1px solid #28303b; }
+        .row-heading { padding-top: 8px; overflow-wrap: anywhere; }
+        .asset-path { font: 11px/1.6 Consolas, monospace; color: #8390a1; }
+        .variants { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+        figure { margin: 0; min-width: 122px; max-width: 100%; background: #1a2028; border: 1px solid #303b48; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
+        .stage { min-height: calc(112px * var(--zoom)); min-width: calc(120px * var(--zoom)); padding: 16px; background: var(--backdrop); display: flex; align-items: center; justify-content: center; flex: 1; overflow: auto; }
+        canvas { display: block; image-rendering: pixelated; flex-shrink: 0; }
+        figcaption { padding: 8px 10px; font-size: 11px; color: #bac4d1; }
+        .clip-name { font: 11px Consolas, monospace; color: #e6eaf0; display: block; margin-bottom: 5px; }
+        .frame-control { border: 0; background: none; padding: 0; color: #a6dfb1; cursor: pointer; font-size: 11px; }
+        .dimensions { color: #8390a1; display: block; }
+        [hidden] { display: none !important; }
+        #error { color: #ffb4a9; border: 1px solid #ac5959; padding: 16px; white-space: pre-wrap; }
+        footer { border-top: 1px solid #303844; color: #8390a1; font-size: 12px; }
+        @media (max-width: 700px) {
+            header, main, footer { padding-inline: 16px; }
+            .tools, nav { padding-inline: 16px; }
+            .sprite-row { grid-template-columns: 1fr; gap: 10px; }
+            #summary { margin-left: 0; }
+            .toolbar { position: static; }
+        }
+        @media print {
+            .toolbar { display: none; }
+            body { print-color-adjust: exact; }
+            figure { break-inside: avoid; }
+            .sprite-row { break-inside: avoid; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="brand">ASCII Hero</div>
+        <div class="eyebrow">Asset reference</div>
+        <h1>Sprite Library</h1>
+        <p>Sprites down the page. Main shapes, poses and states side by side.</p>
+        <p class="reference-date">Date: __DATE__</p>
+    </header>
+    <div class="toolbar">
+        <div class="tools">
+            <label>Find <input id="search" type="search" placeholder="Sprite, variant or material..."></label>
+            <label>Size <select id="zoom"><option value="1">1x / native</option><option value="2">2x / game size</option><option value="3">3x</option></select></label>
+            <label>Backdrop <select id="backdrop"><option value="#000000">Black</option><option value="#3A3D45">Charcoal</option><option value="#D9A57E">Sand</option></select></label>
+            <label><input id="animate" type="checkbox"> Animate previews</label>
+            <span id="summary" role="status" aria-live="polite">Loading embedded sprites...</span>
+        </div>
+        <nav id="categories" aria-label="Sprite categories"></nav>
+    </div>
+    <main>
+        <p>Original VGA font and 8 &times; 16 cells. Colors use each cell's palette code, then sprite and material defaults.
+            Ancient gates and pipes use their sandstone material. No world lighting or placement-specific tints.</p>
+        <p>Categories describe the artwork, not behavior: creatures and plants may be harmless or hazardous depending on placement.
+            Carried-gear poses, HUD icons and transient effects are omitted. Click a frame label to step through a clip.</p>
+        <noscript><p>This library needs JavaScript to draw its embedded sprite previews. No network connection is required.</p></noscript>
+        <p id="error" role="alert" hidden></p>
+        <p id="empty" hidden>No matching sprites. Try another name or choose All.</p>
+        <div id="library"></div>
+    </main>
+    <footer>Self-contained visual snapshot of Global/Sprites and MaterialLibrary.ini. Embedded artwork, palette and font work offline;
+        edits to the source assets are not reflected automatically. Material swatches are 8 &times; 3 samples, not separate sprite assets.
+        Movement-driven animation uses a representative preview speed. Light masks and glow-only effects are not shown.</footer>
+    <script id="sprite-data" type="application/json">__SPRITES__</script>
+    <script>
+        "use strict";
+        const data = JSON.parse(document.getElementById("sprite-data").textContent);
+        const search = document.getElementById("search");
+        const animate = document.getElementById("animate");
+        const previews = [];
+        const sections = [];
+        const glyphCache = new Map();
+        let activeCategory = "All";
+
+        function reportError(error) {
+            const element = document.getElementById("error");
+            element.textContent = "Unable to render the sprite library: " + error.message;
+            element.hidden = false;
+            document.getElementById("summary").textContent = "Preview error";
+            console.error(error);
+        }
+
+        function element(tag, className, text) {
+            const node = document.createElement(tag);
+            if (className) node.className = className;
+            if (text !== undefined) node.textContent = text;
+            return node;
+        }
+
+        function draw(preview) {
+            const frame = preview.variant.frames[preview.index];
+            const canvas = preview.canvas;
+            canvas.width = Math.max(1, frame.width * 8);
+            canvas.height = Math.max(1, frame.height * 16);
+            const scale = Number(document.getElementById("zoom").value);
+            canvas.style.width = canvas.width * scale + "px";
+            canvas.style.height = canvas.height * scale + "px";
+            const context = canvas.getContext("2d");
+            for (const [x, y, char, fore, back] of frame.cells) {
+                if (back) {
+                    context.fillStyle = back;
+                    context.fillRect(x * 8, y * 16, 8, 16);
+                }
+                const key = char + fore;
+                if (!glyphCache.has(key)) {
+                    const glyph = document.createElement("canvas");
+                    glyph.width = 8;
+                    glyph.height = 16;
+                    const glyphContext = glyph.getContext("2d");
+                    glyphContext.font = "16px SpriteVGA";
+                    glyphContext.textBaseline = "top";
+                    glyphContext.fillStyle = fore;
+                    glyphContext.fillText(char, 0, 0);
+                    glyphCache.set(key, glyph);
+                }
+                context.drawImage(glyphCache.get(key), x * 8, y * 16);
+            }
+            preview.frameLabel.textContent = "Frame " + (preview.index + 1) + " / " + preview.variant.frames.length;
+            preview.dimensions.textContent = frame.width + " x " + frame.height + " cells";
+        }
+
+        function filter() {
+            const terms = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+            let rowCount = 0;
+            let clipCount = 0;
+            const assets = new Set();
+            for (const section of sections) {
+                let visibleRows = 0;
+                for (const row of section.rows) {
+                    let visibleClips = 0;
+                    for (const preview of row.previews) {
+                        const haystack = [row.data.category, row.data.asset, row.data.name, preview.variant.clip, preview.variant.material].join(" ").toLowerCase();
+                        preview.figure.hidden = (activeCategory !== "All" && row.data.category !== activeCategory) || !terms.every(term => haystack.includes(term));
+                        if (!preview.figure.hidden) visibleClips++;
+                    }
+                    row.element.hidden = visibleClips === 0;
+                    if (visibleClips) {
+                        visibleRows++;
+                        rowCount++;
+                        clipCount += visibleClips;
+                        assets.add(row.data.asset);
+                    }
+                }
+                section.element.hidden = visibleRows === 0;
+            }
+            document.getElementById("empty").hidden = rowCount !== 0;
+            const swatches = assets.delete("MaterialLibrary.ini");
+            document.getElementById("summary").textContent = assets.size + " sprites / " + clipCount + " previews" + (swatches ? " incl. materials" : "");
+            for (const button of document.getElementById("categories").children) {
+                button.setAttribute("aria-pressed", String(button.textContent === activeCategory));
+            }
+        }
+
+        async function initialize() {
+            await document.fonts.load("16px SpriteVGA");
+            if (!document.fonts.check("16px SpriteVGA")) throw new Error("The embedded VGA font could not be loaded.");
+            const categories = [...new Set(data.map(row => row.category))];
+            for (const category of ["All", ...categories]) {
+                const button = element("button", "", category);
+                button.type = "button";
+                button.addEventListener("click", () => { activeCategory = category; filter(); });
+                document.getElementById("categories").append(button);
+            }
+            for (const category of categories) {
+                const section = element("section");
+                const heading = element("div", "section-head");
+                heading.append(element("h2", "", category));
+                const rows = data.filter(row => row.category === category);
+                heading.append(element("span", "", rows.length + " entries"));
+                section.append(heading);
+                const sectionInfo = { element: section, rows: [] };
+                for (const row of rows) {
+                    const rowElement = element("article", "sprite-row");
+                    const rowHeading = element("div", "row-heading");
+                    rowHeading.append(element("h3", "", row.name));
+                    rowHeading.append(element("div", "asset-path", row.asset === "MaterialLibrary.ini" ? row.asset : "Sprites/" + row.asset));
+                    const variants = element("div", "variants");
+                    const rowInfo = { data: row, element: rowElement, previews: [] };
+                    for (const variant of row.variants) {
+                        const figure = element("figure");
+                        const stage = element("div", "stage");
+                        const canvas = element("canvas");
+                        canvas.setAttribute("role", "img");
+                        canvas.setAttribute("aria-label", row.asset + " / " + variant.clip);
+                        canvas.textContent = row.asset + " / " + variant.clip;
+                        stage.append(canvas);
+                        const caption = element("figcaption");
+                        caption.append(element("span", "clip-name", variant.clip));
+                        const dimensions = element("span", "dimensions");
+                        const frameLabel = element(variant.frames.length > 1 ? "button" : "span", variant.frames.length > 1 ? "frame-control" : "dimensions");
+                        const preview = { variant, canvas, figure, dimensions, frameLabel, index: variant.start, direction: 1, elapsed: 0 };
+                        if (variant.frames.length > 1) {
+                            frameLabel.type = "button";
+                            frameLabel.setAttribute("aria-label", "Next frame: " + row.asset + " / " + variant.clip);
+                            frameLabel.addEventListener("click", () => {
+                                animate.checked = false;
+                                preview.index = (preview.index + 1) % variant.frames.length;
+                                draw(preview);
+                            });
+                        }
+                        caption.append(dimensions, frameLabel);
+                        if (variant.material) caption.append(element("span", "dimensions", variant.material));
+                        figure.append(stage, caption);
+                        variants.append(figure);
+                        previews.push(preview);
+                        rowInfo.previews.push(preview);
+                        draw(preview);
+                    }
+                    rowElement.append(rowHeading, variants);
+                    section.append(rowElement);
+                    sectionInfo.rows.push(rowInfo);
+                }
+                sections.push(sectionInfo);
+                document.getElementById("library").append(section);
+            }
+            search.addEventListener("input", filter);
+            document.getElementById("zoom").addEventListener("change", event => {
+                document.documentElement.style.setProperty("--zoom", event.target.value);
+                previews.forEach(draw);
+            });
+            document.getElementById("backdrop").addEventListener("change", event => {
+                document.documentElement.style.setProperty("--backdrop", event.target.value);
+            });
+            if (matchMedia("(prefers-reduced-motion: reduce)").matches) animate.checked = false;
+            filter();
+            document.documentElement.dataset.ready = "true";
+            let last = 0;
+            function tick(timestamp) {
+                const elapsed = Math.min((timestamp - last) / 1000, 0.1);
+                last = timestamp;
+                if (animate.checked && !document.hidden) {
+                    for (const preview of previews) {
+                        const variant = preview.variant;
+                        if (preview.figure.hidden || !variant.animated || variant.frames.length < 2) continue;
+                        const bounds = preview.canvas.getBoundingClientRect();
+                        if (bounds.bottom < 0 || bounds.top > innerHeight) continue;
+                        preview.elapsed += elapsed;
+                        if (preview.elapsed < variant.seconds) continue;
+                        preview.elapsed = 0;
+                        if (variant.mode === "pingpong") {
+                            if (preview.index === variant.frames.length - 1) preview.direction = -1;
+                            if (preview.index === 0) preview.direction = 1;
+                            preview.index += preview.direction;
+                        } else {
+                            preview.index = (preview.index + 1) % variant.frames.length;
+                        }
+                        draw(preview);
+                    }
+                }
+                requestAnimationFrame(tick);
+            }
+            requestAnimationFrame(tick);
+        }
+        initialize().catch(reportError);
+    </script>
+</body>
+</html>

@@ -39,6 +39,36 @@ public class Collectable2D : Body2D, ICollectableBody, IEffectTrigger, IPhysicsB
     public double SupplyAmount { get; set; }
     public string? ContainerGearName { get; set; }
 
+    public bool IsLightOn { get; private set; }
+
+    public void SetLightOn(bool on)
+    {
+        if (Sprite.LightSource is null)
+        {
+            throw new InvalidOperationException("This item has no light capability.");
+        }
+        IsLightOn = on && Resource is { Remaining: > 0 };
+        if (MotionMode != MotionMode.Attached)
+        {
+            ShowWorldClip();
+        }
+    }
+
+    /// <summary>Consumes this item's resource only while lit, whether equipped or loose.</summary>
+    public void TickLight(double deltaSeconds)
+    {
+        if (!IsLightOn || Sprite.LightSource is not { } light)
+        {
+            return;
+        }
+        var resource = Resource ?? throw new InvalidOperationException("Light item has no resource.");
+        resource.Consume(light.ConsumptionPerSecond * deltaSeconds);
+        if (resource.Remaining <= 0)
+        {
+            SetLightOn(false);
+        }
+    }
+
     /// <summary>
     /// What picking this up actually does - see <see cref="CollectableType"/> and the branching in
     /// <see cref="Physics.CollisionSystem.ResolveHazardsAndCollectables"/>. Null means this
@@ -101,6 +131,10 @@ public class Collectable2D : Body2D, ICollectableBody, IEffectTrigger, IPhysicsB
         {
             SetClip(emptyClip);
         }
+        else if (IsLightOn && Sprite.LightSource is { } light)
+        {
+            SetClip(light.WorldOnClip);
+        }
         else if (_worldClipName is not null)
         {
             SetClip(_worldClipName);
@@ -114,6 +148,7 @@ public class Collectable2D : Body2D, ICollectableBody, IEffectTrigger, IPhysicsB
     {
         SetFrame(sprite, clipName, frameIndex, span);
         _worldClipName = clipName;
+        IsLightOn = false;
         Position = position;
         Type = type;
         Resource = sprite.Resource is { } resource ? new ItemResource(resource.Capacity) : null;

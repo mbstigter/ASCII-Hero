@@ -189,6 +189,8 @@ OpenDirection = Left         ; (optional) Left/Right/Up/Down; omission keeps the
 LightDirection = Right       ; (optional) Left/Right/Up/Down beam beside the closed doorway
 LightDepth = 6               ; required with LightDirection; positive beam length in cells
 LightStrength = 80           ; required with LightDirection; finite percentage from 0 to 100
+LightAngleTop = 15           ; (optional) angle the upper edge outward; negative points inward
+LightAngleBottom = 0         ; (optional) keep the lower edge level
 OperateSound = DoorMove      ; (optional) played when operated by a key or switch
 ```
 
@@ -208,8 +210,29 @@ A gate cannot have both `Lock` and `Link`. Omitting `OpenDirection` preserves th
 sprite's top-left anchor: shared doors expand Right and hatches Down. Explicit Left
 keeps the closed right edge fixed; Up keeps the closed bottom edge fixed. No alternate
 sprite or reversed frame order is needed. Opening direction is independent of beam direction.
-Omitting `LightDirection`, `LightDepth` and `LightStrength` produces no light; supplying
-only part of that group is a load error. `DimLight` affects sprite masks, not gate beams.
+Omitting all beam settings produces no light; supplying only part of the required
+`LightDirection`/`LightDepth`/`LightStrength` group is a load error.
+Optional `LightAngleTop`/`LightAngleBottom` apply to horizontal beams; vertical beams instead use
+`LightAngleLeft`/`LightAngleRight`. Each defaults to 0 (parallel), requires a beam and uses degrees:
+positive points that edge outward, negative points inward. All angles must be finite and strictly
+between -90 and 90; wrong-axis keys are load errors. The calculation assumes cells twice as tall as
+wide, so a 45-degree edge shifts one row per two columns horizontally, or two columns per row
+vertically. The first strip remains the opening's size; later strips shift, widen or narrow.
+A narrowing beam stops where its edges meet. Spreading adds no extra dimming beyond the existing
+depth fade. Like sprite masks, light resolves onto world character cells; partial coverage weakens
+edge cells. `DimLight` affects sprite masks, not gate beams.
+
+To steer a horizontal beam downward without widening, use `LightAngleTop = -15` and
+`LightAngleBottom = 15`. To spread only above a floor, use `LightAngleTop = 15` and
+`LightAngleBottom = 0`. For symmetrical spreading below an opening, use:
+
+```ini
+LightDirection = Down
+LightDepth = 10
+LightStrength = 80
+LightAngleLeft = 10
+LightAngleRight = 10
+```
 
 ### 4.3 Switch, toggling
 
@@ -768,13 +791,18 @@ UseSound = HealingUse
 ### 10.7 Resource gear and supplies
 
 A `Container` requires `Gear` naming its slot and sprite `[Resource]` settings with `Capacity`
-and `EmptyClip`; `ResourceType` is optional. `[Capability.Healing]` or `[Capability.Thrust]` on the
-sprite defines its use capability, independently of its slot name. One item fits in the slot; a usable
+and `EmptyClip`; `ResourceType` is optional. `[Capability.Healing]`, `[Capability.Thrust]` or
+`[Capability.Light]` on the sprite defines its use capability, independently of its slot name. One item fits in the slot; a usable
 pickup swaps for a carried empty container in that slot at its pickup position. Action2 drops the selected
 resource item, preserving its contents; optional `DropSound` plays only when that drop succeeds.
 Automatic depletion drops and blocked drops are silent. An item with `ResourceType` remains carried when depleted
 and can be refilled; without it, the item is automatically dropped when depleted by use. Empty
 items can be picked up again after separation without being immediately dropped again.
+A light-capable container starts off; its placement `Clip` supplies the unlit artwork.
+Action1 toggles it while equipped, and optional `UseSound` plays on either toggle. A lit drop
+continues consuming resource; depletion or selecting another gear switches it off. Refilling
+or reselecting does not switch it back on; refilling a lit container does not extinguish it.
+Static fixtures using the same sprite are unaffected.
 One-shot `Resource` pickups require `ResourceType` matching the item's resource type and a
 positive `Amount`. They refill the first matching carried item with room in gear-slot order,
 regardless of selection, discarding excess, and stay in the world if no matching item has room.
@@ -810,8 +838,11 @@ Link = RoomLighting          ; optional: existing switch link; switch On enables
 ```
 
 Overlapping areas use the strongest darkness and strongest brightening, combined.
-Sprite `_light.txt` strengths add and subtract from that result; only the final value
-is limited to -100 through 100. For sprite light masks and offsets, see AssetFormat
+Sprite and gate-beam strengths add up to 100%; their combined strength proportionally
+removes positive area darkness. Only sprite emission, independently saturated at 100%,
+adds at most 50% white brightening. Gate beams alone never exceed daylight. Negative area
+adjustments are preserved; the final value is limited to -100 through 100.
+For sprite light masks and offsets, see AssetFormat
 section 2.1; for the full lighting rules, see section 3.5. A `Device` with off/on clips
 can switch a sprite light source through its existing `Link`, independently of any area.
 
@@ -821,7 +852,7 @@ can switch a sprite light source through its existing `Link`, independently of a
 | --- | --- | --- | --- |
 | Player | Yes (input) | No | Entry, WalkSpeed, CrawlSpeed, FallDamage... |
 | StaticObject | No | No | Span |
-| Gate | No | No | Lock, Link, OpenDirection, LightDirection, LightDepth, LightStrength, ClipWhenOn, InitialState |
+| Gate | No | No | Lock, Link, OpenDirection, LightDirection, LightDepth, LightStrength, LightAngleTop/Bottom/Left/Right, ClipWhenOn, InitialState |
 | Switch | No | No | Link, Latching, ClipWhenOn, InitialState |
 | Device | No | No | Link, Conveyor*, ClipWhenOn, InitialState |
 | FlowZone | No | No | FlowDirection, FlowSpeed, Link |

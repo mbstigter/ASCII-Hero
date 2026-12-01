@@ -192,6 +192,7 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
 
     public EquipmentDefinition? Equipment => EquippedItem?.Sprite.Equipment;
 
+    /// <summary>Transient held-thrust state; toggleable lights retain their state on the item instead.</summary>
     public bool IsEquipmentActive { get; set; }
 
     /// <summary>Whether the attached equipment is drawn in front of the player for the current pose.</summary>
@@ -212,7 +213,7 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
         var isEmpty = item is Collectable2D { Resource.Remaining: <= 0 };
         var clipName = equipment.GetCarriedClipName(
             ResolvedFacing,
-            IsEquipmentActive,
+            item is Collectable2D { Sprite.LightSource: not null } light ? light.IsLightOn : IsEquipmentActive,
             isEmpty ? item.Sprite.Resource?.EmptyClip : null);
         item.SetClip(clipName);
         item.Position = Position;
@@ -249,8 +250,8 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
     }
 
     /// <summary>
-    /// The gear slot the action key uses (throwing an item, operating a gate with a key, or using
-    /// a healing item), shown in the HUD's gear box: the one picked in the gear ring or, until one is
+    /// The gear slot the action key uses (throwing, operating a gate with a key, healing, toggling
+    /// a light or firing thrust equipment), shown in the HUD's gear box: the one picked in the gear ring or, until one is
     /// picked, the first slot; null only without any <see cref="Gear"/>. It stays selected when it
     /// runs empty. Kept across respawns.
     /// </summary>
@@ -264,6 +265,14 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
                 throw new ArgumentException("The selected gear must be one of the player's own gear slots.", nameof(value));
             }
 
+            if (!ReferenceEquals(SelectedGear, value ?? Gear.FirstOrDefault()))
+            {
+                if (SelectedGear?.TryPeek(out var previous) == true && previous is Collectable2D { Sprite.LightSource: not null } light)
+                {
+                    light.SetLightOn(false);
+                }
+                IsEquipmentActive = false;
+            }
             _selectedGear = value;
         }
     }
@@ -418,11 +427,11 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
         if (Equipment?.PoseReplacements.TryGetValue(resolvedPose, out var replacement) == true)
         {
             resolvedPose = replacement;
-            // A replaced airborne pose (flying with a jetpack) has no platform carry to mislead
+            // Thrust equipment's airborne pose has no platform carry to mislead
             // velocity, so like swimming it keeps facing the way it is still drifting after the
             // key is released; pressing a direction always wins, and below the deadzone it
             // faces the viewer.
-            if (MoveIntentX == 0)
+            if (MoveIntentX == 0 && EquippedItem?.Sprite.Thrust is not null)
             {
                 facing = ResolveDriftFacing(fallback: Facing.Idle);
             }

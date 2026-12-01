@@ -19,6 +19,11 @@ not like a pixel-art game with ASCII characters placed on top.
   sequentially — only as many as are actually used need to be defined.
 - The visual grid is a rendering concept only — it does not restrict movement
   or physics (see [Architecture.md](Architecture.md#coordinate-system)).
+- Lighting is uniform within each world character cell. Angled beams and moving lights
+  blend partial coverage into neighbouring cells, keeping the ASCII texture without snapping movement.
+  Open gates admit daylight, reducing darkness without adding glow or exceeding daylight on their own.
+  Emitted sprite light also removes darkness and adds up to 50% white glow at full strength.
+  Oil lanterns use 50% dimming for a softer flame, leaving room for brighter lamps.
 - Sprites and worlds are authored as plain-text ASCII assets; see
   [AssetFormat.md](AssetFormat.md) for the file format reference.
 - Idle characters/objects are not required to be perfectly static: a clip may
@@ -40,6 +45,12 @@ not like a pixel-art game with ASCII characters placed on top.
   fuel supplies refill it, and it remains equipped when empty. Action2 drops it, leaving a recoverable
   pack when fueled or a grey shell when empty. The equipped player can walk and climb but cannot jump,
   crawl, hang, clamber or swim; the player can still fall and be affected by water.
+- One portable lantern can be carried, with two minutes of refillable oil. Action1 toggles it;
+  Action2 drops it, keeping it lit and consuming oil if it was on. Selecting another gear item
+  switches it off; selecting it again does not relight it. Empty lanterns remain carried.
+  Walking, jumping and climbing/shimmying are allowed; crawling, hanging, clambering and swimming
+  are not, including when empty. The lantern is in front while upright (including idle) or jumping,
+  behind while climbing/shimmying. Pauses do not consume oil.
 - One health pack can be carried; it spends only the healing needed. The shipped pack is
   non-refillable and drops automatically when depleted. Empty packs can be picked up and moved,
   or swapped for a usable pack; empty JetPacks can likewise be swapped for usable ones.

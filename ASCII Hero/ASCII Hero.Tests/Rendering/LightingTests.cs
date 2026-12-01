@@ -21,6 +21,11 @@ public sealed class LightingTests
             }
 
             var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal);
+            if (!normalized.Contains(oldValue, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"Override anchor was not found in {relativePath}: {oldValue}");
+            }
+
             return normalized.Replace(oldValue, newValue, StringComparison.Ordinal).Replace("\n", Environment.NewLine, StringComparison.Ordinal);
         }
     }
@@ -120,8 +125,8 @@ public sealed class LightingTests
         foreach (var lantern in lanterns)
         {
             Assert.IsTrue(lantern.IsPassable);
-            Assert.AreEqual(0, lantern.DimLight);
-            Assert.AreEqual(new Vector2D(1, 2), lantern.Size);
+            Assert.AreEqual(50, lantern.DimLight);
+            Assert.AreEqual(new Vector2D(3, 2), lantern.Size);
             Assert.AreEqual('♣', lantern.Frame.Chars[0, 0]);
             Assert.AreEqual('Ī', lantern.Frame.Chars[1, 0]);
             Assert.AreEqual('N', lantern.Frame.Fore[0, 0]);
@@ -168,14 +173,14 @@ public sealed class LightingTests
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld");
         Assert.AreEqual(124, world.WidthCells);
         Assert.IsEmpty(world.Objects.OfType<LightingArea2D>());
-        var lantern = Assert.ContainsSingle(world.Objects.Where(item => item.Sprite.Name == "Lantern"));
+        var lantern = Assert.ContainsSingle(world.Objects.OfType<StaticObject2D>().Where(item => item.Sprite.Name == "Lantern"));
         Assert.AreEqual(new Vector2D(12, 17), lantern.Position);
         Assert.AreEqual("ancient_on", lantern.Clip.Name);
-        Assert.AreEqual(80, lantern.DimLight);
+        Assert.AreEqual(50, lantern.DimLight);
         Assert.IsTrue(lantern.IsPassable);
         Assert.IsNotNull(lantern.Frame.Light);
         var lighting = LightingRenderer.BuildFrame(world, new Camera(), 80, 25, 16, 32);
-        Assert.AreEqual(-20, lighting.Lights.Min(item => item.Lighting), 0.000001);
+        Assert.AreEqual(-50, lighting.Lights.Min(item => item.Lighting), 0.000001);
         var pipe = world.Objects.Single(item => item.Position.X == 31 && item.Position.Y == 5);
         var column = world.Objects.Single(item => item.Position.X == 6 && item.Position.Y == 14);
         var columnBase = world.Objects.Single(item => item.Position.X == 6 && item.Position.Y == 22);
@@ -262,6 +267,8 @@ public sealed class LightingTests
         Assert.AreEqual(new Vector2D(6, 1), hatch.ClosedSize);
         Assert.AreEqual(new Vector2D(0, -1), hatch.OpenDirection);
         Assert.AreEqual(new Vector2D(0, 1), hatch.LightDirection);
+        Assert.AreEqual(15, hatch.LightAngleLeft);
+        Assert.AreEqual(15, hatch.LightAngleRight);
         var roofs = world.Objects.Where(item => item.Sprite.Name == "Floor" && item.Position.Y == 8 && item.Position.X >= 14)
             .OrderBy(item => item.Position.X).ToList();
         Assert.HasCount(2, roofs);
@@ -273,16 +280,27 @@ public sealed class LightingTests
         Assert.IsTrue(button.Operate(world));
         Assert.IsTrue(hatch.AdvanceAnimation(0.25));
         var partial = LightingRenderer.BuildFrame(world, new Camera(), 60, 20, 1, 1);
-        Assert.HasCount(10, partial.Lights);
-        Assert.AreEqual(-40, partial.Lights[0].Lighting);
+        Assert.IsEmpty(partial.Lights);
+        Assert.HasCount(118, partial.Daylight);
+        Assert.AreEqual(-40, partial.Daylight[0].Lighting);
         Assert.IsTrue(hatch.AdvanceAnimation(0.25));
         Assert.AreEqual(new Vector2D(28, 6), hatch.Position);
         var full = LightingRenderer.BuildFrame(world, new Camera(), 60, 20, 1, 1);
-        Assert.AreEqual(new LightingRectangle(28, 9, 6, 1, -80), full.Lights[0]);
-        Assert.AreEqual(18, full.Lights[^1].Y);
+        Assert.AreEqual(new LightingRectangle(28, 9, 1, 1, -80), full.Daylight[0]);
+        Assert.AreEqual(18, full.Daylight[^1].Y);
+        Assert.HasCount(partial.Daylight.Count, full.Daylight);
+        for (var index = 0; index < full.Daylight.Count; index++)
+        {
+            Assert.AreEqual(partial.Daylight[index] with { Lighting = partial.Daylight[index].Lighting * 2 }, full.Daylight[index]);
+        }
+        var lastRow = full.Daylight.Where(light => light.Y == 18).ToList();
+        Assert.HasCount(16, lastRow);
+        Assert.AreEqual(23, lastRow.Min(light => light.X));
+        Assert.AreEqual(39, lastRow.Max(light => light.X + light.Width));
+        Assert.AreEqual(lastRow[0].Lighting, lastRow[^1].Lighting, 1e-9);
         Assert.IsTrue(button.Operate(world));
         hatch.AdvanceAnimation(0.5);
-        Assert.IsEmpty(LightingRenderer.BuildFrame(world, new Camera(), 60, 20, 1, 1).Lights);
+        Assert.IsEmpty(LightingRenderer.BuildFrame(world, new Camera(), 60, 20, 1, 1).Daylight);
         Assert.IsFalse(hatch.IsPassable);
     }
 
@@ -317,7 +335,7 @@ public sealed class LightingTests
 
     [TestMethod]
     [DataRow(14, 16, false)]
-    [DataRow(46, 40, true)]
+    [DataRow(46, 34, true)]
     public async Task AncientRoom_DoorLightFollowsDisplayedOpeningProgress(int doorX, int lightX, bool beamComesFromRight)
     {
         var provider = new DiskAssetFileProvider();
@@ -325,7 +343,7 @@ public sealed class LightingTests
         var door = world.Objects.OfType<Gate2D>().Single(item => item.ClosedPosition.X == doorX);
         var original = await new SpriteLoader(provider).LoadAsync("Door", ["ancient"], "AncientWorld");
         var camera = new Camera();
-        Assert.IsEmpty(LightingRenderer.BuildFrame(world, camera, 60, 20, 16, 32).Lights);
+        Assert.IsEmpty(LightingRenderer.BuildFrame(world, camera, 60, 20, 16, 32).Daylight);
         foreach (var (frame, index) in door.Clip.Frames.Select((frame, index) => (frame, index)))
         {
             var expected = original.GetClip("ancient").Frames[index];
@@ -342,14 +360,16 @@ public sealed class LightingTests
         Assert.AreEqual("Door", door.Sprite.Name);
         Assert.AreEqual(beamComesFromRight ? new Vector2D(1, 0) : new Vector2D(-1, 0), door.OpenDirection);
         Assert.AreEqual(beamComesFromRight ? new Vector2D(-1, 0) : new Vector2D(1, 0), door.LightDirection);
-        Assert.AreEqual(6, door.LightDepth);
+        Assert.AreEqual(12, door.LightDepth);
         Assert.AreEqual(80, door.LightStrength);
+        Assert.AreEqual(-22.5, door.LightAngleTop);
+        Assert.AreEqual(22.5, door.LightAngleBottom);
         var otherDoor = world.Objects.OfType<Gate2D>().Single(item => item != door && item.LockName is not null);
         Assert.IsFalse(otherDoor.IsOn);
 
         door.SetState(true);
         Assert.IsTrue(door.IsPassable);
-        Assert.IsEmpty(LightingRenderer.BuildFrame(world, camera, 60, 20, 16, 32).Lights);
+        Assert.IsEmpty(LightingRenderer.BuildFrame(world, camera, 60, 20, 16, 32).Daylight);
         door.AdvanceAnimation(0.25);
         Assert.AreEqual(0.5, door.OpeningProgress);
         AssertBeam(progress: 0.5);
@@ -367,24 +387,27 @@ public sealed class LightingTests
         AssertBeam(progress: 0.5);
         door.AdvanceAnimation(0.25);
         Assert.AreEqual(0, door.OpeningProgress);
-        Assert.IsEmpty(LightingRenderer.BuildFrame(world, camera, 60, 20, 16, 32).Lights);
+        Assert.IsEmpty(LightingRenderer.BuildFrame(world, camera, 60, 20, 16, 32).Daylight);
         Assert.AreEqual(door.ClosedPosition, door.Position);
 
         void AssertBeam(double progress)
         {
-            var lights = LightingRenderer.BuildFrame(world, camera, 60, 20, 16, 32).Lights;
-            Assert.HasCount(6, lights);
-            var byColumn = lights.ToDictionary(rectangle => (int)(rectangle.X / 16));
-            for (var col = 0; col < 6; col++)
+            var lights = LightingRenderer.BuildFrame(world, camera, 60, 20, 16, 32).Daylight;
+            Assert.HasCount(98, lights);
+            var byCell = lights.ToDictionary(rectangle => (rectangle.X / 16, rectangle.Y / 32));
+            for (var col = 0; col < door.LightDepth; col++)
             {
-                var cellFromDoor = beamComesFromRight ? 5 - col : col;
-                var expectedStrength = -80 * progress * (1 - cellFromDoor / 6.0);
-                var rectangle = byColumn[lightX + col];
-                Assert.AreEqual((lightX + col) * 16, rectangle.X);
-                Assert.AreEqual(11 * 32, rectangle.Y);
-                Assert.AreEqual(16, rectangle.Width);
-                Assert.AreEqual(8 * 32, rectangle.Height);
-                Assert.AreEqual(expectedStrength, rectangle.Lighting, 1e-9);
+                var cellFromDoor = beamComesFromRight ? door.LightDepth - 1 - col : col;
+                var top = 11 + cellFromDoor * 0.2071067811865475;
+                var expectedStrength = -80 * progress * (1 - cellFromDoor / (double)door.LightDepth);
+                for (var row = (int)Math.Floor(top); row < Math.Min(20, Math.Ceiling(top + 8)); row++)
+                {
+                    var coverage = Math.Min(row + 1, top + 8) - Math.Max(row, top);
+                    var rectangle = byCell[(lightX + col, row)];
+                    Assert.AreEqual(16, rectangle.Width);
+                    Assert.AreEqual(32, rectangle.Height);
+                    Assert.AreEqual(expectedStrength * coverage, rectangle.Lighting, 1e-9);
+                }
             }
         }
     }
@@ -398,29 +421,33 @@ public sealed class LightingTests
         door.SetState(true);
         door.AdvanceAnimation(0.25);
         Assert.AreEqual(0.5, door.OpeningProgress);
-        var halfwayOpen = LightingRenderer.BuildFrame(world, camera, 60, 20, 16, 32).Lights.ToArray();
+        var halfwayOpen = LightingRenderer.BuildFrame(world, camera, 60, 20, 16, 32).Daylight.ToArray();
 
         door.SetState(false);
-        CollectionAssert.AreEqual(halfwayOpen, LightingRenderer.BuildFrame(world, camera, 60, 20, 16, 32).Lights.ToArray());
+        CollectionAssert.AreEqual(halfwayOpen, LightingRenderer.BuildFrame(world, camera, 60, 20, 16, 32).Daylight.ToArray());
         door.SetState(true);
-        CollectionAssert.AreEqual(halfwayOpen, LightingRenderer.BuildFrame(world, camera, 60, 20, 16, 32).Lights.ToArray());
+        CollectionAssert.AreEqual(halfwayOpen, LightingRenderer.BuildFrame(world, camera, 60, 20, 16, 32).Daylight.ToArray());
         door.AdvanceAnimation(0.25);
         Assert.AreEqual(1, door.OpeningProgress);
 
         door.SetState(false);
         door.AdvanceAnimation(0.25);
         Assert.AreEqual(0.5, door.OpeningProgress);
-        var halfwayClosed = LightingRenderer.BuildFrame(world, camera, 60, 20, 16, 32).Lights.ToArray();
+        var halfwayClosed = LightingRenderer.BuildFrame(world, camera, 60, 20, 16, 32).Daylight.ToArray();
         door.SetState(true);
-        CollectionAssert.AreEqual(halfwayClosed, LightingRenderer.BuildFrame(world, camera, 60, 20, 16, 32).Lights.ToArray());
+        CollectionAssert.AreEqual(halfwayClosed, LightingRenderer.BuildFrame(world, camera, 60, 20, 16, 32).Daylight.ToArray());
         door.AdvanceAnimation(0.25);
         Assert.AreEqual(1, door.OpeningProgress);
     }
 
     [TestMethod]
-    [DataRow("Up", 9)]
-    [DataRow("Down", 11)]
-    public async Task Gate_VerticalLightBeamSpansClosedDoorWidth(string direction, int firstBeamRow)
+    [DataRow("Up", 9, 0)]
+    [DataRow("Down", 11, 0)]
+    [DataRow("Up", 9, 45)]
+    [DataRow("Down", 11, 45)]
+    [DataRow("Up", 9, -45)]
+    [DataRow("Down", 11, -45)]
+    public async Task Gate_VerticalLightBeamSpansClosedDoorWidth(string direction, int firstBeamRow, double angle)
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "DoorsAndHatches");
         world.Objects.Clear();
@@ -432,6 +459,8 @@ public sealed class LightingTests
             LightDirection = vector,
             LightDepth = 2,
             LightStrength = 100,
+            LightAngleLeft = -angle,
+            LightAngleRight = angle,
         };
         gate.SpawnTwoState(sprite, "default", null, initialOn: false, position: new Vector2D(10, 10), span: 8);
         var closedSize = gate.ClosedSize;
@@ -439,29 +468,251 @@ public sealed class LightingTests
         gate.AdvanceAnimation(0.25);
         world.Objects.Add(gate);
 
-        var lights = LightingRenderer.BuildFrame(world, new Camera(), 60, 20, 16, 32).Lights;
-        Assert.HasCount(2, lights);
+        var lights = LightingRenderer.BuildFrame(world, new Camera(), 60, 20, 16, 32).Daylight;
+        Assert.HasCount(16, lights);
+        var byCell = lights.ToDictionary(rectangle => (rectangle.X / 16, rectangle.Y / 32));
         for (var depth = 0; depth < 2; depth++)
         {
-            Assert.AreEqual(10 * 16, lights[depth].X);
+            var firstColumn = 10 + depth * (angle / 45) * 2;
             var beamRow = direction == "Up" ? firstBeamRow - depth : firstBeamRow + depth;
-            Assert.AreEqual(beamRow * 32, lights[depth].Y);
-            Assert.AreEqual(closedSize.X * 16, lights[depth].Width);
-            Assert.AreEqual(32, lights[depth].Height);
-            Assert.AreEqual(-50 * (1 - depth / 2.0), lights[depth].Lighting);
+            for (var col = 0; col < closedSize.X; col++)
+            {
+                var rectangle = byCell[(firstColumn + col, beamRow)];
+                Assert.AreEqual(16, rectangle.Width);
+                Assert.AreEqual(32, rectangle.Height);
+                Assert.AreEqual(-50 * (1 - depth / 2.0), rectangle.Lighting, 1e-9);
+            }
         }
+    }
+
+    [TestMethod]
+    [DataRow(1, 0)]
+    [DataRow(-1, 0)]
+    [DataRow(1, 45)]
+    [DataRow(-1, 45)]
+    [DataRow(1, -45)]
+    [DataRow(-1, -45)]
+    public async Task Gate_HorizontalLightBeamAnglesIndependentlyOfDirection(int direction, double angle)
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld", subWorld: 1);
+        world.Objects.Clear();
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Door", ["ancient"], "AncientWorld");
+        var gate = new Gate2D { LightDirection = new Vector2D(direction, 0), LightDepth = 3, LightStrength = 80, LightAngleTop = -angle, LightAngleBottom = angle };
+        gate.SpawnTwoState(sprite, "ancient", null, initialOn: true, position: new Vector2D(20, 5), span: 8);
+        world.Objects.Add(gate);
+
+        var lights = LightingRenderer.BuildFrame(world, new Camera(), 60, 20, 16, 32).Daylight;
+        Assert.HasCount(angle == 0 ? 24 : 25, lights);
+        var byCell = lights.ToDictionary(rectangle => (rectangle.X / 16, rectangle.Y / 32));
+        for (var depth = 0; depth < 3; depth++)
+        {
+            var firstColumn = direction > 0 ? 20 + gate.ClosedSize.X : 19;
+            var top = 5 + depth * (angle / 45) / 2;
+            var firstRow = (int)Math.Floor(top);
+            var lastRow = (int)Math.Ceiling(top + 8);
+            for (var row = firstRow; row < lastRow; row++)
+            {
+                var coverage = Math.Min(row + 1, top + 8) - Math.Max(row, top);
+                var rectangle = byCell[(firstColumn + direction * depth, row)];
+                Assert.AreEqual(16, rectangle.Width);
+                Assert.AreEqual(32, rectangle.Height);
+                Assert.AreEqual(-80 * (1 - depth / 3.0) * coverage, rectangle.Lighting, 1e-9);
+            }
+        }
+    }
+
+    [TestMethod]
+    public async Task Gate_AngledLightClipsAtWorldEdge()
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld", subWorld: 1);
+        world.Objects.Clear();
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Door", ["ancient"], "AncientWorld");
+        var gate = new Gate2D { LightDirection = new Vector2D(1, 0), LightDepth = 3, LightStrength = 80, LightAngleTop = -45, LightAngleBottom = 45 };
+        gate.SpawnTwoState(sprite, "ancient", null, initialOn: true, position: new Vector2D(20, 17), span: 8);
+        world.Objects.Add(gate);
+
+        var lights = LightingRenderer.BuildFrame(world, new Camera(), 60, 20, 16, 32).Daylight;
+        Assert.HasCount(8, lights);
+        var byCell = lights.ToDictionary(rectangle => (rectangle.X / 16, rectangle.Y / 32));
+        for (var depth = 0; depth < 3; depth++)
+        {
+            for (var row = depth == 2 ? 18 : 17; row < 20; row++)
+            {
+                var rectangle = byCell[(22 + depth, row)];
+                var coverage = depth == 1 && row == 17 ? 0.5 : 1;
+                Assert.AreEqual(16, rectangle.Width);
+                Assert.AreEqual(32, rectangle.Height);
+                Assert.AreEqual(-80 * (1 - depth / 3.0) * coverage, rectangle.Lighting, 1e-9);
+            }
+        }
+    }
+
+    [TestMethod]
+    [DataRow(1, 0, 45, 45, -1, 1)]
+    [DataRow(-1, 0, 45, 45, -1, 1)]
+    [DataRow(0, 1, 45, 45, -1, 1)]
+    [DataRow(0, -1, 45, 45, -1, 1)]
+    [DataRow(1, 0, 45, 0, -1, 0)]
+    [DataRow(-1, 0, 0, 45, 0, 1)]
+    [DataRow(0, 1, 45, 0, -1, 0)]
+    [DataRow(0, -1, 0, 45, 0, 1)]
+    [DataRow(1, 0, -45, -45, 1, -1)]
+    [DataRow(-1, 0, -45, 0, 1, 0)]
+    [DataRow(0, 1, -45, -45, 1, -1)]
+    [DataRow(0, -1, 0, -45, 0, -1)]
+    public async Task Gate_EdgeAnglesControlEachSideIndependently(int directionX, int directionY,
+        double firstAngle, double secondAngle, double firstSlope, double secondSlope)
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld", subWorld: 1);
+        world.Objects.Clear();
+        var horizontal = directionX != 0;
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync(
+            horizontal ? "Door" : "Hatch", ["ancient"], "AncientWorld");
+        var gate = new Gate2D
+        {
+            LightDirection = new Vector2D(directionX, directionY),
+            LightDepth = 3,
+            LightStrength = 80,
+            LightAngleTop = horizontal ? firstAngle : 0,
+            LightAngleBottom = horizontal ? secondAngle : 0,
+            LightAngleLeft = horizontal ? 0 : firstAngle,
+            LightAngleRight = horizontal ? 0 : secondAngle,
+        };
+        gate.SpawnTwoState(sprite, "ancient", null, initialOn: true, position: new Vector2D(20, 10), span: 8);
+        world.Objects.Add(gate);
+
+        var actual = LightingRenderer.BuildFrame(world, new Camera(), 60, 20, 1, 1).Daylight
+            .ToDictionary(rectangle => (rectangle.X, rectangle.Y));
+        var expectedCount = 0;
+        for (var depth = 0; depth < 3; depth++)
+        {
+            var scale = horizontal ? 0.5 : 2;
+            var start = (horizontal ? 10 : 20) + depth * firstSlope * scale;
+            var end = (horizontal ? 18 : 26) + depth * secondSlope * scale;
+            if (end <= start)
+            {
+                break;
+            }
+            for (var cell = (int)Math.Floor(start); cell < Math.Ceiling(end); cell++)
+            {
+                var coverage = Math.Min(cell + 1, end) - Math.Max(cell, start);
+                var x = horizontal ? (directionX > 0 ? 22 : 19) + directionX * depth : cell;
+                var y = horizontal ? cell : (directionY > 0 ? 11 : 9) + directionY * depth;
+                var rectangle = actual[(x, y)];
+                Assert.AreEqual(1, rectangle.Width);
+                Assert.AreEqual(1, rectangle.Height);
+                Assert.AreEqual(-80 * (1 - depth / 3.0) * coverage, rectangle.Lighting, 1e-9);
+                expectedCount++;
+            }
+        }
+        Assert.HasCount(expectedCount, actual);
+    }
+
+    [TestMethod]
+    public async Task Gate_NarrowingStopsAtTheTipWithoutReappearing()
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld", subWorld: 1);
+        world.Objects.Clear();
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Hatch", ["ancient"], "AncientWorld");
+        var gate = new Gate2D
+        {
+            LightDirection = new Vector2D(0, 1), LightDepth = 8, LightStrength = 80,
+            LightAngleLeft = -45, LightAngleRight = -45,
+        };
+        gate.SpawnTwoState(sprite, "ancient", null, initialOn: true, position: new Vector2D(20, 5), span: 6);
+        world.Objects.Add(gate);
+        var lights = LightingRenderer.BuildFrame(world, new Camera(), 60, 20, 1, 1).Daylight;
+        Assert.HasCount(8, lights);
+        Assert.AreEqual(6, lights.Min(rectangle => rectangle.Y));
+        Assert.AreEqual(7, lights.Max(rectangle => rectangle.Y));
+        Assert.AreEqual(-620, lights.Sum(rectangle => rectangle.Lighting), 1e-9);
+    }
+
+    [TestMethod]
+    [DataRow("LightAngleTop", "NaN", "Right", "LightAngleTop")]
+    [DataRow("LightAngleBottom", "Infinity", "Right", "LightAngleBottom")]
+    [DataRow("LightAngleLeft", "90", "Down", "LightAngleLeft")]
+    [DataRow("LightAngleRight", "-90", "Up", "LightAngleRight")]
+    [DataRow("LightAngleTop", "nope", "Right", "LightAngleTop")]
+    [DataRow("LightAngleLeft", "0", "Right", "LightAngleLeft")]
+    [DataRow("LightAngleRight", "10", "Left", "LightAngleRight")]
+    [DataRow("LightAngleTop", "0", "Down", "LightAngleTop")]
+    [DataRow("LightAngleBottom", "10", "Up", "LightAngleBottom")]
+    public async Task Gate_InvalidEdgeAngle_IsRejected(string key, string value, string direction, string expectedOption)
+    {
+        const string original = "LightDirection = Right\nLightDepth = 12\nLightStrength = 80\nLightAngleTop = -22.5\nLightAngleBottom = 22.5";
+        var options = $"LightDirection = {direction}\nLightDepth = 6\nLightStrength = 80\n{key} = {value}";
+        var error = await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(
+            new AreaOverrideProvider(original, options), "AncientWorld", subWorld: 1));
+        Assert.Contains(expectedOption, error.Message);
+    }
+
+    [TestMethod]
+    [DataRow("LightAngleTop")]
+    [DataRow("LightAngleBottom")]
+    [DataRow("LightAngleLeft")]
+    [DataRow("LightAngleRight")]
+    public async Task Gate_EdgeAngleRequiresABeam(string key)
+    {
+        const string original = "LightDirection = Right\nLightDepth = 12\nLightStrength = 80\nLightAngleTop = -22.5\nLightAngleBottom = 22.5";
+        var error = await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(
+            new AreaOverrideProvider(original, $"{key} = 10"), "AncientWorld", subWorld: 1));
+        Assert.Contains("LightDirection", error.Message);
+    }
+
+    [TestMethod]
+    [DataRow("LightAngleTop")]
+    [DataRow("LightAngleBottom")]
+    [DataRow("LightAngleLeft")]
+    [DataRow("LightAngleRight")]
+    public async Task EdgeAngle_OnNonGate_IsRejected(string key)
+    {
+        const string original = "Kind = StaticObject\nSpan = 6";
+        var error = await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(
+            new AreaOverrideProvider(original, $"{original}\n{key} = 10"), "AncientWorld", subWorld: 1));
+        Assert.Contains(key, error.Message);
+        Assert.Contains("LadderPlatform", error.Message);
+    }
+
+    [TestMethod]
+    [DataRow("-22.5", -22.5)]
+    [DataRow("0", 0)]
+    [DataRow("89.5", 89.5)]
+    public async Task Gate_EdgeAngleAcceptsFiniteSignedDegrees(string text, double expected)
+    {
+        var world = await World2D.LoadAsync(new AreaOverrideProvider("LightAngleBottom = 22.5", $"LightAngleBottom = {text}"),
+            "AncientWorld", subWorld: 1);
+        var door = world.Objects.OfType<Gate2D>().Single(item => item.LockName == "LockLeft");
+        Assert.AreEqual(expected, door.LightAngleBottom);
+    }
+
+    [TestMethod]
+    [DataRow("LightAngle")]
+    [DataRow("LightSpread")]
+    [DataRow("LightSpreadTop")]
+    [DataRow("LightSpreadBottom")]
+    [DataRow("LightSpreadLeft")]
+    [DataRow("LightSpreadRight")]
+    public async Task Gate_ObsoleteLightOptions_AreRejectedWithReplacementGuidance(string key)
+    {
+        var error = await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(
+            new AreaOverrideProvider("Lock = LockLeft", $"Lock = LockLeft\n{key} = 10"), "AncientWorld", subWorld: 1));
+        Assert.Contains(key, error.Message);
+        Assert.Contains("obsolete", error.Message);
+        Assert.Contains("LightAngleTop", error.Message);
+        Assert.Contains("LightAngleLeft", error.Message);
     }
 
     [TestMethod]
     public async Task AncientRoom_InitiallyOpenGateStartsWithFullLightBeam()
     {
-        const string gateSettings = "Lock = LockLeft\nOpenDirection = Left\nLightDirection = Right\nLightDepth = 6\nLightStrength = 80\nOperateSound = DoorMove";
+        const string gateSettings = "Lock = LockLeft\nOpenDirection = Left\nLightDirection = Right\nLightDepth = 12\nLightStrength = 80\nLightAngleTop = -22.5\nLightAngleBottom = 22.5\nOperateSound = DoorMove";
         var world = await World2D.LoadAsync(new AreaOverrideProvider(gateSettings,
-            "Lock = LockLeft\nOpenDirection = Left\nLightDirection = Right\nLightDepth = 6\nLightStrength = 80\nInitialState = On\nOperateSound = DoorMove"), "AncientWorld", subWorld: 1);
+            "Lock = LockLeft\nOpenDirection = Left\nLightDirection = Right\nLightDepth = 12\nLightStrength = 80\nLightAngleTop = -22.5\nLightAngleBottom = 22.5\nInitialState = On\nOperateSound = DoorMove"), "AncientWorld", subWorld: 1);
         var door = world.Objects.OfType<Gate2D>().Single(item => item.LockName == "LockLeft");
         Assert.IsTrue(door.IsOn);
         Assert.AreEqual(1, door.OpeningProgress);
-        Assert.HasCount(6, LightingRenderer.BuildFrame(world, new Camera(), 60, 20, 16, 32).Lights);
+        Assert.HasCount(98, LightingRenderer.BuildFrame(world, new Camera(), 60, 20, 16, 32).Daylight);
     }
 
     [TestMethod]
@@ -476,7 +727,7 @@ public sealed class LightingTests
     [DataRow("OpenDirection = Northeast", "OpenDirection")]
     public async Task Gate_DirectionalLightOptionsRequireValidValues(string options, string expectedOption)
     {
-        const string originalSettings = "Lock = LockLeft\nOpenDirection = Left\nLightDirection = Right\nLightDepth = 6\nLightStrength = 80\nOperateSound = DoorMove";
+        const string originalSettings = "Lock = LockLeft\nOpenDirection = Left\nLightDirection = Right\nLightDepth = 12\nLightStrength = 80\nLightAngleTop = -22.5\nLightAngleBottom = 22.5\nOperateSound = DoorMove";
         var replacement = $"Lock = LockLeft\n{options}\nOperateSound = DoorMove";
         var error = await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(
             new AreaOverrideProvider(originalSettings, replacement), "AncientWorld", subWorld: 1));
@@ -490,6 +741,7 @@ public sealed class LightingTests
         var pack = world.Objects.OfType<Collectable2D>().First(item => item.ContainerGearName == "JetPack");
         InteractionHandler.OnCollected(world, world.Player, pack);
         world.ApplyPendingRemovals();
+        world.Objects.RemoveAll(body => body != world.Player);
         Assert.IsTrue(world.Player.TrySelectGear(world.Player.FindGear("JetPack")!));
         var camera = new Camera();
         var frame = LightingRenderer.BuildFrame(world, camera, 80, 25, 16, 32);
@@ -522,6 +774,87 @@ public sealed class LightingTests
     }
 
     [TestMethod]
+    [DataRow(0.0, 0.0, 1)]
+    [DataRow(0.5, 0.0, 2)]
+    [DataRow(0.0, 0.5, 2)]
+    [DataRow(0.5, 0.5, 4)]
+    [DataRow(0.25, 0.125, 4)]
+    public async Task LightMask_DistributesStrengthByWorldCellCoverage(double offsetX, double offsetY, int count)
+    {
+        var provider = new SpriteOverrideProvider("Lantern_ancient_on_light.txt", "8\n//end\n8");
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld");
+        var sprite = await new SpriteLoader(provider).LoadAsync("Lantern", ["ancient_on"], "AncientWorld");
+        var lamp = new StaticObject2D();
+        lamp.Spawn(sprite, "ancient_on", 0, new Vector2D(16 + offsetX, 8 + offsetY));
+        world.Objects.Clear();
+        world.Objects.Add(lamp);
+
+        var lights = LightingRenderer.BuildFrame(world, new Camera(), 80, 25, 16, 32).Lights;
+        Assert.HasCount(count, lights);
+        var byCell = lights.ToDictionary(rectangle => (rectangle.X / 16, rectangle.Y / 32));
+        Assert.AreEqual(-80 * (1 - offsetX) * (1 - offsetY), byCell[(10, 5)].Lighting, 1e-9);
+        if (offsetX > 0)
+        {
+            Assert.AreEqual(-80 * offsetX * (1 - offsetY), byCell[(11, 5)].Lighting, 1e-9);
+        }
+        if (offsetY > 0)
+        {
+            Assert.AreEqual(-80 * (1 - offsetX) * offsetY, byCell[(10, 6)].Lighting, 1e-9);
+        }
+        if (offsetX > 0 && offsetY > 0)
+        {
+            Assert.AreEqual(-80 * offsetX * offsetY, byCell[(11, 6)].Lighting, 1e-9);
+        }
+        Assert.AreEqual(-80, lights.Sum(rectangle => rectangle.Lighting), 1e-9);
+        Assert.IsTrue(lights.All(rectangle => rectangle.Width == 16 && rectangle.Height == 32));
+        Assert.AreEqual(new Vector2D(16 + offsetX, 8 + offsetY), lamp.Position);
+    }
+
+    [TestMethod]
+    public async Task LightMask_NeighbouringCellsAndIndependentSourcesAddBeforeClamping()
+    {
+        var provider = new SpriteOverrideProvider("Lantern_ancient_on_light.txt", "88\n//end\n88");
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld");
+        var sprite = await new SpriteLoader(provider).LoadAsync("Lantern", ["ancient_on"], "AncientWorld");
+        world.Objects.Clear();
+        for (var index = 0; index < 2; index++)
+        {
+            var lamp = new StaticObject2D();
+            lamp.Spawn(sprite, "ancient_on", 0, new Vector2D(16.5, 8));
+            world.Objects.Add(lamp);
+        }
+
+        var lights = LightingRenderer.BuildFrame(world, new Camera(), 80, 25, 1, 1).Lights;
+        CollectionAssert.AreEquivalent(new[]
+        {
+            new LightingRectangle(10, 5, 1, 1, -80),
+            new LightingRectangle(11, 5, 1, 1, -160),
+            new LightingRectangle(12, 5, 1, 1, -80),
+        }, lights);
+    }
+
+    [TestMethod]
+    public async Task LightMask_ViewportClippingDoesNotChangeWorldCellCoverage()
+    {
+        var provider = new SpriteOverrideProvider("Lantern_ancient_on_light.txt", "8\n//end\n8");
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld");
+        var sprite = await new SpriteLoader(provider).LoadAsync("Lantern", ["ancient_on"], "AncientWorld");
+        var lamp = new StaticObject2D();
+        lamp.Spawn(sprite, "ancient_on", 0, new Vector2D(15.5, 8));
+        world.Objects.Clear();
+        world.Objects.Add(lamp);
+        var camera = new Camera();
+        camera.SnapTo(new Vector2D(20.75, 10), Vector2D.Zero, world.WidthCells, world.HeightCells, 20, 20);
+        Assert.AreEqual(10.75, camera.Position.X);
+
+        var light = Assert.ContainsSingle(LightingRenderer.BuildFrame(world, camera, 20, 20, 16, 32).Lights);
+        Assert.AreEqual(0, light.X);
+        Assert.AreEqual(4, light.Width);
+        Assert.AreEqual(32, light.Height);
+        Assert.AreEqual(-40, light.Lighting);
+    }
+
+    [TestMethod]
     public async Task LightMask_FollowsFractionalPositionAndCamera_EvenWithArtworkOffScreen()
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld");
@@ -534,7 +867,9 @@ public sealed class LightingTests
         camera.SnapTo(new Vector2D(50, 10), Vector2D.Zero, world.WidthCells, world.HeightCells, 20, 20);
         var frame = LightingRenderer.BuildFrame(world, camera, 20, 20, 16, 32);
         Assert.IsNotEmpty(frame.Lights);
-        Assert.IsTrue(frame.Lights.Any(rectangle => rectangle.X % 16 == 4 && rectangle.Y % 32 == 4));
+        Assert.IsTrue(frame.Lights.All(rectangle =>
+            Math.Abs(rectangle.X / 16 + camera.Position.X - Math.Round(rectangle.X / 16 + camera.Position.X)) < 1e-9 &&
+            Math.Abs(rectangle.Y / 32 + camera.Position.Y - Math.Round(rectangle.Y / 32 + camera.Position.Y)) < 1e-9));
         Assert.IsTrue(frame.Lights.All(rectangle => rectangle.X >= 0 && rectangle.X + rectangle.Width <= 320));
         lamp.Position = new Vector2D(100, 10);
         Assert.IsEmpty(LightingRenderer.BuildFrame(world, camera, 20, 20, 16, 32).Lights);
