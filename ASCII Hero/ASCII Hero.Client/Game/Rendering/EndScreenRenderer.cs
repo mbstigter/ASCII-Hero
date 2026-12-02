@@ -5,8 +5,8 @@ namespace ASCII_Hero.Client.Game.Rendering;
 /// <summary>
 /// Draws the modal end-screen message (world complete, game over, exit confirmation) in a
 /// centered box on top of the world: a short ripple of shrinking boxes onto the final box (just
-/// big enough for the message), which then glows while the message is shown inside it. Only
-/// builds glyphs; which screen is shown, its text/colors and its timing are decided by the caller.
+/// big enough for the message), which then glows while the message is shown inside it. Builds
+/// glyphs and an optional final-box backdrop; the caller decides the text, colors and timing.
 /// </summary>
 public class EndScreenRenderer
 {
@@ -22,16 +22,17 @@ public class EndScreenRenderer
     /// <summary>Per step, the box shrinks by this many cells on each axis (1 per side).</summary>
     private const int StepCells = 2;
 
-    /// <summary>One text row (with a space either side) inside the final ripple box, on a solid background so it stays readable over the world.</summary>
+    /// <summary>One text row (with a space either side) inside the final ripple box.</summary>
     private readonly UILabel _label = new(col: 0, row: 0, width: 20, height: 1);
 
     /// <summary>Border around the end screen message, reused for every ripple box.</summary>
     private readonly UIFrame _frame = new(col: 0, row: 0, width: 0, height: 0);
 
-    /// <summary>Adds the ripple/glow box and (once settled) the message for the given elapsed time, with <paramref name="backColor"/> behind the text (the world's <c>InterfaceBackdrop</c>; null = transparent).</summary>
+    /// <summary>Adds the ripple/glow box and settled message, with an optional separate translucent backdrop.</summary>
     public void AddMessage(
         List<Glyph> glyphs, string text, string darkColor, string color, string lightColor, string? backColor, double elapsedSeconds,
-        double viewportWidthCells, double viewportHeightCells, double cellWidthPixels, double cellHeightPixels)
+        double viewportWidthCells, double viewportHeightCells, double cellWidthPixels, double cellHeightPixels,
+        LightingFrame? backdrop = null, double backdropDarkness = 0)
     {
         _label.BackColor = backColor;
         var finalWidth = text.Length + 4;
@@ -60,7 +61,11 @@ public class EndScreenRenderer
             return;
         }
 
-        // The label sits on the frame's single interior row; its black background is a solid panel behind the text.
+        if (backdrop is not null)
+        {
+            UIRenderer.AddBackdrop(backdrop, _frame.Col, _frame.Row, _frame.Width, _frame.Height,
+                backdropDarkness, cellWidthPixels, cellHeightPixels);
+        }
         var interiorWidth = text.Length + 2;
         _label.Col = _frame.Col + 1;
         _label.Row = _frame.Row + 1;

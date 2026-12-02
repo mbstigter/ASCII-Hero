@@ -49,17 +49,18 @@ standard library.
   creature directional families run left, idle, right, down, up, omitting directions
   that do not exist. Climb and shimmy each run down, idle, up. Preview canvases
   retain a fixed size across frames so changes in frame width do not shift artwork.
-  Defaults precede ancient variants, and the empty ancient lantern comes last;
-  empty placeholder clips are omitted. The jetpack's firing idle clip replaces
-  its default preview and uses its authored animation. Pipe and gate artwork is
-  shown at an eight-cell span; spike previews repeat to three cells along their
+  Defaults precede ancient variants, and the empty torch comes last;
+  empty placeholder clips are omitted. The jetpack's inactive and firing idle
+  carried clips replace its default preview; firing uses its authored animation.
+  Pipe and gate artwork is shown at an eight-cell span; spike previews repeat to three cells along their
   surface. Gate closed/open previews use the first/last frames of their motion clips.
 - Edit `sprite-library-template.htm` for sprite page layout, branding or controls;
   do not hand-edit the generated sprite page. Category selection describes artwork,
   not whether an object is hazardous.
-- The sprite reference is global-only. It does not show world palette overrides,
-  placement-specific colors or lighting. The ancient gate/pipe material selection
-  is an explicit authoring choice in the generator.
+- The sprite reference is global-only. It uses clip material defaults before asset
+  defaults, but does not show world palette overrides, placement-specific colors or
+  lighting. The ancient gate/pipe material selection is an explicit authoring choice
+  in the generator.
 - The palette updater reads colors and descriptions from `[Colors]` and its inline
   comments in `ColorPalette.ini`. It replaces the swatch cards and refreshes the
   `Date:` line, preserving the rest of the header and styling. All pages show

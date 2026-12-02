@@ -112,11 +112,21 @@ Each sprite asset lives in its own folder and is made of per-clip layer files na
 `{AssetName}_{clipName}_{characters|foregroundcolors|backgroundcolors|light}.txt`
 plus one `{AssetName}_settings.ini` per asset folder.
 
-- `clipName` defaults to `default` for single-clip static assets (platforms, tiles).
+- A placement that omits `Clip` requests `default`; use it for an asset's ordinary appearance.
 - Animated assets have one set of layer files per clip (`walk_idle`, `walk_left`, ...).
-- The loader derives `AssetName` from the containing folder name, and cross-checks
-  it against the file name prefixes as a cheap sanity check (fails loudly if a
-  folder was renamed but its files weren't, or vice versa).
+- The asset name's last path segment supplies `AssetName`; a missing required layer fails loading.
+
+Use lowercase clip names and, where applicable, order their parts as style, orientation,
+state, `carried`, then facing or direction: for example `ancient_off`,
+`horizontal_on_up`, or `on_carried_left`. Omit parts that do not apply. Use
+`on` and `off` for distinct device states and `empty` for an exhausted item; names
+such as `firing` may describe equipment activity more precisely. `idle` means the
+neutral facing of a posed character or carried item, not an inactive device.
+These are authoring conventions: placement and equipment settings explicitly choose
+clip names; they do not automatically select `on` or `off`. Gates may instead use
+one animated transition clip, and a timed hazard may be invisible while off.
+A trailing `_left`, `_right`, `_up` or `_down` can also supply a flow or conveyor
+direction where the placement does not specify one.
 
 ### 2.1 Layers
 
@@ -198,7 +208,7 @@ Both offsets are whole world cells, defaulting to zero, relative to the artwork'
 anchor. There are no per-clip or placement overrides. `Span` repeats artwork only;
 a light mask stays anchored once to the object rather than repeating with the tiles.
 Light masks work on fixed, moving and attached sprites, but not UI icons or thumbnails.
-Their strength proportionally removes local area darkness and adds a restrained white glow:
+Their strength proportionally removes local area darkness and adds a restrained glow, white by default:
 full strength removes all darkness and adds 50% white brightening, including in daylight.
 Lights are not blocked by walls; author the masks and placement accordingly.
 
@@ -215,6 +225,13 @@ from 0 to 100, without a percent sign. Fractional strengths are retained. This a
 across clips and frames, including carried equipment, without modifying shared masks,
 artwork or collisions. It does not dim `LightingArea` rectangles or generated gate beams
 (which use `LightStrength`). Arrival spots do not accept `DimLight`.
+
+A sprite placement may also set `LightColor = N` to tint its emitted light. The value must be
+one defined single-character code (`0`-`9` or `A`-`Z`) in the merged global/world palette, with a
+`#RGB` or `#RRGGBB` color. Omission gives white. It follows all clips and attached equipment without changing the sprite
+or artwork. It does not color lighting areas or gate beams, and is not accepted on arrival spots.
+Overlapping sprite colors mix by their actual, unsaturated strengths, including white sources;
+dimming and fractional cell coverage therefore affect the mix. Tint remains visible in darkness.
 
 ### 2.2 Empty space
 
@@ -244,8 +261,12 @@ An asset's material is set for the whole object in its `settings.ini`:
 DefaultMaterial = Stone
 ```
 
-Every non-empty cell of the asset uses `DefaultMaterial`. There is no per-cell
+A clip can override the asset default with `[Physics.{clipName}] DefaultMaterial`.
+A placement's `Material` takes precedence over both. The initial clip selects the
+material once when the object spawns; changing clips later does not change its
+material or physics. Every non-empty cell uses that material. There is no per-cell
 material layer; to combine materials (e.g. grass on sand), place separate objects.
+Per-cell and sprite colors can still override the material's colors (§2.4).
 
 ### 2.4 `settings.ini` sections (per-asset)
 
@@ -301,7 +322,10 @@ the color analog of `[Physics] DefaultMaterial` (§2.3):
   always needs a foreground color.
 
 **`[Physics]`** — controls material assignment:
-- `DefaultMaterial` — the material used for every non-empty cell.
+- `DefaultMaterial` — the asset-wide default material used for every non-empty cell.
+- `[Physics.{clipName}] DefaultMaterial` — optional default for objects spawned
+  with that exact clip, overriding the asset-wide default. A configured name must
+  be nonempty and the selected material must exist in the world's material library.
 
 **`[Animation]`** (optional) — controls frame-over-time playback for clips with
 multiple frames. If omitted, multi-frame clips remain static at frame `DefaultFrame`
@@ -502,7 +526,8 @@ Swim = swim_idle
   that only ever moves sideways (walking), just `_up`/`_down` for one that
   only ever moves vertically (climbing), or all four directional suffixes at
   once for a pose that can move any of the four ways (swimming). Any facing
-  a pose doesn't list falls back to that pose's `_idle` clip.
+  a pose doesn't list falls back to its idle clip. A clip without a directional
+  suffix counts as idle; if none is listed, the first clip is the idle fallback.
 - `Default` names the pose active at spawn (required whenever `[Poses]`
   is present at all).
 - Every clip named here is an ordinary clip following the normal
@@ -624,8 +649,8 @@ Sprites/
   authored unit and tiling axis), so a world can switch style by changing
   only `Clip` (and `Material`) in its `_objects.ini`, without moving anything.
 - Each style has its own material in `MaterialLibrary.ini` for its physics
-  and default colors; set it with `Material` on the placement or as the
-  asset's `DefaultMaterial`.
+  and default colors; set it with `Material` on the placement or with
+  `DefaultMaterial` on the asset or initial clip.
 - Whether a piece blocks the player (a load-bearing column) or stands in the
   background is chosen per placement with `Passable` (§3.4), not per clip.
 - Shared, style-neutral pieces (ladders, pipes, doors, hatches) keep their
@@ -713,12 +738,13 @@ applied to this world's own background/object-placement grids.
   anything is drawn, so every empty cell shows it instead of black. It never
   changes the colors of drawn characters. Use it instead of a background
   layer that is just spaces with a background color.
-- `InterfaceBackdrop` (optional) — a color code, or the word `WorldBackdrop`
-  (use the world's own backdrop; a load error if the world sets none). It is
-  the solid panel color drawn behind the HUD strip and behind the text of the
-  end-screen message boxes (World Complete, Game Over, exit confirmation), so
-  they stay readable on a light or busy world. Unset, the HUD and message
-  boxes have no panel and the world shows through behind them.
+- `InterfaceBackdrop` (optional) — the percentage of black applied behind individual
+  in-world interface items: the HUD, gear slots and center, message boxes and debug
+  labels. The gear center is 7 cells wide by 4 high; longer names and resource counts
+  have backdrops extending behind their text. It darkens the already-lit world without
+  dimming the interface. Use a finite number from `0` (no backdrop) to `100` (solid black); fractional values are allowed.
+  The default is `25`; set `0` to disable it or use a higher value for a stronger backdrop.
+  Overlapping panels do not darken twice.
 
 **`[Physics]`** (optional) — `Gravity`, this world's gravity acceleration in
 world cells per second squared; falls back to `Global/Settings.ini` (§4.4).
@@ -1288,10 +1314,11 @@ For a single-clip gate, its state determines movement direction regardless of th
 `Reverse` setting. By default, frames grow from the top-left (the shared door expands right and
 hatch expands down); `OpenDirection = Left` or `Up` instead keeps the closed right edge or bottom
 edge fixed as the artwork expands. The authored closed position remains stable throughout
-animation. The shared `Door` and `Hatch` sprites are drawn with `MaterialChar` (§2.4): a closed door
-is 2 cells wide and a closed hatch 1 cell high, both shown in their material's
-character, and they swing open to 6 cells wide / 3 cells high. Set `Material` on the
-placement for a wooden, steel or other door.
+animation. The shared `Door` and `Hatch` sprites include clips drawn with `MaterialChar` (§2.4):
+a closed door is 2 cells wide and a closed hatch 1 cell high, and they swing open to
+6 cells wide / 3 cells high. Set `Material` on the placement to select its physics and,
+where the artwork uses `MaterialChar`, its character. Clips with literal stripe glyphs
+keep those glyphs and their authored colors when the material is overridden.
 
 A gate may also cast a light beam without a separate device or sprite. `LightDirection`
 is the beam's travel direction; the beam starts immediately beside the closed doorway and extends
@@ -1824,10 +1851,11 @@ Where areas overlap, the strongest positive value and strongest negative value
 are combined into an area adjustment `A`; overlapping darkness does not stack. Sprite and
 gate-beam strengths add, then saturate at 100%, giving normalized darkness-removal strength `S`
 from 0 to 1. Emitted sprite strengths also sum and saturate independently, giving glow strength `E`.
-The final adjustment is `min(A, 0) + max(A, 0) * (1 - S) - 50 * E`, limited to -100 through 100.
-Gate daylight removes darkness without glow: 80% darkness with 50% gate daylight leaves 40%
+The signed white-light adjustment is `min(A, 0) + max(A, 0) * (1 - S) - 50 * E`, limited to -100 through 100.
+Colored emission tints the glow; its chromatic component also remains visible where darkness
+cancels glow. Gate daylight removes darkness without glow: 80% darkness with 50% gate daylight leaves 40%
 darkness; full gate daylight removes it entirely. Gates have no effect in existing daylight,
-even when their beams overlap. Sprite emission proportionally removes darkness and adds glow
+even when their beams overlap. White sprite emission proportionally removes darkness and adds glow
 independently of the ambient level: 80% darkness with 50% emitted light gives 15% darkness;
 full emitted light gives 50% white brightening both there and in daylight.
 At a full-strength mask cell, `DimLight = 50` yields 25% white brightening in daylight and halves
@@ -1891,8 +1919,8 @@ GreenLight = #9dff9d
   everything at once. Its Normal tint is also the last-resort color of any
   world character with no color of its own. Defaults to `Green`.
 - `[Defaults] Background` - the canvas color wherever nothing else is drawn,
-  unless the world sets a `WorldBackdrop`. Message boxes and the HUD have no
-  panel of their own; a world can add one with `InterfaceBackdrop` (§3).
+  unless the world sets a `WorldBackdrop`. The world's `InterfaceBackdrop` controls
+  translucent black panels behind in-world interface items (§3).
 - `[Green]`, `[Amber]`, `[Red]`, `[Blue]`, `[White]` - each holds
   `<Name>Dark`, `<Name>Normal` and `<Name>Light`. Green always colors the
   World Complete box, Amber the exit confirmation box and Red the Game Over box.
@@ -1900,7 +1928,8 @@ GreenLight = #9dff9d
 Each message box (World Complete, Game Over, exit confirmation) opens with a
 shrinking ripple drawn in its light tint at the front and its dark tint
 trailing, then the box keeps glowing through its dark, normal and light tints
-while the message stays in its normal tint.
+while the message stays in its normal tint. The optional interface backdrop appears
+only behind the final box, not the ripple.
 
 ### 4.3 `Global/MaterialLibrary.ini`
 
@@ -1966,7 +1995,8 @@ Fields:
   materials use the square root of their two values multiplied together.
 - **Restitution** — bounciness; `0` = no bounce, `1` = perfectly elastic.
   Describes how much energy this material gives back when it is the one
-  squashed on impact; very gentle impacts never bounce.
+  squashed on impact; very gentle impacts never bounce. Values above `1` can add
+  energy to a bounce, depending on both materials.
 - **Hardness** (optional, defaults to `1`) — impact stiffness on a smooth
   `1` = medium (rubber, a creature's body),
   `10` = very hard (stone, steel). When two materials collide, the softer
@@ -2139,8 +2169,8 @@ A wearable item's sprite settings may define the following equipment rules:
 ```ini
 [Equipment]
 AllowedMovement = Walk, Climb
-CarriedClip = carried
-ActiveClip = carried_firing
+InactiveClip = inactive
+ActiveClip = firing
 DrawInFront = Climb, Shimmy
 
 [Equipment.Poses]
@@ -2155,12 +2185,20 @@ restrictions. If an item is picked up while its empty slot is selected in an
 incompatible movement, it becomes equipped once the player returns to a compatible one.
 `[Equipment.Poses]` maps normal player pose names to replacement player poses;
 `Jump` is the airborne pose even when the player did not jump. Declare replacement
-poses in the player sprite's `[Poses]`. `CarriedClip` is required and names a clip
-family with `_left`, `_right` and `_idle` variants. `ActiveClip` optionally names
-another family used while the item is active. When the item has an empty resource,
-its carried family is `{CarriedClip}_{EmptyClip}` (for example,
-`carried_empty_left`). All required direction variants are loaded and missing clips
-fail loading. The item's position is the player's top-left corner; author blank cells
+poses in the player sprite's `[Poses]`. `InactiveClip` is required and names the
+inactive state; `ActiveClip` optionally names the active state. For each state, the
+loader appends `_carried_left`, `_carried_right` and `_carried_idle` to find its
+clip family. Thus `ActiveClip = firing` selects `firing_carried_left` when facing
+left. If `ActiveClip` is omitted, the inactive family is used while active too.
+For an empty resource, the state defaults to `[Resource] EmptyClip`; optional
+`EmptyCarriedClip` overrides that state name and requires a resource with `EmptyClip`.
+Empty takes precedence over active. For example, `EmptyClip = empty` selects
+`empty_carried_left`. Use `off` and `on` for a light, or `inactive` and `active`
+for general equipment; a more descriptive state such as `firing` is also allowed.
+All required direction variants are loaded and missing clips fail loading. Older equipment
+settings using `CarriedClip` must be migrated to `InactiveClip` and state names; rename their
+carried layers and per-clip animation sections to the new order as well.
+The item's position is the player's top-left corner; author blank cells
 in the clip layers to place its visible art within the player's character grid instead
 of supplying numeric offsets. Padding is visual only and does not add collision shape.
 `DrawInFront` optionally lists player poses that draw the item over the player; otherwise
@@ -2207,8 +2245,8 @@ EmptyClip = empty
 
 Resource gear requires `EmptyClip`, a world clip on the same sprite. Resource settings are
 independent of `[Equipment]`: the latter makes a compatible selected item visible as worn gear.
-Empty equipped items instead use the facing-specific `{CarriedClip}_{EmptyClip}` clip family
-described above.
+Empty equipped items use the facing-specific family based on `EmptyCarriedClip`, or on
+`EmptyClip` when the override is omitted, as described above.
 
 The `[Capability.*]` sections specify how a container is used. Place common settings such as
 `[Resource]` before optional equipment and capability-specific sections for clarity; section order
@@ -2317,4 +2355,4 @@ Order = FirstWorld, SecondWorld, TestWorld
   eats a cell that could otherwise hold background art" problem.
 - **Optional layers fall back to `settings.ini` defaults.** Omitting an optional
   color layer file simply falls back to the default value from `settings.ini`;
-  materials are always set per asset via `DefaultMaterial`.
+  a material can be selected per placement, initial clip, or asset.

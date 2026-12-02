@@ -7,8 +7,8 @@ namespace ASCII_Hero.Client.Game.Rendering;
 /// gear slot, spaced evenly around a circle and snapped to whole cells, with the highlighted slot lit
 /// up and its name, count and configured resource display in the middle. While opening (and closing)
 /// the circle grows out of (and shrinks back into) the HUD's gear box; once the
-/// highlight stands still on the open ring its border glows. Only builds glyphs; state and timing
-/// come from <see cref="GearRingScreen"/>.
+/// highlight stands still on the open ring its border glows. Builds glyphs and optional
+/// backdrop rectangles; state and timing come from <see cref="GearRingScreen"/>.
 /// </summary>
 public class GearRingRenderer
 {
@@ -21,6 +21,8 @@ public class GearRingRenderer
     /// <summary>Size of each slot's box, including its border; two-row icons may share the top border.</summary>
     private const int TileWidth = 5;
     private const int TileHeight = 3;
+    private const int CenterBackdropWidth = 7;
+    private const int CenterBackdropHeight = 4;
 
     private readonly UIFrame _tile = new(col: 0, row: 0, width: TileWidth, height: TileHeight);
 
@@ -33,13 +35,15 @@ public class GearRingRenderer
     /// <summary>
     /// Adds the ring for <paramref name="ring"/>'s current state. <paramref name="originCol"/>/<paramref name="originRow"/>
     /// is the point (in viewport cells) the ring grows out of - the middle of the HUD's gear box.
-    /// <paramref name="backColor"/> is drawn behind the boxes and caption (the world's <c>InterfaceBackdrop</c>; null = transparent).
+    /// <paramref name="backColor"/> is an optional glyph background. When provided, <paramref name="backdrop"/>
+    /// receives translucent rectangles behind each slot, the center and the selected name.
     /// </summary>
     public void AddRing(
         List<Glyph> glyphs, GearRingScreen ring, double originCol, double originRow,
         string darkColor, string color, string lightColor,
         string interfaceForegroundColor, string interfaceBackgroundColor, string? backColor,
-        double viewportWidthCells, double viewportHeightCells, double cellWidthPixels, double cellHeightPixels)
+        double viewportWidthCells, double viewportHeightCells, double cellWidthPixels, double cellHeightPixels,
+        LightingFrame? backdrop = null, double backdropDarkness = 0)
     {
         var openness = ring.Openness;
         if (openness <= 0)
@@ -64,6 +68,11 @@ public class GearRingRenderer
             _tile.Col = Snap(centerCol + (radiusCols * Math.Cos(angle)) - (TileWidth / 2.0));
             _tile.Row = Snap(centerRow + (radiusRows * Math.Sin(angle)) - (TileHeight / 2.0));
             _tile.ForeColor = isSelected ? selectedColor : darkColor;
+            if (backdrop is not null)
+            {
+                UIRenderer.AddBackdrop(backdrop, _tile.Col, _tile.Row, _tile.Width, _tile.Height,
+                    backdropDarkness, cellWidthPixels, cellHeightPixels);
+            }
             UIRenderer.AddFrame(glyphs, _tile, cellWidthPixels, cellHeightPixels);
 
             _icon.Col = _tile.Col + 1;
@@ -97,6 +106,20 @@ public class GearRingRenderer
         var count = $"x{ring.SelectedSlot.Count}";
         var caption = resource is null ? count : $"{count} ({resource})";
         AddCaptionLine(glyphs, $" {caption} ", centerCol, nameRow + 1, darkColor, cellWidthPixels, cellHeightPixels);
+        if (backdrop is not null)
+        {
+            var nameWidth = ring.SelectedSlot.Name.Length + 2;
+            var countWidth = caption.Length + 2;
+            UIRenderer.AddBackdrop(backdrop, Snap(centerCol - CenterBackdropWidth / 2.0), Snap(centerRow - CenterBackdropHeight / 2.0),
+                CenterBackdropWidth, CenterBackdropHeight, backdropDarkness, cellWidthPixels, cellHeightPixels);
+            UIRenderer.AddBackdrop(backdrop, Snap(centerCol - nameWidth / 2.0), nameRow, nameWidth, 1,
+                backdropDarkness, cellWidthPixels, cellHeightPixels);
+            if (countWidth > CenterBackdropWidth)
+            {
+                UIRenderer.AddBackdrop(backdrop, Snap(centerCol - countWidth / 2.0), nameRow + 1, countWidth, 1,
+                    backdropDarkness, cellWidthPixels, cellHeightPixels);
+            }
+        }
     }
 
     /// <summary>Rounds to the nearest whole cell, halves always up, so the ring stays symmetric.</summary>

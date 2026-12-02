@@ -141,8 +141,9 @@ palettes, materials) from disk/HTTP into in-memory game objects.
   every clip's mask without changing the character grid or physics footprint.
 - **`EquipmentDefinition` / `ResourceDefinition` / `HealingDefinition` / `ThrustDefinition` / `LightSourceDefinition`** - parse
   sprite-authored equipment, resources, healing, continuous thrust and toggleable lights. Equipment clips are loaded
-  with the sprite; world loading checks player poses. Healing requires a resource; thrust and light require
-  equipment and a resource. Light additionally requires an empty world clip and active carried family;
+  with the sprite as `{state}_carried_{facing}`, using `InactiveClip`, `ActiveClip`, and optional
+  `EmptyCarriedClip` (otherwise the resource's `EmptyClip`) as state names. World loading checks player poses.
+  Healing requires a resource; thrust and light require equipment and a resource. Light additionally requires an empty world clip and active carried family;
   its `WorldOnClip` loads automatically. The three use capabilities are mutually exclusive.
 - **`SpriteAsset` / `SpriteClip` / `SpriteFrame`** - the in-memory result of
   loading, and the game's one representation of "what a game object looks
@@ -151,8 +152,8 @@ palettes, materials) from disk/HTTP into in-memory game objects.
   metadata (its own empty-char, default colors, optional
   pose/facing map). A `SpriteClip` is one named clip, holding one or more
   `SpriteFrame`s in sequence plus resolved animation timing (duration, loop
-  mode, default start frame) and its tile axis (from `[Layout.{clip}]`,
-  falling back to `[Layout]`). A `SpriteFrame` is the actual drawable/
+  mode, default start frame), optional spawn material default, and its tile axis
+  (from `[Layout.{clip}]`, falling back to `[Layout]`). A `SpriteFrame` is the actual drawable/
   collidable unit - parallel `Chars`/`Fore`/`Back` grids, plus an optional independently
   sized `Light` strength grid. Artwork is consumed directly by `WorldRenderer` (for its glyphs) and
   `CollisionSystem`/`Body2D` (for its silhouette/material lookup). A `Body2D`
@@ -191,9 +192,10 @@ The live game state and the entity types that make it up.
   follow. `World2D.LoadAsync` is the world loader: it reads a world's
   settings, background, and object-placement files, resolves each
   placement's sprite and concrete body type, resolves each spawned body's
-  `Density`/`Friction`/`Restitution` from its material (a placement's ini
-  section may override the resolved material name via `Material`, or just
-  the resulting `Restitution` via `Restitution`), computes `Mass` from
+  `Density`/`Friction`/`Restitution` from its material (placement `Material`
+  takes precedence over the initial clip's default, then the sprite default;
+  later clip changes do not change the material). A placement can also override
+  the resulting `Restitution` via `Restitution`. It computes `Mass` from
   the resolved `Density` and the body's spawn footprint (fixed afterwards,
   independent of pose changes), and assembles the
   finished world. Its object stage is split into helpers: `CollectClipNamesByAsset`
@@ -370,8 +372,8 @@ The live game state and the entity types that make it up.
 	`DynamicHazard2D`) derives `Facing.Left`/`Right`/`Idle` from. `Player2D`
 	faces by input intent, except swimming and thrust equipment's airborne pose, which
 	follow the actual drift via `ResolveDriftFacing` (deadzone
-	`GameDefaults.HorizontalFacingVelocityDeadzone`). The lantern replaces `Jump` with the
-	`Lantern` pose (`Player/Lantern`, `lantern_idle/left/right`), retaining normal jump facing.
+	`GameDefaults.HorizontalFacingVelocityDeadzone`). The torch replaces `Jump` with the
+	`Torch` pose (`Player/Torch`, `torch_idle/left/right`), retaining normal jump facing.
 	These independently editable clips start with the regular Jump artwork and colors.
   - `IHazardBody` - damages the player on contact by its `Damage` (default
 	1 = a full bar); the actual damage is applied by
@@ -780,7 +782,9 @@ The live game state and the entity types that make it up.
   A narrowing beam stops when its edges meet. Sprite light masks follow the active sprite frame,
   including attached equipment. Placement `Body2D.DimLight` (validated on load, default 0) scales sprite
   light contributions by `1 - DimLight / 100`, without modifying shared masks. Fully dimmed
-  masks are skipped; gate beams and areas are unaffected.
+  masks are skipped; gate beams and areas are unaffected. `Body2D.LightColor` stores the optional
+  validated, world-palette-resolved `LightColor` RGB value. Emission colors are averaged by strength;
+  the chromatic component survives cancellation by darkness and is composed into the resolved mask.
   Beam strips and sprite masks use the same fractional-coverage helper with separate daylight
   and emission world-cell maps. Each contributed cell becomes one uniform rectangle per channel;
   source coverage uses whole cells before screen conversion and viewport clipping, including
@@ -835,9 +839,11 @@ The live game state and the entity types that make it up.
   while a world loads (`BuildLoadingFrame`).
 - **`EndScreenRenderer`** - draws the centered end-screen message box
   (ripple, glow and label) for a given text, tint set and elapsed time. It
-  only builds glyphs; `GameLoop` decides the mode, text, colors and timing.
-  The box and text sit on the world's `InterfaceBackdrop` panel color when set
-  (transparent otherwise); the HUD strip uses the same color.
+  builds glyphs and an optional final-box backdrop; `GameLoop` decides the mode, text, colors and timing.
+  HUD, gear ring, message and debug renderers collect screen-space black backdrop rectangles
+  using the world's `InterfaceBackdrop` percentage (default 25). The canvas composites them
+  with the lighting mask rasterizer after world lighting and before UI glyphs; overlapping
+  rectangles do not stack.
 
 - **`AnimationSystem`** - advances every body's animation once per
   frame (bodies with no animation configured, or a single frame, no-op
@@ -865,7 +871,7 @@ The live game state and the entity types that make it up.
   measured by the browser), resizes the canvas element to
   `columns/rows * cellSize`, and draws a frame's glyphs and optional lighting frame.
   `lighting.js` receives only `LightingFrame.Rectangles`, already resolved and non-overlapping.
-  It rounds their bounds to pixels and converts each final signed percentage to black/white RGBA
+  It rounds their bounds to pixels and writes the resolved color/opacity or signed black/white value
   in one reusable pixel buffer, with no area/source accumulation or brightness tuning. A reusable
   offscreen canvas composites it between world and interface glyphs; no world-pixel readback
   is needed. No lighting work is performed when the visible frame has no contributions.

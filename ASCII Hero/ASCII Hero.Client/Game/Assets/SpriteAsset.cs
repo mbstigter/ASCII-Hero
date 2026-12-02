@@ -51,6 +51,9 @@ public class SpriteClip
     public required string Name { get; init; }
     public required IReadOnlyList<SpriteFrame> Frames { get; init; }
 
+    /// <summary>Optional material default for objects spawned with this clip.</summary>
+    public string? DefaultMaterial { get; init; }
+
     /// <summary>
     /// Duration each frame of this clip displays before advancing to the next, in seconds. Null
     /// means this clip does not animate (the frame set at spawn stays active forever). Only

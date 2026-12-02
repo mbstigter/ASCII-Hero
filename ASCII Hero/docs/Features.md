@@ -73,12 +73,13 @@ This page is a tour of what the engine lets you build. For exact syntax, see
   widened or narrowed independently at each edge, that brightens and dims with the displayed
   opening animation. Opening direction and light
   direction are independent; doors can expand left or right, hatches up or down.
-- **Placement dimming.** Reuse the same sprite with `DimLight`: 0 preserves its light masks,
-  50 halves every cell's strength, and 100 removes their effect. Gate beams use `LightStrength`.
+- **Placement dimming and tinting.** Reuse the same sprite with `DimLight`: 0 preserves its light masks,
+  50 halves every cell's strength, and 100 removes their effect. `LightColor` optionally tints emitted
+  light using the world palette. Gate beams use `LightStrength` and remain untinted.
 - **Predictable blending.** Overlapping darkness uses the strongest value rather than stacking;
   gate daylight and sprite emission add together up to full strength to remove local darkness.
-  Only sprite emission adds up to 50% white glow; gate beams alone never exceed daylight.
-  Current oil lanterns are dimmed by 50% for a softer flame, leaving undimmed headroom for brighter
+  Only sprite emission adds glow, white by default; overlapping colors blend by strength. Gate beams alone never exceed daylight.
+  Current oil torches are dimmed by 50% for a softer flame, leaving undimmed headroom for brighter
   lamps. Negative lighting areas retain their authored brightening.
   Lighting affects the world, not the HUD or menus. There are no wall shadows or material-based light blocking.
 
@@ -116,16 +117,16 @@ This page is a tour of what the engine lets you build. For exact syntax, see
   The jetpack is refillable, remains carried when empty, and accepts matching fuel supplies. A usable
   jetpack replaces a carried empty one. Action2 drops it at any fill level; it keeps its contents and
   can be picked up again.
-- One portable lantern can be carried, off by default, with two minutes of refillable Oil.
+- One portable torch can be carried, off by default, with two minutes of refillable Oil.
   Action1 toggles it and Action2 drops it; a lit drop continues burning. Selecting another gear
-  switches it off; reselection or refill does not ignite an extinguished lantern. Refilling an
-  already lit lantern keeps it burning. Empty lanterns remain carried. Walk, jump and climb/shimmy
+  switches it off; reselection or refill does not ignite an extinguished torch. Refilling an
+  already lit torch keeps it burning. Empty torches remain carried. Walk, jump and climb/shimmy
   are allowed; crawl, hang, clamber and swim are blocked, including when empty. It is drawn
   in front of the upright/idle and jumping player, behind climb and shimmy poses.
   Oil consumption pauses with simulation; the gear icon shows only the fixture.
   Pickup plays a subtle rising chime; dropping plays the matching reversed pitch sweep.
   A LampOil can on the right-hand building's roof in Ancient's main world supplies 120 Oil,
-  enough for a full refill. It is collected only when a carried lantern has room, even if unselected.
+  enough for a full refill. It is collected only when a carried torch has room, even if unselected.
 - Resource gear is refillable when its sprite's `[Resource]` has a `ResourceType`; otherwise it
   drops automatically when depleted by use. Supplies stay put when no matching carried item has
   room. Drops persist between sub-worlds but reset on a new world selection.
@@ -217,7 +218,7 @@ behind as a permanent "already used" marker, for example a lit checkpoint.
 
 - **Named materials** in `MaterialLibrary.ini` define `Density`, `Friction` and `Restitution`,
   plus an optional glyph and colors.
-- **Whole-object materials.** Set a `DefaultMaterial` per sprite; combine materials by placing
+- **Whole-object materials.** Set a `DefaultMaterial` per sprite or initial clip; combine materials by placing
   separate objects.
 - **Realistic contact response.** Bounce and friction come from both bodies' materials combined.
   Slick ice and grippy rubber behave differently. Slow impacts settle instead of bouncing forever,

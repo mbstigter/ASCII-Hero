@@ -19,6 +19,7 @@ public abstract class Body2D
     private int _animationFrameIndex;
     private int _animationDirection = 1;
     private int _span;
+    private bool _initialMaterialSelected;
 
     /// <summary>Position of the body's top-left corner, in world cells (not pixels).</summary>
     public Vector2D Position { get; set; }
@@ -245,6 +246,9 @@ public abstract class Body2D
     /// <summary>Percentage removed from this placement's sprite light masks: zero is unchanged, 100 emits no light.</summary>
     public double DimLight { get; set; }
 
+    /// <summary>Resolved palette color for emitted sprite light; null means white.</summary>
+    public LightColor? LightColor { get; set; }
+
     /// <summary>
     /// Temporary foreground color code applied over every visible cell of this body while a
     /// following <see cref="EffectInstance2D"/> with a tint plays (e.g. the player blinking on a
@@ -411,8 +415,12 @@ public abstract class Body2D
     protected void SetFrame(SpriteAsset sprite, string clipName, int frameIndex = 0, int span = 0, bool? reverse = null)
     {
         Sprite = sprite;
-        MaterialName ??= sprite.DefaultMaterial;
         Clip = sprite.GetClip(clipName);
+        if (!_initialMaterialSelected)
+        {
+            MaterialName ??= Clip.DefaultMaterial ?? sprite.DefaultMaterial;
+            _initialMaterialSelected = true;
+        }
         _animationFrameIndex = frameIndex;
         _span = span;
         _animationProgress = 0;

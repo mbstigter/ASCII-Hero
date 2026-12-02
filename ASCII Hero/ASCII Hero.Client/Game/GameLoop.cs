@@ -641,9 +641,10 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
 
         var glyphs = _renderer.BuildFrame(_world, _camera, _viewportWidthCells, _viewportHeightCells);
         var worldGlyphCount = glyphs.Count;
-        AddHud(glyphs);
-        AddDebugOverlays(glyphs);
-        await DrawWorldAsync(glyphs, worldGlyphCount);
+        var backdrop = new LightingFrame();
+        AddHud(glyphs, backdrop);
+        AddDebugOverlays(glyphs, backdrop);
+        await DrawWorldAsync(glyphs, worldGlyphCount, backdrop);
     }
 
     /// <summary>
@@ -769,16 +770,13 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     }
 
     /// <summary>Adds the HUD: lives, rings, score and health bar, plus the gear box with the selected gear.</summary>
-    private void AddHud(List<Glyph> glyphs)
+    private void AddHud(List<Glyph> glyphs, LightingFrame backdrop)
     {
         var cellWidth = _renderer.CellWidthPixels;
         var cellHeight = _renderer.CellHeightPixels;
 
-        var panelColor = InterfaceBackdropColor;
-        _hudBox.BackColor = panelColor;
-        _hudText.BackColor = panelColor;
-        _hudBar.BackColor = panelColor;
-        AddPanel(glyphs, _hudBox, panelColor);
+        UIRenderer.AddBackdrop(backdrop, _hudBox.Col, _hudBox.Row, _hudBox.Width, _hudBox.Height,
+            _world.InterfaceBackdrop, cellWidth, cellHeight);
         UIRenderer.AddFrame(glyphs, _hudBox, cellWidth, cellHeight);
 
         _hudText.Lines.Clear();
@@ -791,9 +789,8 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
 
         if (_world.Player.SelectedGear is { } selectedGear)
         {
-            _hudGearBox.BackColor = panelColor;
-            _hudGearLabel.BackColor = panelColor;
-            AddPanel(glyphs, _hudGearBox, panelColor);
+            UIRenderer.AddBackdrop(backdrop, _hudGearBox.Col, _hudGearBox.Row, _hudGearBox.Width, _hudGearBox.Height,
+                _world.InterfaceBackdrop, cellWidth, cellHeight);
             UIRenderer.AddFrame(glyphs, _hudGearBox, cellWidth, cellHeight);
 
             var icon = CenterIn(selectedGear.Icon, _hudGearLabel.Width);
@@ -809,25 +806,8 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
                 UIRenderer.AddMonochromeIcon(
                     glyphs, iconFrame, selectedGear.IconEmptyChar,
                     _hudGearLabel.Col, _hudGearLabel.Row - 1, _hudGearLabel.Width, _hudGearLabel.Height,
-                    _colors.Interface.Normal, _colors.Background, panelColor,
+                    _colors.Interface.Normal, _colors.Background, null,
                     cellWidth, cellHeight);
-            }
-        }
-    }
-
-    /// <summary>Fills <paramref name="frame"/>'s whole area with <paramref name="panelColor"/>, so it reads as a solid panel over the world; nothing when null.</summary>
-    private void AddPanel(List<Glyph> glyphs, UIFrame frame, string? panelColor)
-    {
-        if (panelColor is null)
-        {
-            return;
-        }
-
-        for (var row = 0; row < frame.Height; row++)
-        {
-            for (var col = 0; col < frame.Width; col++)
-            {
-                glyphs.Add(GlyphBuilder.BuildGlyph((frame.Col + col) * _renderer.CellWidthPixels, (frame.Row + row) * _renderer.CellHeightPixels, ' ', null, panelColor));
             }
         }
     }
@@ -836,12 +816,14 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     private static string CenterIn(string text, int width) => text.PadLeft((width + text.Length) / 2).PadRight(width);
 
     /// <summary>Adds the FPS and object-count overlays, right-aligned to the top-right corner.</summary>
-    private void AddDebugOverlays(List<Glyph> glyphs)
+    private void AddDebugOverlays(List<Glyph> glyphs, LightingFrame backdrop)
     {
         if (_showFpsOverlay)
         {
             var fpsText = $"{_smoothedFps:F0} FPS";
             _fpsLabel.Col = _viewportWidthCells - fpsText.Length;
+            UIRenderer.AddBackdrop(backdrop, _fpsLabel.Col, _fpsLabel.Row, fpsText.Length, 1,
+                _world.InterfaceBackdrop, _renderer.CellWidthPixels, _renderer.CellHeightPixels);
             _fpsLabel.Lines.Clear();
             _fpsLabel.Lines.Add(fpsText);
             UIRenderer.AddLabel(glyphs, _fpsLabel, _renderer.CellWidthPixels, _renderer.CellHeightPixels);
@@ -851,6 +833,8 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         {
             var objectCountText = $"{_world.Objects.Count} Obj";
             _objectCounterLabel.Col = _viewportWidthCells - objectCountText.Length;
+            UIRenderer.AddBackdrop(backdrop, _objectCounterLabel.Col, _objectCounterLabel.Row, objectCountText.Length, 1,
+                _world.InterfaceBackdrop, _renderer.CellWidthPixels, _renderer.CellHeightPixels);
             _objectCounterLabel.Lines.Clear();
             _objectCounterLabel.Lines.Add(objectCountText);
             UIRenderer.AddLabel(glyphs, _objectCounterLabel, _renderer.CellWidthPixels, _renderer.CellHeightPixels);
@@ -879,9 +863,10 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
 
         var glyphs = _renderer.BuildFrame(_world, _camera, _viewportWidthCells, _viewportHeightCells);
         var worldGlyphCount = glyphs.Count;
-        AddHud(glyphs);
-        AddEndScreenMessage(glyphs);
-        await DrawWorldAsync(glyphs, worldGlyphCount);
+        var backdrop = new LightingFrame();
+        AddHud(glyphs, backdrop);
+        AddEndScreenMessage(glyphs, backdrop);
+        await DrawWorldAsync(glyphs, worldGlyphCount, backdrop);
     }
 
     /// <summary>
@@ -915,9 +900,10 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
 
         var glyphs = _renderer.BuildFrame(_world, _camera, _viewportWidthCells, _viewportHeightCells);
         var worldGlyphCount = glyphs.Count;
-        AddHud(glyphs);
-        AddEndScreenMessage(glyphs);
-        await DrawWorldAsync(glyphs, worldGlyphCount);
+        var backdrop = new LightingFrame();
+        AddHud(glyphs, backdrop);
+        AddEndScreenMessage(glyphs, backdrop);
+        await DrawWorldAsync(glyphs, worldGlyphCount, backdrop);
     }
 
     /// <summary>
@@ -957,22 +943,24 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
 
         var glyphs = _renderer.BuildFrame(_world, _camera, _viewportWidthCells, _viewportHeightCells);
         var worldGlyphCount = glyphs.Count;
-        AddHud(glyphs);
+        var backdrop = new LightingFrame();
+        AddHud(glyphs, backdrop);
         _gearRingRenderer.AddRing(
             glyphs, _gearRing,
             originCol: _hudGearBox.Col + (_hudGearBox.Width / 2),
             originRow: _hudGearBox.Row + (_hudGearBox.Height / 2),
             _colors.Interface.Dark, _colors.Interface.Normal, _colors.Interface.Light,
-            _colors.Interface.Normal, _colors.Background, InterfaceBackdropColor,
-            _viewportWidthCells, _viewportHeightCells, _renderer.CellWidthPixels, _renderer.CellHeightPixels);
-        await DrawWorldAsync(glyphs, worldGlyphCount);
+            _colors.Interface.Normal, _colors.Background, backColor: null,
+            _viewportWidthCells, _viewportHeightCells, _renderer.CellWidthPixels, _renderer.CellHeightPixels,
+            backdrop, _world.InterfaceBackdrop);
+        await DrawWorldAsync(glyphs, worldGlyphCount, backdrop);
     }
 
     /// <summary>
     /// Picks the end screen's message and tint
     /// for the current mode and draws it via <see cref="EndScreenRenderer"/> on top of the world.
     /// </summary>
-    private void AddEndScreenMessage(List<Glyph> glyphs)
+    private void AddEndScreenMessage(List<Glyph> glyphs, LightingFrame backdrop)
     {
         var isWorldComplete = _mode == GameMode.WorldComplete;
         var isConfirmExit = _mode == GameMode.ConfirmExit;
@@ -980,8 +968,9 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         var tints = isConfirmExit ? _colors.Amber : isWorldComplete ? _colors.Green : _colors.Red;
 
         _endScreenRenderer.AddMessage(
-            glyphs, text, tints.Dark, tints.Normal, tints.Light, InterfaceBackdropColor, _endScreenElapsedSeconds,
-            _viewportWidthCells, _viewportHeightCells, _renderer.CellWidthPixels, _renderer.CellHeightPixels);
+            glyphs, text, tints.Dark, tints.Normal, tints.Light, backColor: null, _endScreenElapsedSeconds,
+            _viewportWidthCells, _viewportHeightCells, _renderer.CellWidthPixels, _renderer.CellHeightPixels,
+            backdrop, _world.InterfaceBackdrop);
     }
 
     // ---------------------------------------------------------------------------------------
@@ -992,14 +981,11 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         canvasBridge.DrawFrameAsync(_viewportWidthPixels, _viewportHeightPixels, _renderer.CellWidthPixels, _renderer.CellHeightPixels, glyphs, backdropColor: _colors.Background);
 
     /// <summary>Draws a frame of the loaded world, filling the canvas with its <see cref="World2D.WorldBackdrop"/> first.</summary>
-    private Task DrawWorldAsync(List<Glyph> glyphs, int worldGlyphCount) =>
+    private Task DrawWorldAsync(List<Glyph> glyphs, int worldGlyphCount, LightingFrame interfaceBackdrop) =>
         canvasBridge.DrawFrameAsync(_viewportWidthPixels, _viewportHeightPixels, _renderer.CellWidthPixels, _renderer.CellHeightPixels, glyphs,
             backdropColor: CanvasBackdrop,
             lighting: LightingRenderer.BuildOverlay(_world, _camera, _viewportWidthCells, _viewportHeightCells, _renderer.CellWidthPixels, _renderer.CellHeightPixels),
-            worldGlyphCount: worldGlyphCount);
-
-    /// <summary>The loaded world's <see cref="World2D.InterfaceBackdrop"/> as a color, or null (no panel).</summary>
-    private string? InterfaceBackdropColor => GlyphBuilder.ResolveColor(_world.Palette, null, _world.InterfaceBackdrop);
+            worldGlyphCount: worldGlyphCount, interfaceBackdrop: interfaceBackdrop);
 
     /// <summary>The loaded world's canvas color:
     private string CanvasBackdrop => GlyphBuilder.ResolveColor(_world.Palette, _colors.Background, _world.WorldBackdrop)!;

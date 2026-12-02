@@ -39,17 +39,17 @@ into C# once per frame.
 - The renderer converts game state into ASCII glyphs and draws them on
   Canvas at pixel positions derived from the camera transform, so glyphs can
   move smoothly even though the visual language is grid-based.
-- A separate, reusable in-memory lighting mask composites signed black/white adjustments
+- A separate, reusable in-memory lighting mask composites black, white or colored adjustments
   after world glyphs and foreground decoration, before the interface. C# supplies
   visible lighting rectangles, gate beams scaled to their displayed opening animation, and
   animated sprite light cells. Gate daylight and emitted sprite light accumulate separately by
   fractional coverage of whole world character cells before the camera transform and viewport
   clipping; each cell receives one uniform adjustment. Both strengths combine to remove darkness,
-  but only emitted sprite light adds up to 50% white brightening; gate beams never exceed daylight
-  on their own. C# resolves area overlap and source saturation into non-overlapping signed
-  rectangles. JavaScript only rasterizes those final rectangles into pixels and composites the
-  mask; it owns no lighting rules.
-  Lighting never changes physics or collision geometry.
+  but only emitted sprite light adds glow; gate beams never exceed daylight on their own.
+  C# resolves area overlap, source saturation and weighted emission colors into non-overlapping
+  mask rectangles. A separate screen-space mask reuses the same rasterizer for translucent black
+  interface panels, after world lighting and before interface glyphs. JavaScript only rasterizes
+  and composites the masks; it owns no lighting rules. Lighting never changes physics or collision geometry.
 - The game renders using a single bundled bitmap font (WebPlus IBM VGA 8x16,
   a CP437 superset with extra Unicode glyphs), scaled to a
   fixed pixel cell size configured in `Global/Settings.ini` (`[Render]
@@ -93,7 +93,7 @@ core's own force/collision/medium math.
   material, friction or contacts. Worlds provide their own floors and walls.
 - Every body's physical properties — `Density`, `Friction`, `Restitution` —
   are resolved once at spawn time from a named material (`Body2D.MaterialName`,
-  derived from the sprite's `DefaultMaterial`) looked up in
+  selected from the placement, initial clip, then sprite default) looked up in
   `World2D.Materials` (a `MaterialLibrary` that merges
   `Global/MaterialLibrary.ini` with an optional world-local override,
   mirroring `ColorPalette`'s Global+World pattern); `Mass` is always

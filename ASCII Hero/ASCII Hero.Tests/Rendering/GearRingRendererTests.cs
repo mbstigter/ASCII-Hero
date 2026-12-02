@@ -80,6 +80,58 @@ public sealed class GearRingRendererTests
         Assert.AreEqual(" x1 (10) ", RenderCaption(ring, 9));
     }
 
+    [TestMethod]
+    public void AddRing_BackdropsCoverSlotCenterAndNameWithoutChangingGlyphs()
+    {
+        var gear = new Gear2D("Key", 'k');
+        var input = new InputState();
+        input.KeyDown("Tab");
+        var ring = new GearRingScreen();
+        ring.Open([gear], gear, input);
+        ring.Update(input, GearRingScreen.OpenSeconds);
+        var renderer = new GearRingRenderer();
+        var glyphs = new List<Glyph>();
+        var backdrop = new LightingFrame();
+        renderer.AddRing(glyphs, ring, 40, 12, "dark", "normal", "light", "normal", "background", null,
+            80, 25, 8, 16, backdrop, 60);
+
+        CollectionAssert.AreEqual(new[]
+        {
+            new LightingRectangle(304, 112, 40, 48, 60),
+            new LightingRectangle(296, 192, 56, 64, 60),
+            new LightingRectangle(304, 208, 40, 16, 60)
+        }, backdrop.Rectangles.ToArray());
+        Assert.IsTrue(glyphs.All(glyph => glyph.BackColor is null));
+        var disabled = new LightingFrame();
+        renderer.AddRing(new List<Glyph>(), ring, 40, 12, "dark", "normal", "light", "normal", "background", null,
+            80, 25, 8, 16, disabled, 0);
+        Assert.IsEmpty(disabled.Rectangles);
+    }
+
+    [TestMethod]
+    public void AddRing_LongResourceCounterGetsExtensionWithoutResizingCenter()
+    {
+        var gear = MakeContainer(ResourceDisplay.Percent, 0);
+        var input = new InputState();
+        input.KeyDown("Tab");
+        var ring = new GearRingScreen();
+        ring.Open([gear], gear, input);
+        ring.Update(input, GearRingScreen.OpenSeconds);
+        var backdrop = new LightingFrame();
+        var glyphs = new List<Glyph>();
+        new GearRingRenderer().AddRing(glyphs, ring, 40, 12, "dark", "normal", "light", "normal", "background", null,
+            80, 25, 8, 16, backdrop, 60);
+
+        CollectionAssert.AreEqual(new[]
+        {
+            new LightingRectangle(304, 112, 40, 48, 60),
+            new LightingRectangle(296, 192, 56, 64, 60),
+            new LightingRectangle(280, 208, 88, 16, 60),
+            new LightingRectangle(280, 224, 88, 16, 60)
+        }, backdrop.Rectangles.ToArray());
+        Assert.AreEqual(" x1 (100%) ", new string(glyphs.TakeLast(11).Select(glyph => glyph.Character).ToArray()));
+    }
+
     private static Gear2D MakeContainer(ResourceDisplay display, double consumed)
     {
         var frame = new SpriteFrame { Chars = new[,] { { 'x' } }, Fore = new[,] { { ' ' } }, Back = new[,] { { ' ' } } };

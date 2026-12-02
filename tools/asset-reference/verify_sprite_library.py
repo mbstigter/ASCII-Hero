@@ -26,7 +26,7 @@ with sync_playwright() as p:
 	assert page.locator('section').count() == len({row['category'] for row in rows})
 	assert page.locator('#summary').inner_text() == f'{len(assets)} sprites / {len(variants)} previews'
 	assert page.evaluate('document.fonts.check("16px SpriteVGA")')
-	assert not any(v['clip'].startswith('carried') or v['clip'] == 'icon' for v in variants)
+	assert not any('_carried_' in v['clip'] or v['clip'] == 'icon' for v in variants)
 	assert {'Plants & foliage', 'Traps & weapons', 'Switches, gates, devices', 'Building blocks'} <= set(categories)
 	for asset in ['Vine', 'Pipe']:
 		assert next(row for row in rows if row['asset'] == asset)['category'] == 'Climbables & movables'
@@ -34,7 +34,16 @@ with sync_playwright() as p:
 	assert climbables.index('Pipe') == climbables.index('Ladder') + 1
 	devices = [row['asset'] for row in rows if row['category'] == 'Switches, gates, devices']
 	assert devices.index('Portal') == devices.index('Hatch') + 1
-	assert next(row for row in rows if row['asset'] == 'Lantern')['category'] == 'Pickups & equipment'
+	assert {'Light', 'Light/WallLamp'} <= set(devices)
+	assert next(row for row in rows if row['asset'] == 'Light/Torch')['category'] == 'Pickups & equipment'
+	for asset, material in [('Light/Torch', 'Wood'), ('Light/WallLamp', 'Steel')]:
+		row = next(row for row in rows if row['asset'] == asset)
+		assert all(variant['material'] == material for variant in row['variants'])
+	page.locator('#search').fill('ancient')
+	for asset in ['Light/Torch', 'Light/WallLamp']:
+		for variant in next(row for row in rows if row['asset'] == asset)['variants']:
+			assert page.get_by_role('img', name=asset + ' / ' + variant['clip'], exact=True).is_hidden()
+	page.locator('#search').fill('')
 	plants = [row['asset'] for row in rows if row['category'] == 'Plants & foliage']
 	assert plants.index('Flower') == plants.index('Plant') + 1
 	spike = next(row for row in rows if row['asset'] == 'Spike')
@@ -47,6 +56,15 @@ with sync_playwright() as p:
 			assert len(frame['cells']) == 3
 			assert all(glyph == source[y % len(source)][x % len(source[0])] for x, y, glyph, fore, back in frame['cells'])
 			assert len({(fore, back) for x, y, glyph, fore, back in frame['cells']}) == 1
+		if variant['clip'].startswith(('industrial_', 'classical_')):
+			palette = read_ini('ColorPalette.ini')['Colors']
+			assert variant['animated'] and variant['mode'] == 'loop' and variant['seconds'] == 0.5
+			assert len(variant['frames']) == 2
+			colors = ('T', 'U') if variant['clip'].startswith('industrial_') else ('2', '3')
+			assert [frame['cells'][0][3] for frame in variant['frames']] == [palette[color] for color in colors]
+			assert all(cell[4] is None for frame in variant['frames'] for cell in frame['cells'])
+	assert {v['clip'] for v in spike['variants'] if v['clip'].startswith('industrial_')} == {
+		'industrial_up', 'industrial_down', 'industrial_left', 'industrial_right'}
 	player_rows = [row for row in rows if row['asset'] == 'Player']
 	assert [row['name'] for row in player_rows] == ['Walk', 'Jump', 'Crawl', 'Hang', 'Clamber', 'Climb', 'Swim']
 	assert page.locator('.sprite-row h3').first.inner_text() == 'Walk'
@@ -77,26 +95,57 @@ with sync_playwright() as p:
 	page.evaluate("data.find(r => r.asset === 'Player' && r.name === 'Hang').variants.find(v => v.clip === 'hang_idle').frames[0].width = 3")
 	idle_button.click()
 	anchor = next(row for row in rows if row['asset'] == 'AnchorVertical')
-	assert [v['clip'] for v in anchor['variants']] == ['ancient_down', 'ancient_up']
-	assert anchor['variants'][0]['frames'] == anchor['variants'][1]['frames']
+	anchor_variants = {v['clip']: v for v in anchor['variants']}
+	assert anchor_variants['ancient_down']['frames'] == anchor_variants['ancient_up']['frames']
+	assert anchor_variants['industrial_down']['frames'] == anchor_variants['industrial_up']['frames']
+	building_clips = {
+		'Floor': ['industrial'], 'Wall': ['industrial'], 'Column': ['industrial'],
+		'ColumnBase': ['industrial'], 'ColumnCapital': ['industrial'],
+		'AnchorVertical': ['industrial_down', 'industrial_up'],
+		'AnchorHorizontal': ['industrial_left', 'industrial_right'],
+		'Ornament': ['industrial_1', 'industrial_2'],
+	}
+	palette = read_ini('ColorPalette.ini')['Colors']
+	for asset, clips in building_clips.items():
+		row = next(row for row in rows if row['asset'] == asset)
+		assert {v['clip'] for v in row['variants'] if v['clip'].startswith('industrial')} == set(clips)
+		for clip in clips:
+			variant = next(v for v in row['variants'] if v['clip'] == clip)
+			assert variant['material'] == 'IndustrialStone'
+			cells = variant['frames'][0]['cells']
+			accented = asset in {'ColumnBase', 'ColumnCapital'}
+			assert cells
+			for x, y, glyph, fore, back in cells:
+				assert back is None or back == palette['K'] or (accented and back == palette['U'])
+				expected_fore = 'T' if back == palette['U'] else 'K' if glyph in '▀▄▌▐' else 'L'
+				assert fore == palette[expected_fore], (asset, clip, x, y, glyph)
+			if accented:
+				accent_y = 1 if asset == 'ColumnBase' else 0
+				assert [(x, y) for x, y, glyph, fore, back in cells if back == palette['U']] == [(x, accent_y) for x in range(3)]
+			if asset in {'Floor', 'Wall', 'Column', 'ColumnBase', 'ColumnCapital'}:
+				assert any(cell[2] == 'ж' for cell in cells)
 	for row in rows:
 		names = [v['clip'] for v in row['variants']]
 		defaults = [i for i, name in enumerate(names) if name == 'default' or name.startswith('default_')]
 		ancients = [i for i, name in enumerate(names) if name == 'ancient' or name.startswith('ancient_')]
 		if defaults and ancients:
 			assert max(defaults) < min(ancients), (row['asset'], names)
-	lantern = next(row for row in rows if row['asset'] == 'Lantern')
-	lantern_names = [variant['clip'] for variant in lantern['variants']]
-	assert lantern_names.index('ancient_empty') > max(lantern_names.index('ancient_off'), lantern_names.index('ancient_on'))
+	torch = next(row for row in rows if row['asset'] == 'Light/Torch')
+	torch_names = [variant['clip'] for variant in torch['variants']]
+	assert torch_names.index('empty') > max(torch_names.index('off'), torch_names.index('on'))
 	jetpack = next(row for row in rows if row['asset'] == 'JetPack')
-	assert [v['clip'] for v in jetpack['variants']] == ['firing', 'empty']
-	firing = jetpack['variants'][0]
+	assert [v['clip'] for v in jetpack['variants']] == ['inactive', 'firing', 'empty']
+	inactive, firing = jetpack['variants'][:2]
 	jetpack_folder = sprite_folder / 'JetPack'
-	layers = [read_frames(jetpack_folder / f'JetPack_carried_firing_idle_{layer}.txt') for layer in ['characters', 'foregroundcolors', 'backgroundcolors']]
+	inactive_chars = read_frames(jetpack_folder / 'JetPack_inactive_carried_idle_characters.txt')
+	assert inactive['frames'][0]['height'] == len(inactive_chars[0])
+	assert [cell[:3] for cell in inactive['frames'][0]['cells']] == [
+		[x, y, glyph] for y, line in enumerate(inactive_chars[0]) for x, glyph in enumerate(line) if glyph != ' ']
+	layers = [read_frames(jetpack_folder / f'JetPack_firing_carried_idle_{layer}.txt') for layer in ['characters', 'foregroundcolors', 'backgroundcolors']]
 	palette = read_ini('ColorPalette.ini')['Colors']
 	settings = read_ini(r'Sprites\JetPack\JetPack_settings.ini')
 	assert firing['animated'] and firing['mode'] == 'loop'
-	assert firing['seconds'] == float(settings['Animation.carried_firing_idle']['FrameDurationSeconds'])
+	assert firing['seconds'] == float(settings['Animation.firing_carried_idle']['FrameDurationSeconds'])
 	assert len(firing['frames']) == len(layers[0]) == 2
 	for index, frame in enumerate(firing['frames']):
 		expected = [[x, y, glyph, palette[layers[1][index][y][x]],
@@ -106,9 +155,9 @@ with sync_playwright() as p:
 	materials = read_ini('MaterialLibrary.ini')
 	for asset in ['Door', 'Hatch']:
 		row = next(row for row in rows if row['asset'] == asset)
-		assert [v['clip'] for v in row['variants']] == ['default_closed', 'default_open', 'ancient_closed', 'ancient_open']
-		assert row['variants'][0]['frames'][0] != row['variants'][1]['frames'][0]
-		assert row['variants'][2]['frames'][0] != row['variants'][3]['frames'][0]
+		assert [v['clip'] for v in row['variants']] == ['default_closed', 'default_open', 'classical_closed', 'classical_open', 'industrial_closed', 'industrial_open', 'ancient_closed', 'ancient_open']
+		for closed, opened in zip(row['variants'][::2], row['variants'][1::2]):
+			assert closed['frames'][0] != opened['frames'][0]
 		for variant in row['variants']:
 			clip, state = variant['clip'].split('_')
 			source = read_frames(sprite_folder / asset / f'{asset}_{clip}_characters.txt')
@@ -118,12 +167,32 @@ with sync_playwright() as p:
 			assert any(cell[2].strip() for cell in cells)
 			for x, y, glyph, fore, back in cells:
 				original = frame[y % len(frame)][x % len(frame[0])]
-				material = materials['Wood' if clip == 'default' else 'AncientStone']
+				material = materials[{'default': 'Wood', 'ancient': 'AncientStone', 'industrial': 'Steel', 'classical': 'Wood'}[clip]]
 				assert glyph == (material['Character'] if original == '^' else original)
+				if clip == 'industrial':
+					assert variant['material'] == 'Steel'
+					assert glyph in {' ', 'Ж'} and fore == palette['U'] and back == palette['T']
+				if clip == 'classical':
+					assert variant['material'] == 'Wood'
+					assert glyph in {' ', 'Ш'}
 			canvas = page.get_by_role('img', name=asset + ' / ' + variant['clip'], exact=True)
 			assert canvas.evaluate("c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 0)")
 	pipe = next(row for row in rows if row['asset'] == 'Pipe')
-	assert [v['clip'] for v in pipe['variants']] == ['horizontal', 'vertical', 'ancient_horizontal', 'ancient_vertical']
+	assert [v['clip'] for v in pipe['variants']] == ['classical_horizontal', 'classical_vertical', 'horizontal', 'industrial_horizontal', 'industrial_vertical', 'vertical', 'ancient_horizontal', 'ancient_vertical']
+	for asset in ['Ladder', 'Pipe']:
+		row = next(row for row in rows if row['asset'] == asset)
+		for orientation in ['horizontal', 'vertical']:
+			variant = next(v for v in row['variants'] if v['clip'] == 'industrial_' + orientation)
+			assert variant['frames'][0]['cells']
+			assert all(cell[3] == palette['T'] for cell in variant['frames'][0]['cells'])
+	for asset in ['Button', 'Lever']:
+		row = next(row for row in rows if row['asset'] == asset)
+		for state, color in [('off', 'L'), ('on', 'E')]:
+			variant = next(v for v in row['variants'] if v['clip'] == 'industrial_' + state)
+			cells = variant['frames'][0]['cells']
+			indicator = [cell for cell in cells if cell[2] == '▪']
+			assert len(indicator) == 1 and indicator[0][3:] == [palette[color], palette['T']]
+			assert all(cell[3] == palette['T'] for cell in cells if cell[2] != '▪')
 	for name, width, height in [('horizontal', 8, 1), ('vertical', 1, 8)]:
 		frame = next(v for v in pipe['variants'] if v['clip'] == name)['frames'][0]
 		assert (frame['width'], frame['height']) == (width, height)

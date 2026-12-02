@@ -41,6 +41,9 @@ changes gravity or the player's walk speed changes these numbers too.
   of a platform need a precise press.
 - The player keeps its footing on an edge while **at least half of one foot** (half a cell) is
   still on it; with less, it slides off.
+- Make a trampoline from a Rubber static object, overriding `Hardness = 0.1` and
+  `Restitution = 1.2` for a stronger bounce. Repeated bounces can gain height, but a landing
+  from too high can ultimately still hurt the player even on the trampoline.
 
 ## Stacking and edges
 
@@ -65,6 +68,8 @@ changes gravity or the player's walk speed changes these numbers too.
 
 ## Climbing and hanging
 
+- For dark metal ladders and pipes, use `industrial_vertical` or `industrial_horizontal`.
+  Industrial ladders still default to Wood physics; set `Material = Steel` for a steel ladder.
 - A hangable object (e.g. a lying-flat pipe, ladder or rope) is in reach of a standing
   player's jump when it is **at most 5 rows above the floor the player stands on**.
 - A player hanging from a pipe can jump up to another hangable pipe **1 or 2 rows above** and

@@ -52,11 +52,13 @@ Character = #                ; (optional) overrides the material's glyph; requir
 ForegroundColor = G          ; (optional) palette color code
 BackgroundColor = B          ; (optional) color code, None (no fill) or WorldBackdrop
 DimLight = 0                 ; percentage removed from sprite light masks: 0 unchanged, 50 half, 100 none
+LightColor = N               ; (optional) palette code tinting emitted sprite light; default white
 ```
 
-`DimLight` must be finite and between 0 and 100. It follows all clips/frames and carried
-gear, without changing artwork or shared assets. It does not affect generated gate beams
-(use `LightStrength`) or lighting areas, and is not accepted on player arrival spots.
+`DimLight` must be finite and between 0 and 100. `LightColor` must be a defined single-character
+code (`0`-`9` or `A`-`Z`) in the merged palette with a `#RGB` or `#RRGGBB` value. Both follow all clips/frames and carried
+gear, without changing artwork or shared assets. Neither affects generated gate beams
+(use `LightStrength`) or lighting areas, and neither is accepted on player arrival spots.
 
 ### 1.3 Material and physics overrides (all Kinds)
 
@@ -840,8 +842,8 @@ Link = RoomLighting          ; optional: existing switch link; switch On enables
 Overlapping areas use the strongest darkness and strongest brightening, combined.
 Sprite and gate-beam strengths add up to 100%; their combined strength proportionally
 removes positive area darkness. Only sprite emission, independently saturated at 100%,
-adds at most 50% white brightening. Gate beams alone never exceed daylight. Negative area
-adjustments are preserved; the final value is limited to -100 through 100.
+adds glow, white by default or tinted by `LightColor`. Gate beams alone never exceed daylight.
+Negative area adjustments are preserved; the signed white-light value is limited to -100 through 100.
 For sprite light masks and offsets, see AssetFormat
 section 2.1; for the full lighting rules, see section 3.5. A `Device` with off/on clips
 can switch a sprite light source through its existing `Link`, independently of any area.

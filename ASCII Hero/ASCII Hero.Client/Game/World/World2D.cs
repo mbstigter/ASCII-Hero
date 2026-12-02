@@ -168,12 +168,10 @@ public partial class World2D
     public char? WorldBackdrop { get; private set; }
 
     /// <summary>
-    /// Color code from this world's optional <c>[Colors] InterfaceBackdrop</c> settings.ini key (a code,
-    /// or the word <c>WorldBackdrop</c> which resolves to <see cref="WorldBackdrop"/>): the solid panel
-    /// color behind the HUD and behind the end-screen message text. Null when not set (no panel).
-    /// See docs/AssetFormat.md.
+    /// Black backdrop opacity behind in-world interface items, as a percentage from the world's
+    /// optional <c>[Colors] InterfaceBackdrop</c> setting. Defaults to 25; zero disables it.
     /// </summary>
-    public char? InterfaceBackdrop { get; private set; }
+    public double InterfaceBackdrop { get; private set; } = 25;
 
     /// <summary>
     /// The resolved Global+World material library. Each body resolves its

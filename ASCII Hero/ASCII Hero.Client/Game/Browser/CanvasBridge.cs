@@ -28,7 +28,7 @@ public class CanvasBridge(IJSRuntime jsRuntime) : IAsyncDisposable
     }
 
     public async Task DrawFrameAsync(int width, int height, double cellWidthPixels, double cellHeightPixels, IReadOnlyList<Rendering.Glyph> glyphs, string? backdropColor,
-            Rendering.LightingFrame? lighting = null, int? worldGlyphCount = null)
+            Rendering.LightingFrame? lighting = null, int? worldGlyphCount = null, Rendering.LightingFrame? interfaceBackdrop = null)
     {
         if (_module is null)
         {
@@ -52,7 +52,7 @@ public class CanvasBridge(IJSRuntime jsRuntime) : IAsyncDisposable
         }
 
         await _module.InvokeVoidAsync("drawFrame", width, height, cellWidthPixels, cellHeightPixels, backdropColor, new string(characters), xs, ys, foreColors, backColors,
-                    lighting, worldGlyphCount ?? count);
+                    lighting, worldGlyphCount ?? count, interfaceBackdrop);
     }
 
     public async ValueTask DisposeAsync()

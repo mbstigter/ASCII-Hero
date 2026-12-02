@@ -365,19 +365,23 @@ capture the "why" behind a decision without needing a lengthy narrative.
   component is one sprite family (`Floor`, `Wall`, `Column`, `ColumnCapital`,
   `ColumnBase`, `AnchorVertical`, `AnchorHorizontal`, `Ornament`) with clips
   for each style and any directional variants, plus one `{Style}Stone`-like material
-  per style for physics and default colors. A world names its placements
-  `{Style}{Component}`; swapping style means changing clip and material, never
-  geometry. Footprints are shared across styles so a world can be restyled
+  per style for physics and default colors. An initial clip may set its own default
+  material, with a placement override taking precedence; later clip switches do not
+  change it. A world names its placements `{Style}{Component}`; swapping style
+  means changing clip, never geometry. Footprints are shared across styles so a world can be restyled
   without re-laying it. Column shafts use half blocks at their sides so
   capital and base read wider at the same width; walls match a door's width
   so a door fits flush under a short wall. Solid vs. background use is
   chosen per placement via
-  `Passable`. Shared pieces (ladders, pipes, doors, hatches) are recolored per
-  style through placement `ForegroundColor`/`Material`. Each style has a
-  `{Style}TestWorld` showcase world.
+  `Passable`. Shared pieces (ladders, pipes, doors, hatches) use style clips
+  or placement `ForegroundColor`/`Material` for their appearance and physics.
 - **Posed bodies** (`[Poses]` section) resolve
   their active clip - and facing, including a vertical axis for `Climb` - from
-  each clip name's own suffix
+  each clip name's own suffix. Sprite clip names put style and orientation before
+  state, then `carried` if applicable, and facing/direction last. Equipment selects
+  inactive, active and empty state names and appends `_carried_{facing}`; empty
+  defaults to the resource's world empty clip. `default` remains the placement
+  fallback; animated gate transitions and invisible off states need no separate art.
 - **Multi-frame animation is supported per clip** (`[Animation.{clip}]`
   timing overrides, `DefaultFrame`, `Reverse` for initial playback direction, and
   `AnimationMode.Off` as an explicit opt-out for multi-frame-but-non-animating assets), including subtle idle
@@ -562,7 +566,7 @@ capture the "why" behind a decision without needing a lengthy narrative.
   not listed = keys can't be picked up), not in a separate key list or the HUD.
   The key slot must be selected to unlock a gate; the gate then still checks that
   the slot holds a key for its lock. This keeps "Action1 uses the selected
-  gear" true for every gear. The active settings list Key, Rock, HealthPack, Lantern and
+  gear" true for every gear. The active settings list Key, Rock, HealthPack, Torch and
   JetPack slots in that order; unused placeholder slots are not shown.
 - **Equipped items declare movement permissions and pose replacements.** Their sprite
   `[Equipment]` allow-list gates actions, not falling or passive medium physics.
@@ -589,20 +593,21 @@ capture the "why" behind a decision without needing a lengthy narrative.
   separate from the player's transient thrust state. It consumes only while lit in the active world's
   simulation, equipped or dropped. A lit drop stays lit; deselection or pickup into an unselected slot
   extinguishes it. Depletion extinguishes it; refill and reselection do not relight it. The shipped
-  lantern holds two minutes of oil, permits walk, jump and climb/shimmy but not crawl, hang,
+  torch holds two minutes of oil, permits walk, jump and climb/shimmy but not crawl, hang,
   clamber or swim, and uses a fixture-only gear icon. These restrictions remain when empty.
   `DrawInFront = Walk, Jump` places it over the upright/idle and jumping player, behind climb and shimmy.
-  `[Equipment.Poses] Jump = Lantern` selects independently editable `Player/Lantern` clips,
-  initially matching Jump, for lit, unlit and empty equipped lanterns. Normal jump intent-facing
+  `[Equipment.Poses] Jump = Torch` selects independently editable `Player/Torch` clips,
+  initially matching Jump, for lit, unlit and empty equipped torches. Normal jump intent-facing
   is retained; drift-facing on replacement poses is reserved for thrust equipment.
-  Its artwork and color rows are three columns wide; carried left/idle/right fixtures occupy
+  Its artwork and resolved color frames are three columns wide; carried left/idle/right fixtures occupy
   the left/middle/right column in unlit, lit and empty states. Light masks follow the flame
   with the shared offset; world fixtures keep their authored anchor and the gear icon is centered.
-  Static wall fixtures share the artwork but are not resource-consuming collectables.
-  The Lantern `default_on`/`default_off` clips are wall-only electric fixtures with polished-steel
-  caps (`U`). On alternates white/gold (`3`/`Z`) with a bulb-centered light mask; off has a dark
-  bulb and no light mask. Electric fixtures have no empty state. Oil depletion uses `ancient_empty`
-  and its corresponding carried variants. Ancient oil and portable variants remain separate. Drops persist across sub-world
+  Static wall fixtures share the torch artwork but are not resource-consuming collectables.
+  `Light/Torch` contains the oil fixture and its carried artwork, defaults to Wood, and is used by the Torch gear slot.
+  `Light/WallLamp` defaults to Steel and has electric `on`/`off` clips with polished-steel caps (`U`)
+  and a bulb using Glint Gold (`Z`) or a placement foreground color. On has a flickering bulb-centered light mask;
+  off has no light mask. `Light` supplies the simple bulb. Oil depletion uses the torch's `empty`
+  clip and its corresponding carried variants. Drops persist across sub-world
   transitions but reset with a new world-selection session. The same
   resource mechanism can represent ammunition, but projectile firing is not implemented.
 - **Gear is shown in its own gear box, chosen in the gear ring.** The HUD box
@@ -792,9 +797,12 @@ capture the "why" behind a decision without needing a lengthy narrative.
   combined independently of sources. Gate beams admit daylight rather than emit light.
   Gate daylight and sprite emission add together before saturating at 100% to proportionally
   remove positive area darkness. Only sprite emission, independently saturated at 100%, adds
-  up to 50% white brightening; gates alone cannot exceed daylight. Negative area adjustments
-  remain explicit artistic controls, with only emitted glow added on top.
-  Current oil lantern placements use `DimLight = 50`, leaving undimmed headroom for brighter lamps.
+  up to 50% white brightening by default; gates alone cannot exceed daylight. Optional placement
+  `LightColor` resolves a palette code to RGB for sprite emission only. Overlapping emission colors
+  are averaged by unsaturated strength, including white sources. The chromatic component remains
+  visible when darkness cancels glow; white light retains the original signed-mask behavior.
+  Negative area adjustments remain explicit artistic controls.
+  Current oil torch placements use `DimLight = 50`, leaving undimmed headroom for brighter lamps.
   `LightingRenderer` owns the single brightening limit and all blending rules; JavaScript only
   rasterizes/composites resolved rectangles. Beams and sprite masks distribute light by
   overlap area onto the world character grid, summing contributions before saturation. Each world cell receives one uniform adjustment;
@@ -819,9 +827,10 @@ capture the "why" behind a decision without needing a lengthy narrative.
   once; the semantic end-screen boxes keep fixed families (Green/Amber/Red).
   The interface normal tint is also the last fallback for uncolored world
   content (`GlyphBuilder.DefaultForeColor`). The canvas is the world's
-  `WorldBackdrop`, else `[Defaults] Background`. The HUD and message-box text
-  have no panel unless the world sets `[Colors] InterfaceBackdrop` (a code, or
-  `WorldBackdrop`); `BackdropColor` was renamed `WorldBackdrop`.
+  `WorldBackdrop`, else `[Defaults] Background`. `[Colors] InterfaceBackdrop` is
+  a 0-100 black opacity behind individual in-world UI items, defaulting to 25;
+  0 disables it. It composites after world lighting and before interface glyphs
+  using the same mask rasterizer; overlapping UI panels do not accumulate.
 - **Only two hardcoded fallback colors**: green `#00ff00` and black `#000000`
   (`RenderConstants.DefaultForegroundColor`/`DefaultBackgroundColor`), used
   for anything missing from InterfaceColors.ini, or before/without it, so the

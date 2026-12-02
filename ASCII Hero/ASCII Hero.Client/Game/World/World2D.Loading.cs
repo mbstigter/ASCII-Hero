@@ -99,14 +99,14 @@ public partial class World2D
         world.DefaultBackColor = IniValueParser.ParseColorCode(settings.TryGetValue("Colors", "DefaultBackgroundColor"));
         world.WorldBackdrop = IniValueParser.ParseColorCode(settings.TryGetValue("Colors", "WorldBackdrop"));
         var interfaceBackdropText = settings.TryGetValue("Colors", "InterfaceBackdrop");
-        if (string.Equals(interfaceBackdropText?.Trim(), "WorldBackdrop", StringComparison.OrdinalIgnoreCase))
+        if (interfaceBackdropText is not null)
         {
-            world.InterfaceBackdrop = world.WorldBackdrop
-                ?? throw new FormatException($"World '{worldName}' has '[Colors] InterfaceBackdrop = WorldBackdrop' but sets no 'WorldBackdrop'.");
-        }
-        else
-        {
-            world.InterfaceBackdrop = IniValueParser.ParseColorCode(interfaceBackdropText);
+            if (!IniValueParser.TryParseDouble(interfaceBackdropText, out var interfaceBackdrop)
+                || !double.IsFinite(interfaceBackdrop) || interfaceBackdrop < 0 || interfaceBackdrop > 100)
+            {
+                throw new FormatException($"World '{worldName}' [Colors] InterfaceBackdrop must be a finite number from 0 to 100.");
+            }
+            world.InterfaceBackdrop = interfaceBackdrop;
         }
         world.StartingLives = IniValueParser.TryParseInt(settings.TryGetValue("World", "Lives"), out var startingLives) && startingLives > 0
             ? startingLives
@@ -502,6 +502,16 @@ public partial class World2D
         {
             throw section.Error("requires 'DimLight' to be a percentage between 0 and 100");
         }
+        LightColor? lightColor = null;
+        if (section.Values.TryGetValue("LightColor", out var colorCode))
+        {
+            if (colorCode.Length != 1 || colorCode[0] is not (>= '0' and <= '9' or >= 'A' and <= 'Z') ||
+                world.Palette.TryGetColor(colorCode[0]) is not { } color || !LightColor.TryParse(color, out var parsedColor))
+            {
+                throw section.Error("requires 'LightColor' to be a defined palette code (0-9 or A-Z) with a hex RGB color");
+            }
+            lightColor = parsedColor;
+        }
         var span = section.PositiveInt("Span") ?? 0;
         var (sprite, clipName, frameIndex, effects) = ResolveSprite(world, section, spriteCache, syntheticSpriteCache);
         var collectableTypeText = section.Text("Type");
@@ -516,9 +526,9 @@ public partial class World2D
             // A named placement is only an arrival point for portals; the one unnamed placement is the player itself.
             if (section.Text("Entry") is { } entryName)
             {
-                if (section.Text("DimLight") is not null)
+                if (section.Text("DimLight") is not null || section.Values.ContainsKey("LightColor"))
                 {
-                    throw section.Error("has 'DimLight' on an arrival spot rather than a sprite placement");
+                    throw section.Error("has 'DimLight' or 'LightColor' on an arrival spot rather than a sprite placement");
                 }
                 if (!world._entries.TryAdd(entryName, position))
                 {
@@ -535,6 +545,7 @@ public partial class World2D
 
             SpawnPlayer(world, section, sprite, position, effects);
             world.Player.DimLight = dimLight;
+            world.Player.LightColor = lightColor;
             return;
         }
 
@@ -858,6 +869,7 @@ public partial class World2D
         }
 
         body.DimLight = dimLight;
+        body.LightColor = lightColor;
         body.ForeColorOverride = IniValueParser.ParseColorCode(section.Values.TryGetValue("ForegroundColor", out var foreColorText) ? foreColorText : null);
         body.BackColorOverride = ReadBackColorOverride(world, section);
         ApplyMaterial(world, body, section);
@@ -950,8 +962,8 @@ public partial class World2D
 
     /// <summary>
     /// Resolves a body's physical properties from its material - the placement's <c>Material</c>
-    /// if set, otherwise the material its sprite provides - with <c>Density</c>, <c>Friction</c>,
-    /// <c>Restitution</c> and <c>Hardness</c> each independently overridable by the placement.
+    /// if set, otherwise the initial clip's default or the sprite's default - with <c>Density</c>,
+    /// <c>Friction</c>, <c>Restitution</c> and <c>Hardness</c> independently overridable by the placement.
     /// Mass (see <see cref="Body2D.Mass"/>) always follows from Density times footprint.
     /// </summary>
     private static void ApplyMaterial(World2D world, Body2D body, ObjectSection section)

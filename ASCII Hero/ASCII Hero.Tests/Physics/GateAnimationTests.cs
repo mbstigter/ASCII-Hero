@@ -21,11 +21,34 @@ public sealed class GateAnimationTests
         }
     }
 
+    private sealed class IndustrialGateProvider : IAssetFileProvider
+    {
+        private readonly DiskAssetFileProvider _disk = new();
+
+        public async Task<string?> TryReadTextAsync(string relativePath)
+        {
+            var text = await _disk.TryReadTextAsync(relativePath);
+            if (text is null || !relativePath.EndsWith("AncientWorld_objects.ini", StringComparison.Ordinal))
+            {
+                return text;
+            }
+            text = text.Replace("\r\n", "\n", StringComparison.Ordinal);
+            const string door = "Asset = Door\nClip = ancient\nMaterial = AncientStone\nKind = Gate";
+            const string hatch = "Asset = Hatch\nClip = ancient\nKind = Gate\nMaterial = AncientStone";
+            Assert.Contains(door, text);
+            Assert.Contains(hatch, text);
+            return text.Replace(door, "Asset = Door\nClip = industrial\nKind = Gate", StringComparison.Ordinal)
+                .Replace(hatch, "Asset = Hatch\nClip = industrial\nKind = Gate", StringComparison.Ordinal);
+        }
+    }
+
     [TestMethod]
     [DataRow("Door", "default")]
     [DataRow("Door", "ancient")]
+    [DataRow("Door", "industrial")]
     [DataRow("Hatch", "default")]
     [DataRow("Hatch", "ancient")]
+    [DataRow("Hatch", "industrial")]
     public async Task Gate_AnimatesBothWaysWhileCollisionChangesImmediately(string asset, string open)
     {
         var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync(asset, [open], null);
@@ -63,6 +86,69 @@ public sealed class GateAnimationTests
         gate.AdvanceAnimation(1);
         Assert.AreEqual(frames[0].Width, gate.Frame.Width);
         Assert.AreEqual(frames[0].Height, gate.Frame.Height);
+    }
+
+    [TestMethod]
+    [DataRow("Door")]
+    [DataRow("Hatch")]
+    public async Task IndustrialGate_MatchesAncientFramesWithSteelStripes(string asset)
+    {
+        var provider = new DiskAssetFileProvider();
+        var sprite = await new SpriteLoader(provider).LoadAsync(asset, ["ancient", "industrial"], null);
+        var ancient = sprite.GetClip("ancient");
+        var industrial = sprite.GetClip("industrial");
+        Assert.AreEqual("Steel", industrial.DefaultMaterial);
+        Assert.AreEqual(TileAxis.None, industrial.TileAxis);
+        Assert.AreEqual(ancient.AnimationMode, industrial.AnimationMode);
+        Assert.AreEqual(ancient.FrameDurationSeconds, industrial.FrameDurationSeconds);
+        Assert.AreEqual(ancient.Frames.Count, industrial.Frames.Count);
+        var gate = new Gate2D();
+        gate.SpawnTwoState(sprite, "industrial", null, initialOn: false, position: new Vector2D(0, 0));
+        Assert.AreEqual("Steel", gate.MaterialName);
+        for (var index = 0; index < ancient.Frames.Count; index++)
+        {
+            var source = ancient.Frames[index];
+            var frame = industrial.Frames[index];
+            Assert.AreEqual(source.Width, frame.Width);
+            Assert.AreEqual(source.Height, frame.Height);
+            var stripes = 0;
+            for (var y = 0; y < frame.Height; y++)
+            {
+                for (var x = 0; x < frame.Width; x++)
+                {
+                    var original = source.Chars[y, x];
+                    Assert.AreEqual(original == '^' ? 'Ж' : original, frame.Chars[y, x]);
+                    Assert.AreEqual('U', frame.Fore[y, x]);
+                    Assert.AreEqual('T', frame.Back[y, x]);
+                    if (original == '^')
+                    {
+                        stripes++;
+                    }
+                }
+            }
+            Assert.IsGreaterThan(0, stripes);
+        }
+    }
+
+    [TestMethod]
+    public async Task IndustrialGates_WorldLoadingAppliesSteelPhysicsAndRendersStripes()
+    {
+        var world = await World2D.LoadAsync(new IndustrialGateProvider(), "AncientWorld");
+        var gates = world.Objects.OfType<Gate2D>().Where(gate => gate.Clip.Name == "industrial").ToArray();
+        Assert.HasCount(2, gates);
+        var steel = world.Materials.Get("Steel");
+        foreach (var gate in gates)
+        {
+            Assert.AreEqual("Steel", gate.MaterialName);
+            Assert.AreEqual(steel.Density, gate.Density);
+            Assert.AreEqual(steel.Friction, gate.Friction);
+            Assert.AreEqual(steel.Restitution, gate.Restitution);
+            Assert.AreEqual(steel.Hardness, gate.Hardness);
+        }
+        var stripes = new WorldRenderer().BuildFrame(world, new Camera(), world.WidthCells, world.HeightCells)
+            .Where(glyph => glyph.Character == 'Ж').ToArray();
+        Assert.IsNotEmpty(stripes);
+        Assert.IsTrue(stripes.All(glyph => glyph.ForeColor == world.Palette.TryGetColor('U') && glyph.BackColor == world.Palette.TryGetColor('T')));
     }
 
     [TestMethod]

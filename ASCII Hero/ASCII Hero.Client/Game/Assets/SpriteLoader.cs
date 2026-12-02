@@ -37,6 +37,10 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         var healing = HealingDefinition.Parse(settings, assetName);
         var thrust = ThrustDefinition.Parse(settings, assetName);
         var lightSource = LightSourceDefinition.Parse(settings, assetName);
+        if (equipment?.EmptyCarriedClip is not null && resource?.EmptyClip is null)
+        {
+            throw new FormatException($"Sprite '{assetName}' [Equipment] EmptyCarriedClip requires [Resource] with EmptyClip.");
+        }
         if (lightSource is not null && (equipment?.ActiveClip is null || resource?.EmptyClip is null))
         {
             throw new FormatException($"Sprite '{assetName}' [Capability.Light] requires [Resource] with EmptyClip and [Equipment] with ActiveClip.");
@@ -132,10 +136,15 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
                 : tileAxis;
 
             var clipFolder = ResolveClipFolder(folder, clipName, clipFolders);
+            var clipMaterial = settings.TryGetValue($"Physics.{clipName}", "DefaultMaterial");
+            if (clipMaterial is not null && string.IsNullOrWhiteSpace(clipMaterial))
+            {
+                throw new FormatException($"Sprite '{assetName}' [Physics.{clipName}] DefaultMaterial cannot be empty.");
+            }
 
             clips[clipName] = await LoadClipAsync(
                 clipFolder, assetName, clipName, emptyChar,
-                frameDurationSeconds, animationMode, clipDefaultFrame, effectDurationSeconds, clipTileAxis, effectSettings);
+                frameDurationSeconds, animationMode, clipDefaultFrame, effectDurationSeconds, clipTileAxis, effectSettings, clipMaterial);
         }
 
         return new SpriteAsset
@@ -197,7 +206,8 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         int? defaultFrame,
         double? effectDurationSeconds,
         TileAxis tileAxis,
-        SpriteClip effectSettings)
+        SpriteClip effectSettings,
+        string? defaultMaterial)
     {
         var baseName = $"{folder}/{AssetPathResolver.GetFileStem(assetName)}_{clipName}";
 
@@ -238,6 +248,7 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         {
             Name = clipName,
             Frames = frames,
+            DefaultMaterial = defaultMaterial,
             FrameDurationSeconds = frameDurationSeconds,
             CellsPerFrame = effectSettings.CellsPerFrame,
             Facing = ResolveFacingFromClipName(clipName),

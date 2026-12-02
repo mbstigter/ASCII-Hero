@@ -26,8 +26,8 @@ categories = [
 		'Insect/BlackAnt', 'Insect/FireAnt', 'Insect/Killerbee']),
 	('Plants & foliage', ['Plant', 'Flower', 'Grass', 'WallPlant']),
 	('Traps & weapons', ['Spike', 'Chainsaw', 'Laser']),
-	('Switches, gates, devices', ['Button', 'Lever', 'Door', 'Hatch', 'Portal', 'Fan', 'Conveyor']),
-	('Pickups & equipment', ['Diamond', 'Ring', 'Key', 'HealthPack', 'Lantern', 'JetPack', 'JetFuel', 'LampOil']),
+	('Switches, gates, devices', ['Button', 'Lever', 'Door', 'Hatch', 'Portal', 'Fan', 'Conveyor', 'Light', 'Light/WallLamp']),
+	('Pickups & equipment', ['Diamond', 'Ring', 'Key', 'HealthPack', 'Light/Torch', 'JetPack', 'JetFuel', 'LampOil']),
 	('Building blocks', ['Floor', 'Wall', 'Column', 'ColumnBase', 'ColumnCapital',
 		'AnchorHorizontal', 'AnchorVertical', 'Ornament']),
 	('Climbables & movables', ['Ladder', 'Pipe', 'Rope', 'Vine', 'Crate', 'Ball', 'Rock']),
@@ -60,17 +60,19 @@ for category, names in categories:
 		clips = []
 		for path in sorted(folder.rglob(f'{stem}_*_characters.txt')):
 			clip = path.name[len(stem) + 1:-len('_characters.txt')]
-			if clip in {'icon', 'fade', 'crumble', 'died'} or clip.startswith('carried'):
+			if clip in {'icon', 'fade', 'crumble', 'died'} or '_carried_' in clip:
 				continue
 			if path.stat().st_size == 0:
 				continue
-			if name == 'Player' and (path.parent == folder or path.parent.name in {'JetPack', 'Lantern'}):
+			if name == 'Player' and (path.parent == folder or path.parent.name in {'JetPack', 'Torch'}):
 				continue
 			if name == 'JetPack' and clip == 'default':
-				clip = 'firing'
-				path = folder / 'JetPack_carried_firing_idle_characters.txt'
-				if not path.is_file() or path.stat().st_size == 0:
-					raise ValueError('JetPack firing preview artwork is missing or empty')
+				for state in ('inactive', 'firing'):
+					preview = folder / f'JetPack_{state}_carried_idle_characters.txt'
+					if not preview.is_file() or preview.stat().st_size == 0:
+						raise ValueError(f'JetPack {state} preview artwork is missing or empty')
+					clips.append((state, preview))
+				continue
 			clips.append((clip, path))
 		groups = {}
 		for clip, path in clips:
@@ -89,14 +91,15 @@ for category, names in categories:
 				group_clips = sorted(group_clips, key=clip_order)
 			else:
 				group_clips = sorted(group_clips, key=lambda entry: (
-					0 if entry[0] == 'default' or entry[0].startswith('default_') or (name == 'JetPack' and entry[0] == 'firing') else
-					2 if entry[0] == 'ancient' or entry[0].startswith('ancient_') else 1,
-					name == 'Lantern' and entry[0] == 'ancient_empty', entry[0]))
+					0 if entry[0] == 'default' or entry[0].startswith('default_') or (name == 'JetPack' and entry[0] == 'inactive') else
+					2 if entry[0] == 'ancient' or entry[0].startswith('ancient_') or (name == 'JetPack' and entry[0] == 'empty') else 1,
+					name == 'Light/Torch' and entry[0] == 'empty', entry[0]))
 			variants = []
 			for clip, path in group_clips:
-				material_name = default_material
+				clip_material = settings.get('physics.' + clip.lower(), {}).get('defaultmaterial')
+				material_name = clip_material if clip_material is not None else default_material
 				# The ancient gate/pipe kit is placed as sandstone in the shipped world.
-				if stem in {'Door', 'Hatch', 'Pipe'} and clip.startswith('ancient'):
+				if clip_material is None and stem in {'Door', 'Hatch', 'Pipe'} and clip.startswith('ancient'):
 					material_name = 'AncientStone'
 				material = materials.get(material_name.lower(), {})
 				char_frames = frames(path)
@@ -142,7 +145,7 @@ for category, names in categories:
 					'mode': animation.get('mode', 'Loop').lower(),
 					'animated': 'framedurationseconds' in animation or 'cellsperframe' in animation,
 					'material': material_name}
-				if name in {'Door', 'Hatch'} and clip in {'default', 'ancient'} and len(rendered) > 1:
+				if name in {'Door', 'Hatch'} and clip in {'default', 'ancient', 'industrial', 'classical'} and len(rendered) > 1:
 					for state, frame in [('closed', rendered[0]), ('open', rendered[-1])]:
 						variants.append({**variant, 'clip': clip + '_' + state, 'frames': [frame], 'start': 0, 'animated': False})
 				else:

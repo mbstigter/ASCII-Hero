@@ -415,11 +415,11 @@ public sealed class ContainerTests
         world.ApplyPendingRemovals();
         Assert.IsTrue(world.Player.TrySelectGear(gear));
         pack.Resource!.Consume(pack.Resource.Remaining);
-        Assert.AreEqual("carried_empty_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
+        Assert.AreEqual("empty_carried_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
         InteractionHandler.OnCollected(world, world.Player, fuel);
         world.ApplyPendingRemovals();
         Assert.AreEqual(100, pack.Resource.Remaining, 1e-9);
-        Assert.AreEqual("carried_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
+        Assert.AreEqual("inactive_carried_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
         pack.Resource.Consume(pack.Resource.Remaining);
         Assert.IsTrue(world.TryDropContainer());
         Assert.AreEqual(0, gear.Count);

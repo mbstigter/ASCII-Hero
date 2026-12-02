@@ -2,8 +2,9 @@ using ASCII_Hero.Client.Game.World;
 
 namespace ASCII_Hero.Client.Game.Rendering;
 
-/// <summary>A screen-space rectangle with a signed percentage, consumed only by canvas compositing.</summary>
-public readonly record struct LightingRectangle(double X, double Y, double Width, double Height, double Lighting);
+/// <summary>A screen-space lighting contribution or resolved canvas mask rectangle.</summary>
+public readonly record struct LightingRectangle(double X, double Y, double Width, double Height, double Lighting,
+    LightColor? Color = null, double? Opacity = null);
 
 public sealed class LightingFrame
 {
@@ -44,8 +45,11 @@ public static class LightingRenderer
         var brightening = new double[rows, columns];
         var emitted = new double[rows, columns];
         var daylight = new double[rows, columns];
+        var red = new double[rows, columns];
+        var green = new double[rows, columns];
+        var blue = new double[rows, columns];
         Accumulate(contributions.Areas);
-        Accumulate(contributions.Lights, emitted);
+        Accumulate(contributions.Lights, emitted, colored: true);
         Accumulate(contributions.Daylight, daylight);
 
         for (var row = 0; row < rows; row++)
@@ -57,15 +61,41 @@ public static class LightingRenderer
                 var glowStrength = Math.Clamp(-emitted[row, col] / 100, 0, 1);
                 var value = Math.Clamp(Math.Min(0, area) + Math.Max(0, area) * (1 - strength)
                     - MaximumLightBrightening * glowStrength, -100, 100);
-                if (value != 0)
+                var rectangle = new LightingRectangle(xs[col], ys[row], xs[col + 1] - xs[col], ys[row + 1] - ys[row], value);
+                if (emitted[row, col] < 0)
                 {
-                    frame.Rectangles.Add(new LightingRectangle(xs[col], ys[row], xs[col + 1] - xs[col], ys[row + 1] - ys[row], value));
+                    var total = -emitted[row, col] * 255;
+                    var r = Math.Clamp(red[row, col] / total, 0, 1);
+                    var g = Math.Clamp(green[row, col] / total, 0, 1);
+                    var b = Math.Clamp(blue[row, col] / total, 0, 1);
+                    var minimum = Math.Min(r, Math.Min(g, b));
+                    if (minimum < 1 - 1e-12)
+                    {
+                        var glow = glowStrength * MaximumLightBrightening / 100;
+                        var baseOpacity = Math.Abs(value) / 100;
+                        var visibleGlow = Math.Min(glow, Math.Max(-value, 0) / 100);
+                        // Retain a chromatic tint when darkness cancels part of the glow.
+                        var tintOpacity = (glow - visibleGlow) * (1 - minimum);
+                        var opacity = tintOpacity + baseOpacity * (1 - tintOpacity);
+                        var white = value < 0 ? baseOpacity - visibleGlow : 0;
+                        byte Channel(double channel) => (byte)Math.Clamp(Math.Round(255 *
+                            ((white + visibleGlow * channel) * (1 - tintOpacity) +
+                             tintOpacity * (channel - minimum) / (1 - minimum)) / opacity), 0, 255);
+                        if (opacity > 0)
+                        {
+                            rectangle = rectangle with { Color = new LightColor(Channel(r), Channel(g), Channel(b)), Opacity = opacity };
+                        }
+                    }
+                }
+                if (value != 0 || rectangle.Opacity is > 0)
+                {
+                    frame.Rectangles.Add(rectangle);
                 }
             }
         }
         return frame;
 
-        void Accumulate(IEnumerable<LightingRectangle> values, double[,]? sources = null)
+        void Accumulate(IEnumerable<LightingRectangle> values, double[,]? sources = null, bool colored = false)
         {
             foreach (var rectangle in values)
             {
@@ -80,6 +110,13 @@ public static class LightingRenderer
                         if (sources is not null)
                         {
                             sources[row, col] += rectangle.Lighting;
+                            if (colored)
+                            {
+                                var color = rectangle.Color ?? new LightColor(255, 255, 255);
+                                red[row, col] -= rectangle.Lighting * color.Red;
+                                green[row, col] -= rectangle.Lighting * color.Green;
+                                blue[row, col] -= rectangle.Lighting * color.Blue;
+                            }
                         }
                         else if (rectangle.Lighting < 0)
                         {
@@ -99,7 +136,7 @@ public static class LightingRenderer
         double cellWidthPixels, double cellHeightPixels)
     {
         var frame = new LightingContributions();
-        var lightCells = new Dictionary<(int X, int Y), double>();
+        var lightCells = new Dictionary<LightColor, Dictionary<(int X, int Y), double>>();
         var daylightCells = new Dictionary<(int X, int Y), double>();
         foreach (var body in world.Objects)
         {
@@ -125,9 +162,12 @@ public static class LightingRenderer
                 AddLight(equipment);
             }
         }
-        foreach (var (cell, lighting) in lightCells)
+        foreach (var (color, cells) in lightCells)
         {
-            AddRectangle(frame.Lights, cell.X, cell.Y, 1, 1, lighting);
+            foreach (var (cell, lighting) in cells)
+            {
+                AddRectangle(frame.Lights, cell.X, cell.Y, 1, 1, lighting, color == new LightColor(255, 255, 255) ? null : color);
+            }
         }
         foreach (var (cell, lighting) in daylightCells)
         {
@@ -196,6 +236,12 @@ public static class LightingRenderer
             {
                 return;
             }
+            var color = body.LightColor ?? new LightColor(255, 255, 255);
+            if (!lightCells.TryGetValue(color, out var cells))
+            {
+                cells = new Dictionary<(int X, int Y), double>();
+                lightCells.Add(color, cells);
+            }
             for (var row = 0; row < light.GetLength(0); row++)
             {
                 for (var col = 0; col < light.GetLength(1); col++)
@@ -203,7 +249,7 @@ public static class LightingRenderer
                     var strength = light[row, col];
                     if (strength != 0)
                     {
-                        AddLightRectangle(lightCells, x + col, y + row, 1, 1, -strength * 10 * multiplier);
+                        AddLightRectangle(cells, x + col, y + row, 1, 1, -strength * 10 * multiplier);
                     }
                 }
             }
@@ -233,7 +279,7 @@ public static class LightingRenderer
             }
         }
 
-        void AddRectangle(List<LightingRectangle> rectangles, double x, double y, double width, double height, double lighting)
+        void AddRectangle(List<LightingRectangle> rectangles, double x, double y, double width, double height, double lighting, LightColor? color = null)
         {
             var left = Math.Max(0, Math.Max(camera.Position.X, x));
             var top = Math.Max(0, Math.Max(camera.Position.Y, y));
@@ -248,7 +294,8 @@ public static class LightingRenderer
                 Y: (top - camera.Position.Y) * cellHeightPixels,
                 Width: (right - left) * cellWidthPixels,
                 Height: (bottom - top) * cellHeightPixels,
-                Lighting: lighting));
+                Lighting: lighting,
+                Color: color));
         }
     }
 }

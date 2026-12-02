@@ -19,33 +19,44 @@ public sealed class BackdropSettingsTests
     }
 
     [TestMethod]
-    public async Task InterfaceBackdrop_Unset_IsNull()
+    public async Task InterfaceBackdrop_Unset_UsesDefault()
     {
         var world = await World2D.LoadAsync(new ColorsOverrideProvider("WorldBackdrop = S"), "Enemies");
 
         Assert.AreEqual('S', world.WorldBackdrop);
-        Assert.IsNull(world.InterfaceBackdrop);
+        Assert.AreEqual(25, world.InterfaceBackdrop);
     }
 
     [TestMethod]
-    public async Task InterfaceBackdrop_Code_IsRead()
+    [DataRow("0", 0.0)]
+    [DataRow("20.5", 20.5)]
+    [DataRow("60", 60.0)]
+    [DataRow("100", 100.0)]
+    public async Task InterfaceBackdrop_ValidPercentage_IsRead(string value, double expected)
     {
-        var world = await World2D.LoadAsync(new ColorsOverrideProvider("InterfaceBackdrop = 1"), "Enemies");
-
-        Assert.AreEqual('1', world.InterfaceBackdrop);
+        var world = await World2D.LoadAsync(new ColorsOverrideProvider($"InterfaceBackdrop = {value}"), "Enemies");
+        Assert.AreEqual(expected, world.InterfaceBackdrop);
     }
 
     [TestMethod]
-    public async Task InterfaceBackdrop_WorldBackdropKeyword_UsesWorldBackdrop()
+    [DataRow("-1")]
+    [DataRow("101")]
+    [DataRow("NaN")]
+    [DataRow("Infinity")]
+    [DataRow("WorldBackdrop")]
+    [DataRow("invalid")]
+    [DataRow("")]
+    public async Task InterfaceBackdrop_InvalidPercentage_IsRejected(string value)
     {
-        var world = await World2D.LoadAsync(new ColorsOverrideProvider("WorldBackdrop = S\nInterfaceBackdrop = WorldBackdrop"), "Enemies");
-
-        Assert.AreEqual('S', world.InterfaceBackdrop);
+        var error = await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(
+            new ColorsOverrideProvider($"InterfaceBackdrop = {value}"), "Enemies"));
+        Assert.Contains("InterfaceBackdrop", error.Message);
     }
 
     [TestMethod]
-    public async Task InterfaceBackdrop_WorldBackdropKeyword_WithoutWorldBackdrop_IsRejected()
+    public async Task MovingClimbables_UsesStrongerBackdrop()
     {
-        await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(new ColorsOverrideProvider("InterfaceBackdrop = WorldBackdrop"), "Enemies"));
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "MovingClimbables");
+        Assert.AreEqual(75, world.InterfaceBackdrop);
     }
 }

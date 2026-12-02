@@ -30,21 +30,22 @@ export class LightingMask {
         const right = Math.min(this.width, Math.round(rectangle.x + rectangle.width));
         const bottom = Math.min(this.height, Math.round(rectangle.y + rectangle.height));
         const value = rectangle.lighting;
-        if (right <= left || bottom <= top || value === 0) {
+        if (right <= left || bottom <= top || (value === 0 && !rectangle.opacity)) {
             return;
         }
         this.bounds = this.bounds ? {
             left: Math.min(this.bounds.left, left), top: Math.min(this.bounds.top, top),
             right: Math.max(this.bounds.right, right), bottom: Math.max(this.bounds.bottom, bottom),
         } : { left, top, right, bottom };
-        const color = value < 0 ? 255 : 0;
-        const alpha = Math.round(Math.abs(value) * 255 / 100);
+        const fallback = value < 0 ? 255 : 0;
+        const color = rectangle.color;
+        const alpha = Math.round((rectangle.opacity ?? Math.abs(value) / 100) * 255);
         for (let y = top; y < bottom; y++) {
             for (let x = left; x < right; x++) {
                 const pixel = (y * this.width + x) * 4;
-                this.pixels[pixel] = color;
-                this.pixels[pixel + 1] = color;
-                this.pixels[pixel + 2] = color;
+                this.pixels[pixel] = color?.red ?? fallback;
+                this.pixels[pixel + 1] = color?.green ?? fallback;
+                this.pixels[pixel + 2] = color?.blue ?? fallback;
                 this.pixels[pixel + 3] = alpha;
             }
         }

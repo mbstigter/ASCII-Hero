@@ -133,7 +133,7 @@ function onAnimationFrame(timestamp) {
 // Each glyph has a foreground color and an optional background color (null = none). A background
 // is a plain cell-sized rectangle; a character is copied from its cached image (see getGlyphImage).
 // backdropColor (null = none, leaving the canvas black) fills the whole canvas first.
-export function drawFrame(width, height, cellWidthPixels, cellHeightPixels, backdropColor, characters, xs, ys, foreColors, backColors, lighting = null, worldGlyphCount = characters.length) {
+export function drawFrame(width, height, cellWidthPixels, cellHeightPixels, backdropColor, characters, xs, ys, foreColors, backColors, lighting = null, worldGlyphCount = characters.length, interfaceBackdrop = null) {
     if (!ctx) {
         return;
     }
@@ -147,6 +147,7 @@ export function drawFrame(width, height, cellWidthPixels, cellHeightPixels, back
     for (let i = 0; i <= characters.length; i++) {
         if (i === worldGlyphCount) {
             drawLighting(width, height, lighting);
+            drawLighting(width, height, interfaceBackdrop);
         }
         if (i === characters.length) {
             break;

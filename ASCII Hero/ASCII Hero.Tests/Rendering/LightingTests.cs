@@ -38,14 +38,22 @@ public sealed class LightingTests
             ? Task.FromResult<string?>(content) : _disk.TryReadTextAsync(relativePath);
     }
 
+    private sealed class LightPaletteProvider(string palette) : IAssetFileProvider
+    {
+        private readonly AreaOverrideProvider _objects = new("Link = BuildingTorches", "Link = BuildingTorches\nLightColor = M");
+
+        public Task<string?> TryReadTextAsync(string relativePath) => relativePath.EndsWith("Worlds/AncientWorld/ColorPalette.ini", StringComparison.Ordinal)
+            ? Task.FromResult<string?>(palette) : _objects.TryReadTextAsync(relativePath);
+    }
+
     [TestMethod]
     [DataRow("OffsetX", "0.5")]
     [DataRow("OffsetY", "NaN")]
     public async Task SpriteLight_InvalidOffset_IsRejected(string key, string value)
     {
-        var provider = new SpriteOverrideProvider("Lantern_settings.ini", $"[Light]\n{key} = {value}");
+        var provider = new SpriteOverrideProvider("Torch_settings.ini", $"[Light]\n{key} = {value}");
         var error = await Assert.ThrowsExactlyAsync<FormatException>(() =>
-            new SpriteLoader(provider).LoadAsync("Lantern", ["ancient_on"], null));
+            new SpriteLoader(provider).LoadAsync("Light/Torch", ["on"], null));
         Assert.Contains(key, error.Message);
     }
 
@@ -84,7 +92,7 @@ public sealed class LightingTests
     [DataRow("Lighting = -101")]
     [DataRow("Width = 0\nLighting = 80")]
     [DataRow("InitialState = Maybe\nLighting = 80")]
-    [DataRow("Asset = Lantern\nLighting = 80")]
+    [DataRow("Asset = Light/Torch\nLighting = 80")]
     public async Task LightingArea_InvalidPlacement_IsRejected(string replacement)
     {
         var error = await Assert.ThrowsExactlyAsync<FormatException>(() =>
@@ -93,21 +101,21 @@ public sealed class LightingTests
     }
 
     [TestMethod]
-    public async Task AncientRoom_SwitchControlsBothAnimatedLanternsWithoutRemovingDarkness()
+    public async Task AncientRoom_SwitchControlsBothAnimatedTorchesWithoutRemovingDarkness()
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld", subWorld: 1);
         var area = world.Objects.OfType<LightingArea2D>().Single();
-        var lightSwitch = world.Objects.OfType<Switch2D>().Single(item => item.LinkName == "BuildingLanterns");
-        var lanterns = world.Objects.OfType<Device2D>().Where(item => item.LinkName == "BuildingLanterns").ToList();
+        var lightSwitch = world.Objects.OfType<Switch2D>().Single(item => item.LinkName == "BuildingTorches");
+        var torches = world.Objects.OfType<Device2D>().Where(item => item.LinkName == "BuildingTorches").ToList();
         Assert.AreEqual(80, area.Lighting);
         Assert.IsTrue(area.IsOn);
         Assert.IsTrue(area.IsPassable);
         Assert.IsEmpty(area.CollisionRects);
         Assert.AreEqual(new Vector2D(16, 9), area.Position);
         Assert.AreEqual(new Vector2D(30, 10), area.Size);
-        Assert.HasCount(2, lanterns);
+        Assert.HasCount(2, torches);
         Assert.HasCount(2, lightSwitch.Targets);
-        Assert.IsTrue(lanterns.All(item => !item.IsOn && item.Frame.Light is null));
+        Assert.IsTrue(torches.All(item => !item.IsOn && item.Frame.Light is null));
         Assert.AreEqual(new Vector2D(4, 17), lightSwitch.Position);
         Assert.AreEqual(60, world.WidthCells);
         Assert.AreEqual(20, world.HeightCells);
@@ -122,19 +130,19 @@ public sealed class LightingTests
         Assert.IsEmpty(before.Lights);
         Assert.IsTrue(lightSwitch.Operate(world));
 
-        foreach (var lantern in lanterns)
+        foreach (var torch in torches)
         {
-            Assert.IsTrue(lantern.IsPassable);
-            Assert.AreEqual(50, lantern.DimLight);
-            Assert.AreEqual(new Vector2D(3, 2), lantern.Size);
-            Assert.AreEqual('♣', lantern.Frame.Chars[0, 0]);
-            Assert.AreEqual('Ī', lantern.Frame.Chars[1, 0]);
-            Assert.AreEqual('N', lantern.Frame.Fore[0, 0]);
-            Assert.AreEqual((byte)10, lantern.Frame.Light![3, 6]);
-            Assert.IsTrue(lantern.AdvanceAnimation(0.18));
-            Assert.AreEqual('♠', lantern.Frame.Chars[0, 0]);
-            Assert.AreEqual('M', lantern.Frame.Fore[0, 0]);
-            Assert.AreEqual((byte)9, lantern.Frame.Light[3, 6]);
+            Assert.IsTrue(torch.IsPassable);
+            Assert.AreEqual(50, torch.DimLight);
+            Assert.AreEqual(new Vector2D(3, 2), torch.Size);
+            Assert.AreEqual('♣', torch.Frame.Chars[0, 0]);
+            Assert.AreEqual('Ī', torch.Frame.Chars[1, 0]);
+            Assert.AreEqual('N', torch.Frame.Fore[0, 0]);
+            Assert.AreEqual((byte)10, torch.Frame.Light![3, 6]);
+            Assert.IsTrue(torch.AdvanceAnimation(0.18));
+            Assert.AreEqual('♠', torch.Frame.Chars[0, 0]);
+            Assert.AreEqual('M', torch.Frame.Fore[0, 0]);
+            Assert.AreEqual((byte)9, torch.Frame.Light[3, 6]);
         }
         var after = LightingRenderer.BuildFrame(world, camera, 50, 25, 16, 32);
         Assert.AreEqual(before.Areas[0], after.Areas[0]);
@@ -145,12 +153,12 @@ public sealed class LightingTests
     }
 
     [TestMethod]
-    public async Task AncientThumbnail_LanternFlickersWithSpriteShapesColorsAndTiming()
+    public async Task AncientThumbnail_TorchFlickersWithSpriteShapesColorsAndTiming()
     {
         var provider = new DiskAssetFileProvider();
         var summary = await WorldCatalog.LoadAsync(provider, "AncientWorld");
-        var sprite = await new SpriteLoader(provider).LoadAsync("Lantern", ["ancient_on"], "AncientWorld");
-        var clip = sprite.GetClip("ancient_on");
+        var sprite = await new SpriteLoader(provider).LoadAsync("Light/Torch", ["on"], "AncientWorld");
+        var clip = sprite.GetClip("on");
         Assert.HasCount(2, summary.ThumbnailFrames);
         for (var index = 0; index < 2; index++)
         {
@@ -173,12 +181,12 @@ public sealed class LightingTests
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld");
         Assert.AreEqual(124, world.WidthCells);
         Assert.IsEmpty(world.Objects.OfType<LightingArea2D>());
-        var lantern = Assert.ContainsSingle(world.Objects.OfType<StaticObject2D>().Where(item => item.Sprite.Name == "Lantern"));
-        Assert.AreEqual(new Vector2D(12, 17), lantern.Position);
-        Assert.AreEqual("ancient_on", lantern.Clip.Name);
-        Assert.AreEqual(50, lantern.DimLight);
-        Assert.IsTrue(lantern.IsPassable);
-        Assert.IsNotNull(lantern.Frame.Light);
+        var torch = Assert.ContainsSingle(world.Objects.OfType<StaticObject2D>().Where(item => item.Sprite.Name == "Light/Torch"));
+        Assert.AreEqual(new Vector2D(12, 17), torch.Position);
+        Assert.AreEqual("on", torch.Clip.Name);
+        Assert.AreEqual(50, torch.DimLight);
+        Assert.IsTrue(torch.IsPassable);
+        Assert.IsNotNull(torch.Frame.Light);
         var lighting = LightingRenderer.BuildFrame(world, new Camera(), 80, 25, 16, 32);
         Assert.AreEqual(-50, lighting.Lights.Min(item => item.Lighting), 0.000001);
         var pipe = world.Objects.Single(item => item.Position.X == 31 && item.Position.Y == 5);
@@ -196,11 +204,11 @@ public sealed class LightingTests
     [DataRow(100.0)]
     public async Task DimLight_ScalesEveryCellWithoutChangingSharedMasks(double dimLight)
     {
-        var world = await World2D.LoadAsync(new AreaOverrideProvider("Link = BuildingLanterns",
-            $"Link = BuildingLanterns\nDimLight = {dimLight.ToString(System.Globalization.CultureInfo.InvariantCulture)}"), "AncientWorld", subWorld: 1);
-        var lanterns = world.Objects.OfType<Device2D>().Where(item => item.LinkName == "BuildingLanterns").ToList();
-        var lamp = lanterns[0];
-        var other = lanterns[1];
+        var world = await World2D.LoadAsync(new AreaOverrideProvider("Link = BuildingTorches",
+            $"Link = BuildingTorches\nDimLight = {dimLight.ToString(System.Globalization.CultureInfo.InvariantCulture)}"), "AncientWorld", subWorld: 1);
+        var torches = world.Objects.OfType<Device2D>().Where(item => item.LinkName == "BuildingTorches").ToList();
+        var lamp = torches[0];
+        var other = torches[1];
         Assert.AreSame(lamp.Sprite, other.Sprite);
         Assert.AreEqual(dimLight, lamp.DimLight);
         lamp.SetState(true);
@@ -232,6 +240,61 @@ public sealed class LightingTests
     }
 
     [TestMethod]
+    public async Task LightColor_UsesPlacementPaletteWithoutChangingSharedSprite()
+    {
+        var world = await World2D.LoadAsync(new AreaOverrideProvider("Link = BuildingTorches",
+            "Link = BuildingTorches\nLightColor = M"), "AncientWorld", subWorld: 1);
+        var lamps = world.Objects.OfType<Device2D>().Where(item => item.LinkName == "BuildingTorches").ToList();
+        Assert.AreSame(lamps[0].Sprite, lamps[1].Sprite);
+        Assert.AreEqual(new LightColor(230, 107, 0), lamps[0].LightColor);
+        lamps[0].SetState(true);
+        world.Objects.Clear();
+        world.Objects.Add(lamps[0]);
+        var lights = LightingRenderer.BuildFrame(world, new Camera(), 60, 20, 1, 1).Lights;
+        Assert.IsNotEmpty(lights);
+        Assert.IsTrue(lights.All(light => light.Color == new LightColor(230, 107, 0)));
+    }
+
+    [TestMethod]
+    public async Task LightColor_WorldPaletteOverridesGlobalAndAcceptsShortHex()
+    {
+        var world = await World2D.LoadAsync(new LightPaletteProvider("[Colors]\nM = #1aF"), "AncientWorld", subWorld: 1);
+        var lamp = world.Objects.OfType<Device2D>().First(item => item.LinkName == "BuildingTorches");
+        Assert.AreEqual(new LightColor(17, 170, 255), lamp.LightColor);
+    }
+
+    [TestMethod]
+    public async Task LightColor_InvalidPaletteValue_IsRejected()
+    {
+        var error = await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(
+            new LightPaletteProvider("[Colors]\nM = red"), "AncientWorld", subWorld: 1));
+        Assert.Contains("LightColor", error.Message);
+    }
+
+    [TestMethod]
+    [DataRow("MM")]
+    [DataRow("?")]
+    [DataRow("#FF0000")]
+    [DataRow("m")]
+    [DataRow("")]
+    public async Task LightColor_InvalidPlacement_IsRejected(string value)
+    {
+        var error = await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(
+            new AreaOverrideProvider("Link = BuildingTorches", $"Link = BuildingTorches\nLightColor = {value}"), "AncientWorld", subWorld: 1));
+        Assert.Contains("LightColor", error.Message);
+    }
+
+    [TestMethod]
+    [DataRow("Entry = FromMain", "Entry = FromMain\nLightColor = M")]
+    [DataRow("Lighting = 80", "Lighting = 80\nLightColor = M")]
+    public async Task LightColor_NonSpritePlacementsAreRejected(string original, string replacement)
+    {
+        var error = await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(
+            new AreaOverrideProvider(original, replacement), "AncientWorld", subWorld: 1));
+        Assert.Contains("LightColor", error.Message);
+    }
+
+    [TestMethod]
     [DataRow("-1")]
     [DataRow("101")]
     [DataRow("NaN")]
@@ -240,7 +303,7 @@ public sealed class LightingTests
     public async Task DimLight_InvalidPlacement_IsRejected(string value)
     {
         var error = await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(
-            new AreaOverrideProvider("Link = BuildingLanterns", $"Link = BuildingLanterns\nDimLight = {value}"), "AncientWorld", subWorld: 1));
+            new AreaOverrideProvider("Link = BuildingTorches", $"Link = BuildingTorches\nDimLight = {value}"), "AncientWorld", subWorld: 1));
         Assert.Contains("DimLight", error.Message);
     }
 
@@ -737,7 +800,7 @@ public sealed class LightingTests
     [TestMethod]
     public async Task AttachedEquipment_LightFollowsCarriedArtworkAndDisappearsWhenDeselected()
     {
-        var world = await World2D.LoadAsync(new SpriteOverrideProvider("JetPack_carried_idle_light.txt", "1"), "Throwables");
+        var world = await World2D.LoadAsync(new SpriteOverrideProvider("JetPack_inactive_carried_idle_light.txt", "1"), "Throwables");
         var pack = world.Objects.OfType<Collectable2D>().First(item => item.ContainerGearName == "JetPack");
         InteractionHandler.OnCollected(world, world.Player, pack);
         world.ApplyPendingRemovals();
@@ -750,6 +813,9 @@ public sealed class LightingTests
         Assert.AreEqual(pack.Position.X * 16, light.X);
         Assert.AreEqual(pack.Position.Y * 32, light.Y);
         Assert.DoesNotContain(pack, world.Objects);
+        pack.LightColor = new LightColor(255, 0, 0);
+        var colored = Assert.ContainsSingle(LightingRenderer.BuildFrame(world, camera, 80, 25, 16, 32).Lights);
+        Assert.AreEqual(pack.LightColor, colored.Color);
         pack.DimLight = 50;
         Assert.AreEqual(-5, Assert.ContainsSingle(LightingRenderer.BuildFrame(world, camera, 80, 25, 16, 32).Lights).Lighting);
         pack.DimLight = 100;
@@ -762,9 +828,9 @@ public sealed class LightingTests
     [TestMethod]
     public async Task LightingArea_LinkReusesSwitchStateAndAcceptsSignedValues()
     {
-        var world = await World2D.LoadAsync(new AreaOverrideProvider("Lighting = 80", "Lighting = -40\nLink = BuildingLanterns"), "AncientWorld", subWorld: 1);
+        var world = await World2D.LoadAsync(new AreaOverrideProvider("Lighting = 80", "Lighting = -40\nLink = BuildingTorches"), "AncientWorld", subWorld: 1);
         var area = world.Objects.OfType<LightingArea2D>().Single();
-        var lightSwitch = world.Objects.OfType<Switch2D>().Single(item => item.LinkName == "BuildingLanterns");
+        var lightSwitch = world.Objects.OfType<Switch2D>().Single(item => item.LinkName == "BuildingTorches");
         Assert.IsFalse(area.IsOn);
         Assert.AreEqual(-40, area.Lighting);
         Assert.IsTrue(lightSwitch.Operate(world));
@@ -781,16 +847,18 @@ public sealed class LightingTests
     [DataRow(0.25, 0.125, 4)]
     public async Task LightMask_DistributesStrengthByWorldCellCoverage(double offsetX, double offsetY, int count)
     {
-        var provider = new SpriteOverrideProvider("Lantern_ancient_on_light.txt", "8\n//end\n8");
+        var provider = new SpriteOverrideProvider("Torch_on_light.txt", "8\n//end\n8");
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld");
-        var sprite = await new SpriteLoader(provider).LoadAsync("Lantern", ["ancient_on"], "AncientWorld");
+        var sprite = await new SpriteLoader(provider).LoadAsync("Light/Torch", ["on"], "AncientWorld");
         var lamp = new StaticObject2D();
-        lamp.Spawn(sprite, "ancient_on", 0, new Vector2D(16 + offsetX, 8 + offsetY));
+        lamp.Spawn(sprite, "on", 0, new Vector2D(16 + offsetX, 8 + offsetY));
+        lamp.LightColor = new LightColor(255, 0, 0);
         world.Objects.Clear();
         world.Objects.Add(lamp);
 
         var lights = LightingRenderer.BuildFrame(world, new Camera(), 80, 25, 16, 32).Lights;
         Assert.HasCount(count, lights);
+        Assert.IsTrue(lights.All(light => light.Color == lamp.LightColor));
         var byCell = lights.ToDictionary(rectangle => (rectangle.X / 16, rectangle.Y / 32));
         Assert.AreEqual(-80 * (1 - offsetX) * (1 - offsetY), byCell[(10, 5)].Lighting, 1e-9);
         if (offsetX > 0)
@@ -813,14 +881,14 @@ public sealed class LightingTests
     [TestMethod]
     public async Task LightMask_NeighbouringCellsAndIndependentSourcesAddBeforeClamping()
     {
-        var provider = new SpriteOverrideProvider("Lantern_ancient_on_light.txt", "88\n//end\n88");
+        var provider = new SpriteOverrideProvider("Torch_on_light.txt", "88\n//end\n88");
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld");
-        var sprite = await new SpriteLoader(provider).LoadAsync("Lantern", ["ancient_on"], "AncientWorld");
+        var sprite = await new SpriteLoader(provider).LoadAsync("Light/Torch", ["on"], "AncientWorld");
         world.Objects.Clear();
         for (var index = 0; index < 2; index++)
         {
             var lamp = new StaticObject2D();
-            lamp.Spawn(sprite, "ancient_on", 0, new Vector2D(16.5, 8));
+            lamp.Spawn(sprite, "on", 0, new Vector2D(16.5, 8));
             world.Objects.Add(lamp);
         }
 
@@ -836,11 +904,11 @@ public sealed class LightingTests
     [TestMethod]
     public async Task LightMask_ViewportClippingDoesNotChangeWorldCellCoverage()
     {
-        var provider = new SpriteOverrideProvider("Lantern_ancient_on_light.txt", "8\n//end\n8");
+        var provider = new SpriteOverrideProvider("Torch_on_light.txt", "8\n//end\n8");
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld");
-        var sprite = await new SpriteLoader(provider).LoadAsync("Lantern", ["ancient_on"], "AncientWorld");
+        var sprite = await new SpriteLoader(provider).LoadAsync("Light/Torch", ["on"], "AncientWorld");
         var lamp = new StaticObject2D();
-        lamp.Spawn(sprite, "ancient_on", 0, new Vector2D(15.5, 8));
+        lamp.Spawn(sprite, "on", 0, new Vector2D(15.5, 8));
         world.Objects.Clear();
         world.Objects.Add(lamp);
         var camera = new Camera();
@@ -858,9 +926,9 @@ public sealed class LightingTests
     public async Task LightMask_FollowsFractionalPositionAndCamera_EvenWithArtworkOffScreen()
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld");
-        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Lantern", ["ancient_on"], "AncientWorld");
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Light/Torch", ["on"], "AncientWorld");
         var lamp = new StaticObject2D();
-        lamp.Spawn(sprite, "ancient_on", 0, new Vector2D(60.25, 10.125));
+        lamp.Spawn(sprite, "on", 0, new Vector2D(60.25, 10.125));
         world.Objects.Clear();
         world.Objects.Add(lamp);
         var camera = new Camera();

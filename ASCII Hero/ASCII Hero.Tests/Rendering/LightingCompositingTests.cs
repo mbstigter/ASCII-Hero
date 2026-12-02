@@ -182,6 +182,49 @@ public sealed class LightingCompositingTests
     }
 
     [TestMethod]
+    public void Resolve_ColoredSourcesMixByStrengthAndWhiteRemainsUnchanged()
+    {
+        var contributions = new LightingContributions();
+        contributions.Lights.Add(new LightingRectangle(0, 0, 1, 1, -25, new LightColor(255, 0, 0)));
+        contributions.Lights.Add(new LightingRectangle(0, 0, 1, 1, -75, new LightColor(0, 0, 255)));
+        var mixed = Assert.ContainsSingle(LightingRenderer.Resolve(contributions).Rectangles);
+        Assert.AreEqual(-50, mixed.Lighting);
+        Assert.AreEqual(0.5, mixed.Opacity);
+        Assert.AreEqual(new LightColor(64, 0, 191), mixed.Color);
+        contributions.Lights.Reverse();
+        Assert.AreEqual(mixed, Assert.ContainsSingle(LightingRenderer.Resolve(contributions).Rectangles));
+        contributions.Lights.Clear();
+        contributions.Lights.Add(new LightingRectangle(0, 0, 1, 1, -100, new LightColor(255, 255, 255)));
+        Assert.AreEqual(new LightingRectangle(0, 0, 1, 1, -50), Assert.ContainsSingle(LightingRenderer.Resolve(contributions).Rectangles));
+        contributions.Lights.Clear();
+        contributions.Lights.Add(new LightingRectangle(0, 0, 1, 1, -100, new LightColor(255, 0, 0)));
+        contributions.Lights.Add(new LightingRectangle(0, 0, 1, 1, -100));
+        var saturated = Assert.ContainsSingle(LightingRenderer.Resolve(contributions).Rectangles);
+        Assert.AreEqual(-50, saturated.Lighting);
+        Assert.AreEqual(0.5, saturated.Opacity);
+        Assert.AreEqual(new LightColor(255, 128, 128), saturated.Color);
+    }
+
+    [TestMethod]
+    public void Resolve_ColoredGlowSurvivesDarknessAndDaylightDoesNotTint()
+    {
+        var contributions = new LightingContributions();
+        contributions.Areas.Add(new LightingRectangle(0, 0, 1, 1, 80));
+        contributions.Lights.Add(new LightingRectangle(0, 0, 1, 1, -50, new LightColor(255, 0, 0)));
+        var dark = Assert.ContainsSingle(LightingRenderer.Resolve(contributions).Rectangles);
+        Assert.AreEqual(15, dark.Lighting);
+        Assert.AreEqual(0.3625, dark.Opacity!.Value, 1e-9);
+        Assert.AreEqual(new LightColor(176, 0, 0), dark.Color);
+        contributions.Daylight.Add(new LightingRectangle(0, 0, 1, 1, -50));
+        var daylight = Assert.ContainsSingle(LightingRenderer.Resolve(contributions).Rectangles);
+        Assert.AreEqual(-25, daylight.Lighting);
+        Assert.AreEqual(0.25, daylight.Opacity);
+        Assert.AreEqual(new LightColor(255, 0, 0), daylight.Color);
+        contributions.Lights.Clear();
+        Assert.AreEqual(new LightingRectangle(0, 0, 1, 1, 40), Assert.ContainsSingle(LightingRenderer.Resolve(contributions).Rectangles));
+    }
+
+    [TestMethod]
     public void Resolve_AreaMaximaRemainIndependentOfSourceOrder()
     {
         var contributions = new LightingContributions();
@@ -228,16 +271,16 @@ public sealed class LightingCompositingTests
     }
 
     [TestMethod]
-    public async Task BuildOverlay_CurrentLanternsAreHalfStrengthAndOnlyResolvedRectanglesCrossInterop()
+    public async Task BuildOverlay_CurrentTorchesAreHalfStrengthAndOnlyResolvedRectanglesCrossInterop()
     {
         foreach (var subWorld in new[] { 0, 1 })
         {
             var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld", subWorld: subWorld);
-            var lanterns = world.Objects.Where(body => body.Sprite.Name == "Lantern").ToList();
-            Assert.IsNotEmpty(lanterns);
-            foreach (var lantern in lanterns)
+            var torches = world.Objects.Where(body => body.Sprite.Name == "Light/Torch").ToList();
+            Assert.IsNotEmpty(torches);
+            foreach (var torch in torches)
             {
-                Assert.AreEqual(50, lantern.DimLight);
+                Assert.AreEqual(50, torch.DimLight);
             }
             var frame = LightingRenderer.BuildOverlay(world, new Camera(), 124, 25, 16, 32);
             Assert.IsNotEmpty(frame.Rectangles);

@@ -1,4 +1,5 @@
 using ASCII_Hero.Client.Game.Assets;
+using ASCII_Hero.Client.Game.Rendering;
 using ASCII_Hero.Client.Game.World;
 
 namespace ASCII_Hero.Tests.World;
@@ -21,7 +22,7 @@ public sealed class ShippedWorldsTests
             .Select(name => new object[] { name });
     }
 
-    private static readonly string[] expected = ["Key", "Rock", "HealthPack", "Lantern", "JetPack"];
+    private static readonly string[] expected = ["Key", "Rock", "HealthPack", "Torch", "JetPack"];
     private static readonly string[] expectedArray = ["icon", "icon", "icon", "icon", "icon"];
     private static readonly char[] expectedArray0 = ['^', ' ', '^'];
     private static readonly char[] expectedArray1 = [' ', '^', ' '];
@@ -33,6 +34,7 @@ public sealed class ShippedWorldsTests
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), worldName);
 
         Assert.IsNotNull(world);
+        Assert.AreEqual(worldName == "MovingClimbables" ? 75 : 25, world.InterfaceBackdrop);
         foreach (var item in world.Objects.OfType<Collectable2D>())
         {
             var pickupSound = item.Type switch
@@ -49,6 +51,111 @@ public sealed class ShippedWorldsTests
             }
         }
 
+    }
+
+    [TestMethod]
+    public async Task FanVariants_LoadBothStatesWithDirectionAndAnimation()
+    {
+        string[] orientations = ["horizontal_up", "horizontal_down", "vertical_left", "vertical_right"];
+        var names = orientations.SelectMany(orientation =>
+        {
+            var parts = orientation.Split('_');
+            return new[] { $"{parts[0]}_off_{parts[1]}", $"{parts[0]}_on_{parts[1]}" };
+        }).ToArray();
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Fan", names, worldName: null);
+        foreach (var orientation in orientations)
+        {
+            var parts = orientation.Split('_');
+            var off = sprite.GetClip($"{parts[0]}_off_{parts[1]}");
+            var on = sprite.GetClip($"{parts[0]}_on_{parts[1]}");
+            var facing = Enum.Parse<Facing>(parts[1], ignoreCase: true);
+            Assert.AreEqual(facing, off.Facing);
+            Assert.AreEqual(facing, on.Facing);
+            Assert.AreEqual(parts[0] == "horizontal" ? TileAxis.Horizontal : TileAxis.Vertical, on.TileAxis);
+            Assert.AreEqual(on.TileAxis, off.TileAxis);
+            Assert.IsGreaterThan(1, on.Frames.Count);
+            Assert.IsNotNull(on.FrameDurationSeconds);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("Ladder", "vertical", TileAxis.Vertical)]
+    [DataRow("Ladder", "horizontal", TileAxis.Horizontal)]
+    [DataRow("Pipe", "vertical", TileAxis.Vertical)]
+    [DataRow("Pipe", "horizontal", TileAxis.Horizontal)]
+    public async Task IndustrialClimbables_MatchDefaultGeometryWithDarkerMetal(string asset, string orientation, TileAxis axis)
+    {
+        var industrialName = $"industrial_{orientation}";
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync(asset, [orientation, industrialName], null);
+        var normal = sprite.GetClip(orientation);
+        var industrial = sprite.GetClip(industrialName);
+        var source = Assert.ContainsSingle(normal.Frames);
+        var frame = Assert.ContainsSingle(industrial.Frames);
+        Assert.AreEqual(axis, normal.TileAxis);
+        Assert.AreEqual(axis, industrial.TileAxis);
+        Assert.AreEqual(source.Width, frame.Width);
+        Assert.AreEqual(source.Height, frame.Height);
+        for (var y = 0; y < frame.Height; y++)
+        {
+            for (var x = 0; x < frame.Width; x++)
+            {
+                Assert.AreEqual(source.Chars[y, x], frame.Chars[y, x]);
+                Assert.AreEqual(source.Back[y, x], frame.Back[y, x]);
+                Assert.AreEqual(source.Chars[y, x] == sprite.EmptyChar ? sprite.EmptyChar : 'T', frame.Fore[y, x]);
+                if (asset == "Pipe")
+                {
+                    Assert.AreEqual('U', source.Fore[y, x]);
+                }
+            }
+        }
+        var tiled = SpriteFrameTiler.Tile(frame, industrial.TileAxis, 7);
+        Assert.AreEqual(axis == TileAxis.Horizontal ? 7 : frame.Width, tiled.Width);
+        Assert.AreEqual(axis == TileAxis.Vertical ? 7 : frame.Height, tiled.Height);
+        for (var y = 0; y < tiled.Height; y++)
+        {
+            for (var x = 0; x < tiled.Width; x++)
+            {
+                Assert.AreEqual(frame.Chars[y % frame.Height, x % frame.Width], tiled.Chars[y, x]);
+                Assert.AreEqual(frame.Fore[y % frame.Height, x % frame.Width], tiled.Fore[y, x]);
+            }
+        }
+    }
+
+    [TestMethod]
+    [DataRow("Button")]
+    [DataRow("Lever")]
+    public async Task IndustrialSwitches_MatchAncientShapeWithGreyBodyAndStateIndicator(string asset)
+    {
+        var names = new[] { "ancient_off", "ancient_on", "industrial_off", "industrial_on" };
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync(asset, names, worldName: null);
+        var switchObject = new Switch2D();
+        switchObject.SpawnTwoState(sprite, "industrial_off", "industrial_on", initialOn: false, new Vector2D(0, 0));
+        foreach (var state in new[] { "off", "on" })
+        {
+            switchObject.SetState(state == "on");
+            var ancient = Assert.ContainsSingle(sprite.GetClip($"ancient_{state}").Frames);
+            var frame = switchObject.Frame;
+            Assert.AreEqual($"industrial_{state}", switchObject.Clip.Name);
+            Assert.AreEqual(ancient.Width, frame.Width);
+            Assert.AreEqual(ancient.Height, frame.Height);
+            var indicators = 0;
+            for (var y = 0; y < frame.Height; y++)
+            {
+                for (var x = 0; x < frame.Width; x++)
+                {
+                    var original = ancient.Chars[y, x];
+                    var indicator = original == '◘';
+                    Assert.AreEqual(indicator ? '▪' : original, frame.Chars[y, x]);
+                    Assert.AreEqual(indicator ? (state == "on" ? 'E' : 'L') : original == sprite.EmptyChar ? sprite.EmptyChar : 'T', frame.Fore[y, x]);
+                    Assert.AreEqual(indicator ? 'T' : sprite.EmptyChar, frame.Back[y, x]);
+                    if (indicator)
+                    {
+                        indicators++;
+                    }
+                }
+            }
+            Assert.AreEqual(1, indicators);
+        }
     }
 
     [TestMethod]
@@ -78,26 +185,164 @@ public sealed class ShippedWorldsTests
     }
 
     [TestMethod]
-    public async Task Throwables_WallLightBulbsAlignWithSecondRockAndHealthPackAtStandingHeadHeight()
+    [DataRow("AncientWorld", "Light/Torch", "Wood")]
+    [DataRow("Throwables", "Light/WallLamp", "Steel")]
+    public async Task ShippedLights_UseTheirDefaultMaterialPhysics(string worldName, string asset, string materialName)
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), worldName);
+        var lights = world.Objects.Where(body => body.Sprite.Name == asset).ToArray();
+        Assert.IsNotEmpty(lights);
+        var material = world.Materials.Get(materialName);
+        foreach (var light in lights)
+        {
+            Assert.AreEqual(materialName, light.Sprite.DefaultMaterial);
+            Assert.AreEqual(materialName, light.MaterialName);
+            Assert.AreEqual(material.Density, light.Density);
+            Assert.AreEqual(material.Friction, light.Friction);
+            Assert.AreEqual(material.Restitution, light.Restitution);
+            Assert.AreEqual(material.Hardness, light.Hardness);
+        }
+    }
+
+    [TestMethod]
+    public async Task Throwables_BrickWallMatchesEveryThumbnailFrame()
+    {
+        var provider = new DiskAssetFileProvider();
+        var world = await World2D.LoadAsync(provider, "Throwables");
+        var wall = Assert.ContainsSingle(world.Objects.Where(body => body.Sprite.Name == "Wall"));
+        var brick = world.Materials.Get("Brick");
+        Assert.AreEqual("Brick", wall.MaterialName);
+        Assert.AreEqual(brick.Density, wall.Density);
+        Assert.AreEqual(brick.Friction, wall.Friction);
+        Assert.AreEqual(brick.Restitution, wall.Restitution);
+        Assert.AreEqual(brick.Hardness, wall.Hardness);
+        Assert.AreEqual('^', wall.Frame.Chars[0, 0]);
+        Assert.AreEqual('L', wall.Frame.Fore[0, 0]);
+        Assert.AreEqual('K', wall.Frame.Back[0, 0]);
+        var renderer = new WorldRenderer();
+        var rendered = renderer.BuildFrame(world, new Camera(), 100, 25)
+            .Single(glyph => glyph.PixelX == wall.Position.X * renderer.CellWidthPixels && glyph.PixelY == wall.Position.Y * renderer.CellHeightPixels);
+        Assert.AreEqual('■', rendered.Character);
+        Assert.AreEqual(world.Palette.TryGetColor('L'), rendered.ForeColor);
+        Assert.AreEqual(world.Palette.TryGetColor('K'), rendered.BackColor);
+        var summary = await WorldCatalog.LoadAsync(provider, "Throwables");
+        Assert.HasCount(4, summary.ThumbnailFrames);
+        foreach (var frame in summary.ThumbnailFrames)
+        {
+            for (var y = 4; y <= 6; y++)
+            {
+                Assert.AreEqual('■', frame.Chars[y, 0]);
+                Assert.AreEqual('L', frame.Fore[y, 0]);
+                Assert.AreEqual('K', frame.Back[y, 0]);
+            }
+        }
+    }
+
+    [TestMethod]
+    public async Task Throwables_WallLightBulbsAlignWithSecondRockAndHealthPack()
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "Throwables");
-        var lights = world.Objects.OfType<StaticObject2D>()
-            .Where(body => body.Sprite.Name == "Lantern" && body.Clip.Name == "default_on")
+        var lights = world.Objects.OfType<Device2D>()
+            .Where(body => body.Sprite.Name == "Light/WallLamp" && body.Clip.Name == "on")
             .OrderBy(body => body.Position.X).ToList();
         Assert.HasCount(2, lights);
         var secondRock = world.Objects.OfType<ThrowableObject2D>().OrderBy(body => body.Position.X).ElementAt(1);
         var healthPack = world.Objects.OfType<Collectable2D>().Single(body => body.ContainerGearName == "HealthPack");
         Assert.AreEqual(secondRock.Position.X, lights[0].Position.X);
         Assert.AreEqual(healthPack.Position.X + (healthPack.Size.X - 1) / 2, lights[1].Position.X);
-        var floor = world.Objects.Single(body => body.MaterialName == "Concrete" && body.Size.X == world.WidthCells);
+        var renderer = new WorldRenderer();
+        var camera = new Camera();
         foreach (var light in lights)
         {
             Assert.IsTrue(light.IsPassable);
             Assert.AreEqual(MotionMode.Static, light.MotionMode);
-            Assert.AreEqual(floor.Position.Y - world.Player.Size.Y, light.Position.Y + 1);
+            Assert.AreEqual(19.0, light.Position.Y + 1);
+            Assert.IsTrue(light.IsOn);
             Assert.AreEqual('⊙', light.Frame.Chars[1, 0]);
             Assert.IsNotNull(light.Frame.Light);
+            Assert.IsNull(light.LightColor);
+            Assert.IsNull(light.ForeColorOverride);
+            var glyphs = renderer.BuildFrame(world, camera, 100, 25);
+            var bulb = glyphs.Single(glyph => glyph.Character == '⊙' && glyph.PixelX == light.Position.X * renderer.CellWidthPixels && glyph.PixelY == (light.Position.Y + 1) * renderer.CellHeightPixels);
+            Assert.AreEqual(world.Palette.TryGetColor('Z'), bulb.ForeColor);
+            var cap = glyphs.Single(glyph => glyph.Character == '⁔' && glyph.PixelX == light.Position.X * renderer.CellWidthPixels && glyph.PixelY == light.Position.Y * renderer.CellHeightPixels);
+            Assert.AreEqual(world.Palette.TryGetColor('U'), cap.ForeColor);
+            light.Tick(1);
+            Assert.IsTrue(light.IsOn);
+            Assert.IsNotNull(light.Frame.Light);
+            bulb = renderer.BuildFrame(world, camera, 100, 25)
+                .Single(glyph => glyph.Character == '⊙' && glyph.PixelX == light.Position.X * renderer.CellWidthPixels && glyph.PixelY == (light.Position.Y + 1) * renderer.CellHeightPixels);
+            Assert.AreEqual(world.Palette.TryGetColor('Z'), bulb.ForeColor);
+            light.ForeColorOverride = '3';
+            bulb = renderer.BuildFrame(world, camera, 100, 25)
+                .Single(glyph => glyph.Character == '⊙' && glyph.PixelX == light.Position.X * renderer.CellWidthPixels && glyph.PixelY == (light.Position.Y + 1) * renderer.CellHeightPixels);
+            Assert.AreEqual(world.Palette.TryGetColor('3'), bulb.ForeColor);
+            cap = renderer.BuildFrame(world, camera, 100, 25)
+                .Single(glyph => glyph.Character == '⁔' && glyph.PixelX == light.Position.X * renderer.CellWidthPixels && glyph.PixelY == light.Position.Y * renderer.CellHeightPixels);
+            Assert.AreEqual(world.Palette.TryGetColor('U'), cap.ForeColor);
+            light.Tick(0.18);
+            bulb = renderer.BuildFrame(world, camera, 100, 25)
+                .Single(glyph => glyph.Character == '⊙' && glyph.PixelX == light.Position.X * renderer.CellWidthPixels && glyph.PixelY == (light.Position.Y + 1) * renderer.CellHeightPixels);
+            Assert.AreEqual(world.Palette.TryGetColor('3'), bulb.ForeColor);
         }
+    }
+
+    [TestMethod]
+    public async Task Throwables_BouncyPadAndRocksHaveExpectedPlacement()
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "Throwables");
+        var pad = world.Objects.OfType<StaticObject2D>().Single(body => body.MaterialName == "Rubber");
+
+        Assert.AreEqual(57.0, pad.Position.X);
+        Assert.AreEqual(23.0, pad.Position.Y);
+        Assert.AreEqual(9.0, pad.Size.X);
+        Assert.AreEqual(1.0, pad.Size.Y);
+        Assert.AreEqual(1.2, pad.Restitution);
+        Assert.AreEqual(0.1, pad.Hardness);
+        Assert.AreEqual('F', pad.ForeColorOverride);
+        Assert.IsFalse(pad.IsPassable);
+
+        var rocks = world.Objects.OfType<ThrowableObject2D>().OrderByDescending(body => body.Position.X).Take(2).ToArray();
+        Assert.HasCount(2, rocks);
+        Assert.AreEqual(64.0, rocks[0].Position.X);
+        Assert.AreEqual(9.0, rocks[0].Position.Y);
+        Assert.AreEqual(61.0, rocks[1].Position.X);
+        Assert.AreEqual(10.0, rocks[1].Position.Y);
+    }
+
+    [TestMethod]
+    public async Task Throwables_BlinkingLightUsesRedBulbInBothStates()
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "Throwables");
+        var lamp = world.Objects.OfType<Device2D>().Single(body => body.Sprite.Name == "Light");
+        Assert.AreEqual(49.0, lamp.Position.X);
+        Assert.AreEqual(18.0, lamp.Position.Y);
+        Assert.IsTrue(lamp.IsPassable);
+        Assert.IsTrue(lamp.IsOn);
+        Assert.AreEqual('●', lamp.Frame.Chars[0, 0]);
+        Assert.IsNotNull(lamp.Frame.Light);
+        Assert.AreEqual(new LightColor(153, 34, 0), lamp.LightColor);
+
+        world.Objects.RemoveAll(body => body != lamp);
+        var renderer = new WorldRenderer();
+        var camera = new Camera();
+        var on = Assert.ContainsSingle(renderer.BuildFrame(world, camera, 100, 25));
+        Assert.AreEqual(world.Palette.TryGetColor('L'), on.ForeColor);
+        Assert.IsNotEmpty(LightingRenderer.BuildFrame(world, camera, 100, 25, 16, 32).Lights);
+
+        lamp.Tick(1);
+        Assert.IsFalse(lamp.IsOn);
+        Assert.AreEqual('●', lamp.Frame.Chars[0, 0]);
+        Assert.IsNull(lamp.Frame.Light);
+        var off = Assert.ContainsSingle(renderer.BuildFrame(world, camera, 100, 25));
+        Assert.AreEqual(world.Palette.TryGetColor('L'), off.ForeColor);
+        Assert.IsEmpty(LightingRenderer.BuildFrame(world, camera, 100, 25, 16, 32).Lights);
+        lamp.ForeColorOverride = null;
+        Assert.AreEqual(world.Palette.TryGetColor('Z'), Assert.ContainsSingle(renderer.BuildFrame(world, camera, 100, 25)).ForeColor);
+
+        lamp.Tick(1);
+        Assert.IsTrue(lamp.IsOn);
+        Assert.AreEqual('●', lamp.Frame.Chars[0, 0]);
     }
 
     [TestMethod]

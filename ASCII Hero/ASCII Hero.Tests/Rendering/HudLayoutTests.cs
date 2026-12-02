@@ -26,7 +26,8 @@ public sealed class HudLayoutTests
         typeof(GameLoop).GetMethod("ApplyInterfaceColors", flags)!.Invoke(loop, [InterfaceColors.Fallback]);
 
         var glyphs = new List<Glyph>();
-        typeof(GameLoop).GetMethod("AddHud", flags)!.Invoke(loop, [glyphs]);
+        var backdrop = new LightingFrame();
+        typeof(GameLoop).GetMethod("AddHud", flags)!.Invoke(loop, [glyphs, backdrop]);
 
         var hud = (UIFrame)typeof(GameLoop).GetField("_hudBox", flags)!.GetValue(loop)!;
         var gear = (UIFrame)typeof(GameLoop).GetField("_hudGearBox", flags)!.GetValue(loop)!;
@@ -39,5 +40,11 @@ public sealed class HudLayoutTests
         Assert.AreEqual(37.0, gear.Col);
         Assert.AreEqual(38.0, gearLabel.Col);
         Assert.AreEqual($"Lives:  3  Rings: 12  Score:{expectedScore}", new string([.. text]));
+        CollectionAssert.AreEqual(new[]
+        {
+            new LightingRectangle(16, 32, 560, 128, 25),
+            new LightingRectangle(592, 32, 112, 128, 25)
+        }, backdrop.Rectangles.ToArray());
+        Assert.IsTrue(glyphs.All(glyph => glyph.BackColor is null));
     }
 }

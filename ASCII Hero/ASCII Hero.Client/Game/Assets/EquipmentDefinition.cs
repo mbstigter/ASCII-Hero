@@ -13,8 +13,9 @@ public sealed class EquipmentDefinition
     public required IReadOnlySet<string> AllowedMovement { get; init; }
     public required IReadOnlyDictionary<string, string> PoseReplacements { get; init; }
     public required IReadOnlySet<string> DrawInFrontPoses { get; init; }
-    public required string CarriedClip { get; init; }
+    public required string InactiveClip { get; init; }
     public string? ActiveClip { get; init; }
+    public string? EmptyCarriedClip { get; init; }
 
     public string GetCarriedClipName(Facing facing, bool isActive, string? emptyClip)
     {
@@ -24,11 +25,13 @@ public sealed class EquipmentDefinition
             Facing.Right => "right",
             _ => "idle"
         };
-        var clipRoot = emptyClip is not null ? $"{CarriedClip}_{emptyClip}"
+        var state = emptyClip is not null ? EmptyCarriedClip ?? emptyClip
             : isActive && ActiveClip is not null ? ActiveClip
-            : CarriedClip;
-        return $"{clipRoot}_{facingName}";
+            : InactiveClip;
+        return CarriedClipName(state, facingName);
     }
+
+    private static string CarriedClipName(string state, string facing) => $"{state}_carried_{facing}";
 
     public bool IsDrawnInFront(string resolvedPose) =>
         DrawInFrontPoses.Contains(resolvedPose)
@@ -38,18 +41,18 @@ public sealed class EquipmentDefinition
 
     public IEnumerable<string> RequiredCarriedClipNames(string? emptyClip)
     {
-        var clipRoots = new List<string> { CarriedClip };
+        var states = new List<string> { InactiveClip };
         if (ActiveClip is not null)
         {
-            clipRoots.Add(ActiveClip);
+            states.Add(ActiveClip);
         }
         if (emptyClip is not null)
         {
-            clipRoots.Add($"{CarriedClip}_{emptyClip}");
+            states.Add(EmptyCarriedClip ?? emptyClip);
         }
 
-        return clipRoots.Distinct(StringComparer.OrdinalIgnoreCase)
-            .SelectMany(root => FacingNames.Select(facing => $"{root}_{facing}"));
+        return states.Distinct(StringComparer.OrdinalIgnoreCase)
+            .SelectMany(state => FacingNames.Select(facing => CarriedClipName(state, facing)));
     }
 
     public static EquipmentDefinition? Parse(IniDocument settings, string assetName)
@@ -88,14 +91,20 @@ public sealed class EquipmentDefinition
         {
             throw new FormatException($"Sprite '{assetName}' [Equipment] ActiveClip cannot be empty.");
         }
+        var emptyCarriedClip = settings.TryGetValue("Equipment", "EmptyCarriedClip");
+        if (emptyCarriedClip is not null && string.IsNullOrWhiteSpace(emptyCarriedClip))
+        {
+            throw new FormatException($"Sprite '{assetName}' [Equipment] EmptyCarriedClip cannot be empty.");
+        }
 
         return new EquipmentDefinition
         {
             AllowedMovement = movement,
             PoseReplacements = poses,
             DrawInFrontPoses = frontPoses,
-            CarriedClip = Required("CarriedClip"),
-            ActiveClip = activeClip
+            InactiveClip = Required("InactiveClip"),
+            ActiveClip = activeClip,
+            EmptyCarriedClip = emptyCarriedClip
         };
     }
 }

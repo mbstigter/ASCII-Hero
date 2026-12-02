@@ -166,9 +166,19 @@ public sealed class ItemResourceTests
     }
 
     [TestMethod]
+    public async Task EmptyCarriedOverrideWithoutResource_IsRejected()
+    {
+        const string settings = "[Equipment]\nAllowedMovement = Walk\nInactiveClip = inactive\nEmptyCarriedClip = depleted";
+        var provider = new SettingsOverrideProvider("JetPack", settings);
+        var error = await Assert.ThrowsExactlyAsync<FormatException>(() => new SpriteLoader(provider).LoadAsync("JetPack", ["default"], null));
+        Assert.Contains("EmptyCarriedClip", error.Message);
+        Assert.Contains("Resource", error.Message);
+    }
+
+    [TestMethod]
     public async Task HealingAndThrustTogether_AreRejected()
     {
-        const string settings = "[Equipment]\nAllowedMovement = Walk\nCarriedClip = carried\n[Resource]\nCapacity = 1\n[Capability.Thrust]\nAcceleration = 55\nConsumptionPerSecond = 0.5\n[Capability.Healing]\nHealthPerResource = 1";
+        const string settings = "[Equipment]\nAllowedMovement = Walk\nInactiveClip = inactive\n[Resource]\nCapacity = 1\n[Capability.Thrust]\nAcceleration = 55\nConsumptionPerSecond = 0.5\n[Capability.Healing]\nHealthPerResource = 1";
         var provider = new SettingsOverrideProvider("JetPack", settings);
         var error = await Assert.ThrowsExactlyAsync<FormatException>(() => new SpriteLoader(provider).LoadAsync("JetPack", ["default"], null));
         Assert.Contains("Healing", error.Message);

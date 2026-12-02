@@ -58,7 +58,7 @@ public sealed class JetPackTests
         Assert.AreEqual(5.0, pack.Sprite.Thrust!.ConsumptionPerSecond, 1e-9);
         Assert.AreEqual(20.0, pack.Resource.Capacity / pack.Sprite.Thrust.ConsumptionPerSecond, 1e-9);
         Assert.AreEqual(50.0, pack.Sprite.Thrust.Acceleration, 1e-9);
-        Assert.AreEqual("carried_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
+        Assert.AreEqual("inactive_carried_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
     }
 
     [TestMethod]
@@ -79,16 +79,16 @@ public sealed class JetPackTests
         Assert.IsLessThan(0, world.Player.Velocity.Y);
         Assert.AreEqual("JetPack", world.Player.ResolvedPose);
         Assert.AreEqual(Facing.Idle, world.Player.ResolvedFacing);
-        Assert.AreEqual("JetPack_idle", world.Player.Clip!.Name);
+        Assert.AreEqual("jetpack_idle", world.Player.Clip!.Name);
         var visual = world.Player.UpdateAttachedEquipment()!;
-        Assert.AreEqual("carried_firing_idle", visual.Clip.Name);
+        Assert.AreEqual("firing_carried_idle", visual.Clip.Name);
         Assert.AreEqual('N', visual.Frame.Fore[2, 1]);
         visual.AdvanceAnimation(0.1);
         Assert.AreEqual('M', visual.Frame.Fore[2, 1]);
         input.KeyUp(input.Preset.Action1.Code);
         physics.Step(world, input, 0.1);
         Assert.AreEqual(99.5, pack.Resource.Remaining, 1e-9);
-        Assert.AreEqual("carried_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
+        Assert.AreEqual("inactive_carried_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
     }
 
     [TestMethod]
@@ -173,7 +173,7 @@ public sealed class JetPackTests
         Assert.AreEqual(0, pack.Resource.Remaining, 1e-9);
         Assert.AreEqual(1, gear.Count);
         Assert.AreSame(pack, world.Player.EquippedItem);
-        Assert.AreEqual("carried_empty_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
+        Assert.AreEqual("empty_carried_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
         Assert.IsFalse(world.Player.IsEquipmentActive);
     }
 
@@ -248,7 +248,7 @@ public sealed class JetPackTests
         var visual = world.Player.UpdateAttachedEquipment()!;
         Assert.AreEqual(15, visual.Position.X, 1e-9);
         Assert.AreEqual(8, visual.Position.Y, 1e-9);
-        Assert.AreEqual("carried_left", visual.Clip.Name);
+        Assert.AreEqual("inactive_carried_left", visual.Clip.Name);
         Assert.AreEqual(' ', visual.Frame.Chars[0, 0]);
         Assert.AreEqual(' ', visual.Frame.Chars[1, 1]);
         Assert.IsTrue(visual.IsPassable);
@@ -257,7 +257,7 @@ public sealed class JetPackTests
         Assert.IsTrue(frame.Any(g => g.Character == '₊' && g.PixelX == 17 && g.PixelY == 8 && g.ForeColor.Equals("#17437A", StringComparison.OrdinalIgnoreCase)));
         world.Player.MoveIntentX = 1;
         world.Player.UpdatePose();
-        Assert.AreEqual("carried_right", world.Player.UpdateAttachedEquipment()!.Clip.Name);
+        Assert.AreEqual("inactive_carried_right", world.Player.UpdateAttachedEquipment()!.Clip.Name);
     }
 
     [TestMethod]
@@ -279,12 +279,12 @@ public sealed class JetPackTests
         Assert.AreSame(pack, item);
         Assert.AreEqual(Facing.Idle, world.Player.ResolvedFacing);
         Assert.AreEqual(15, item.Position.X, 1e-9);
-        Assert.AreEqual("carried_idle", item.Clip.Name);
+        Assert.AreEqual("inactive_carried_idle", item.Clip.Name);
         Assert.IsFalse(world.Player.IsEquipmentInFront);
 
         world.Player.IsEquipmentActive = true;
         item = world.Player.UpdateAttachedEquipment()!;
-        Assert.AreEqual("carried_firing_idle", item.Clip.Name);
+        Assert.AreEqual("firing_carried_idle", item.Clip.Name);
         Assert.AreEqual(15, item.Position.X, 1e-9);
         Assert.AreEqual('¡', item.Frame.Chars[2, 1]);
         world.Player.IsEquipmentActive = false;
@@ -312,8 +312,8 @@ public sealed class JetPackTests
     }
 
     [TestMethod]
-    [DataRow(-1, 17, '>', "carried_left")]
-    [DataRow(1, 15, '<', "carried_right")]
+    [DataRow(-1, 17, '>', "inactive_carried_left")]
+    [DataRow(1, 15, '<', "inactive_carried_right")]
     public async Task WalkingJetPack_UsesPaddedFacingArtBehindOverlappingArm(int facing, int expectedGlyphX, char arm, string expectedClip)
     {
         var (world, pack, gear) = await LoadAsync();
@@ -346,8 +346,8 @@ public sealed class JetPackTests
         world.Player.MoveIntentX = 0;
         world.Player.UpdatePose();
         Assert.AreEqual(Facing.Idle, world.Player.ResolvedFacing);
-        Assert.AreEqual("JetPack_idle", world.Player.Clip!.Name);
-        Assert.AreEqual("carried_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
+        Assert.AreEqual("jetpack_idle", world.Player.Clip!.Name);
+        Assert.AreEqual("inactive_carried_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
         Assert.AreEqual(world.Player.Position.X, world.Player.UpdateAttachedEquipment()!.Position.X, 1e-9);
     }
 
@@ -451,11 +451,40 @@ public sealed class JetPackTests
     [TestMethod]
     public void EquipmentSettings_RejectUnknownMovementsAndFrontPoses()
     {
-        var badMovement = IniDocument.Parse("[Equipment]\nAllowedMovement = Walk, Flyy\nCarriedClip = carried");
+        var badMovement = IniDocument.Parse("[Equipment]\nAllowedMovement = Walk, Flyy\nInactiveClip = inactive");
         Assert.ThrowsExactly<FormatException>(() => EquipmentDefinition.Parse(badMovement, "Test"));
-        var badFrontPose = IniDocument.Parse("[Equipment]\nAllowedMovement = Walk\nCarriedClip = carried\nDrawInFront = Flying");
+        var badFrontPose = IniDocument.Parse("[Equipment]\nAllowedMovement = Walk\nInactiveClip = inactive\nDrawInFront = Flying");
         Assert.ThrowsExactly<FormatException>(() => EquipmentDefinition.Parse(badFrontPose, "Test"));
-        var missingCarriedClip = IniDocument.Parse("[Equipment]\nAllowedMovement = Walk");
-        Assert.ThrowsExactly<FormatException>(() => EquipmentDefinition.Parse(missingCarriedClip, "Test"));
+        var missingInactiveClip = IniDocument.Parse("[Equipment]\nAllowedMovement = Walk");
+        Assert.Contains("InactiveClip", Assert.ThrowsExactly<FormatException>(() => EquipmentDefinition.Parse(missingInactiveClip, "Test")).Message);
+        var emptyFamily = IniDocument.Parse("[Equipment]\nAllowedMovement = Walk\nInactiveClip = inactive\nEmptyCarriedClip = ");
+        var error = Assert.ThrowsExactly<FormatException>(() => EquipmentDefinition.Parse(emptyFamily, "Test"));
+        Assert.Contains("EmptyCarriedClip", error.Message);
+    }
+
+    [TestMethod]
+    public void EquipmentSettings_CarriedNamesUseConfiguredStatesAndFacing()
+    {
+        var defaults = EquipmentDefinition.Parse(IniDocument.Parse(
+            "[Equipment]\nAllowedMovement = Walk\nInactiveClip = inactive\nActiveClip = firing"), "Test")!;
+        var custom = EquipmentDefinition.Parse(IniDocument.Parse(
+            "[Equipment]\nAllowedMovement = Walk\nInactiveClip = off\nActiveClip = on\nEmptyCarriedClip = depleted"), "Test")!;
+        var noActive = EquipmentDefinition.Parse(IniDocument.Parse(
+            "[Equipment]\nAllowedMovement = Walk\nInactiveClip = inactive"), "Test")!;
+
+        foreach (var (facing, suffix) in new[] { (Facing.Left, "left"), (Facing.Right, "right"), (Facing.Idle, "idle"), (Facing.Up, "idle") })
+        {
+            Assert.AreEqual($"inactive_carried_{suffix}", defaults.GetCarriedClipName(facing, false, null));
+            Assert.AreEqual($"firing_carried_{suffix}", defaults.GetCarriedClipName(facing, true, null));
+            Assert.AreEqual($"empty_carried_{suffix}", defaults.GetCarriedClipName(facing, true, "empty"));
+            Assert.AreEqual($"off_carried_{suffix}", custom.GetCarriedClipName(facing, false, null));
+            Assert.AreEqual($"on_carried_{suffix}", custom.GetCarriedClipName(facing, true, null));
+            Assert.AreEqual($"depleted_carried_{suffix}", custom.GetCarriedClipName(facing, true, "empty"));
+            Assert.AreEqual($"inactive_carried_{suffix}", noActive.GetCarriedClipName(facing, true, null));
+            CollectionAssert.Contains(custom.RequiredCarriedClipNames("empty").ToArray(), $"depleted_carried_{suffix}");
+            CollectionAssert.Contains(defaults.RequiredCarriedClipNames("empty").ToArray(), $"firing_carried_{suffix}");
+        }
+        CollectionAssert.DoesNotContain(custom.RequiredCarriedClipNames(null).ToArray(), "depleted_carried_idle");
+        CollectionAssert.Contains(defaults.RequiredCarriedClipNames("empty").ToArray(), "empty_carried_idle");
     }
 }

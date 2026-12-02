@@ -60,6 +60,16 @@ public static class UIRenderer
             frame.ForeColor, frame.BackColor, cellWidthPixels, cellHeightPixels);
     }
 
+    public static void AddBackdrop(LightingFrame backdrop, double col, double row, double width, double height,
+        double darkness, double cellWidthPixels, double cellHeightPixels)
+    {
+        if (darkness > 0)
+        {
+            backdrop.Rectangles.Add(new LightingRectangle(col * cellWidthPixels, row * cellHeightPixels,
+                width * cellWidthPixels, height * cellHeightPixels, darkness));
+        }
+    }
+
     public static void AddMonochromeIcon(
         List<Glyph> glyphs, SpriteFrame frame, char emptyChar,
         double col, double row, int width, int height,

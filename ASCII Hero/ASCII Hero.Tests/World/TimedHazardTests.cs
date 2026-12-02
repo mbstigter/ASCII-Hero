@@ -96,6 +96,42 @@ public sealed class TimedHazardTests
     }
 
     [TestMethod]
+    [DataRow("up")]
+    [DataRow("down")]
+    [DataRow("left")]
+    [DataRow("right")]
+    public async Task IndustrialSpikes_PulseWithoutChangingShapeOrHazard(string direction)
+    {
+        var industrialName = $"industrial_{direction}";
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Spike", [direction, industrialName], null);
+        var original = sprite.GetClip(direction);
+        var clip = sprite.GetClip(industrialName);
+        Assert.AreEqual("Steel", sprite.DefaultMaterial);
+        Assert.AreEqual(2, clip.Frames.Count);
+        Assert.AreEqual(0.5, clip.FrameDurationSeconds);
+        Assert.AreEqual(AnimationMode.Loop, clip.AnimationMode);
+        Assert.AreEqual(original.TileAxis, clip.TileAxis);
+        var reference = Assert.ContainsSingle(original.Frames);
+        var hazard = new StaticHazard2D();
+        hazard.Spawn(sprite, industrialName, 0, new Vector2D(0, 0));
+        var originalRects = hazard.CollisionRects.ToArray();
+        for (var index = 0; index < 3; index++)
+        {
+            var frame = hazard.Frame;
+            Assert.AreEqual(reference.Width, frame.Width);
+            Assert.AreEqual(reference.Height, frame.Height);
+            Assert.AreEqual(reference.Chars[0, 0], frame.Chars[0, 0]);
+            Assert.AreEqual(index % 2 == 0 ? 'T' : 'U', frame.Fore[0, 0]);
+            Assert.AreEqual(sprite.EmptyChar, frame.Back[0, 0]);
+            Assert.AreEqual("Steel", hazard.MaterialName);
+            Assert.IsTrue(hazard.IsHarmful);
+            CollectionAssert.AreEqual(originalRects, hazard.CollisionRects.ToArray());
+            hazard.AdvanceAnimation(0.5);
+        }
+        Assert.IsNull(original.FrameDurationSeconds);
+    }
+
+    [TestMethod]
     public async Task ShippedThrowablesWorld_HasTimedSpikesThatStartHiddenOrOut()
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "Throwables");
