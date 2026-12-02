@@ -69,6 +69,11 @@ Assets/
   one world (a unique hazard sprite, a world-specific color not used anywhere else,
   a special material only this world's puzzle needs).
 
+Asset paths are case-sensitive on the published site: folder names and filenames
+must exactly match their references, including clip names and `[ClipFolders]`
+values. Windows may hide casing mismatches locally. For a case-only rename, use
+an intermediate filename so Git records the change before publishing.
+
 ### 1.1 Override/fallback resolution
 
 When loading an asset (sprite, color code, or material code) for a given world, the
@@ -102,9 +107,13 @@ recoding a color to icy blues and a local `MaterialLibrary.ini` adding a
 low-friction `Ice` material - while every other sprite, color, and material the
 world uses still resolves to the global ones untouched.
 
-Naming case convention: global shared files use "first word capitalized" naming
-(`Settings.ini`, `ColorPalette.ini`, `MaterialLibrary.ini`). Per-asset files stay entirely
-lowercase-prefixed, matching the asset/clip name (`Hero_walk_idle_characters.txt`).
+Naming case convention: global shared files use capitalized names
+(`Settings.ini`, `ColorPalette.ini`, `MaterialLibrary.ini`). Sprite names and
+folders preserve the asset's chosen capitalized name, including internal capitals
+(e.g. `AirPack`). Clip names and layer suffixes are lowercase: for example,
+`Hero_airpack_idle_characters.txt` combines the sprite name `Hero` with the clip
+`airpack_idle`. A `[ClipFolders]` mapping such as `airpack = AirPack` can place
+that clip in a capitalized subfolder; its value must match the folder exactly.
 
 ## 2. Sprite files
 

@@ -19,7 +19,9 @@ The solution has three projects:
   this project once the page loads.
 - **ASCII Hero.Tests** - MSTest unit tests for browser-independent game code
   in `ASCII Hero.Client`. Not part of the shipped game; test folders mirror
-  the `Game/` subsystem folders.
+  the `Game/` subsystem folders. Its disk asset provider checks paths with
+  case-sensitive matching so shipped-world loading tests catch hosting-only
+  filename and folder casing errors even on Windows.
 
 All gameplay code lives under `ASCII Hero.Client/Game/`, organized into one
 folder per subsystem, described below in roughly the order data flows through

@@ -28,6 +28,26 @@ public sealed class ShippedWorldsTests
     private static readonly char[] expectedArray1 = [' ', '^', ' '];
 
     [TestMethod]
+    public async Task DiskAssets_ExactPathReturnsContent()
+    {
+        var provider = new DiskAssetFileProvider();
+        var expectedContent = File.ReadAllText(Path.Combine(DiskAssetFileProvider.WwwRoot, "Assets", "Global", "Settings.ini"));
+
+        Assert.AreEqual(expectedContent, await provider.TryReadTextAsync("Assets/Global/Settings.ini"));
+    }
+
+    [TestMethod]
+    [DataRow("Assets/Global/settings.ini")]
+    [DataRow("Assets/global/Settings.ini")]
+    [DataRow("Assets/Global/missing.ini")]
+    public async Task DiskAssets_InexactOrMissingPathReturnsNull(string path)
+    {
+        var provider = new DiskAssetFileProvider();
+
+        Assert.IsNull(await provider.TryReadTextAsync(path));
+    }
+
+    [TestMethod]
     [DynamicData(nameof(WorldNames))]
     public async Task ShippedWorld_Loads(string worldName)
     {

@@ -6,11 +6,19 @@ namespace ASCII_Hero.Tests;
 internal sealed class DiskAssetFileProvider : IAssetFileProvider
 {
     public static readonly string WwwRoot = FindWwwRoot();
+    private static readonly HashSet<string> AssetPaths = Directory.EnumerateFiles(Path.Combine(WwwRoot, "Assets"), "*", SearchOption.AllDirectories)
+        .Select(path => Path.GetRelativePath(WwwRoot, path).Replace(Path.DirectorySeparatorChar, '/'))
+        .ToHashSet(StringComparer.Ordinal);
 
     public Task<string?> TryReadTextAsync(string relativePath)
     {
+        if (!AssetPaths.Contains(relativePath))
+        {
+            return Task.FromResult<string?>(null);
+        }
+
         var path = Path.Combine(WwwRoot, relativePath.Replace('/', Path.DirectorySeparatorChar));
-        return Task.FromResult(File.Exists(path) ? File.ReadAllText(path) : null);
+        return Task.FromResult<string?>(File.ReadAllText(path));
     }
 
     private static string FindWwwRoot()
