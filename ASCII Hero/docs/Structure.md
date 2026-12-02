@@ -1,4 +1,4 @@
-# Program Structure
+# ASCII Hero — Program structure
 
 This document describes how AsciiHero is put together: its components, their
 responsibilities, and the key flows that tie them together at runtime. It is a
@@ -6,7 +6,7 @@ companion to [Architecture.md](Architecture.md) (architectural rules and
 rationale) and [AssetFormat.md](AssetFormat.md) (file format reference) - this
 document instead focuses on "what exists and how it fits together."
 
-## Solution Layout
+## Solution layout
 
 The solution has three projects:
 
@@ -45,7 +45,7 @@ Start-up shows a green "Loading..." message throughout: first from `index.html`,
 `Home.razor` mounts) from an overlay in `Home.razor` that stays until `GameLoop.StartAsync`
 has fetched the start-up assets and the menu is ready.
 
-## Asset Reference Pages
+## Asset reference pages
 
 Five standalone pages in `ASCII Hero.Client/wwwroot/Assets/Global/` help with
 browsing and designing assets:
@@ -927,7 +927,7 @@ The live game state and the entity types that make it up.
   through `UIRenderer.AddMonochromeIcon`, interpreting `^`
   as the active interface foreground and empty foreground cells as the interface background.
 
-### Game Loop
+### Game loop
 
 - **`GameLoop`** - ties every subsystem above together and drives them once
   per animation frame. Owns one instance of each system (input, physics,
@@ -959,7 +959,7 @@ The live game state and the entity types that make it up.
     World2D.LoadAsync(...)` gap - so the transition itself can never be
     entered twice even if that blanket guard were ever loosened.
 
-## Key Flows
+## Key flows
 
 ### Startup
 
@@ -998,7 +998,7 @@ The live game state and the entity types that make it up.
    world opts one in), and finally switches to its `Playing` `GameMode`,
    running the normal per-frame gameplay tick from the next frame on.
 
-### Per-Frame Tick
+### Per-frame tick
 
 Driven by the browser's `requestAnimationFrame` calling `GameLoop.OnFrame`
 once per frame, with the elapsed time since the last frame (clamped to avoid
@@ -1148,7 +1148,7 @@ large jumps after e.g. a tab switch):
    those keys were released once) returns `GameLoop` to `GameMode.WorldSelecting`, the
    same reset path used by a confirmed exit.
 
-### Asset Loading (Global vs. World Fallback)
+### Asset loading (global vs. world fallback)
 
 Sprites, colors, and materials are resolved with a consistent "world
 overrides global" rule (see [AssetFormat.md](AssetFormat.md) §1.1 for the
@@ -1168,7 +1168,7 @@ a world-local `Sprites/Player/` reskin, an icy `ColorPalette.ini` recolor, and
 a low-friction `Ice` entry in `MaterialLibrary.ini`, while every other sprite,
 color, and material it uses still resolves to the global ones.
 
-### Coordinate System
+### Coordinate system
 
 Game entities use floating-point world coordinates ("cells"), not integer
 grid indices - the ASCII character grid is a rendering concept applied only

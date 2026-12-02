@@ -1,4 +1,4 @@
-# Game Object Options
+# ASCII Hero — Game object options
 
 Overview of every object `Kind` that can be placed through a world's `{World}_objects.ini`, with its
 variants and all keys each one accepts. For the full file-format rules see [AssetFormat.md](AssetFormat.md).
@@ -89,13 +89,13 @@ ConveyorDirection = Left     ; (optional) Left/Right/Up/Down; if only ConveyorSp
 ConveyorSpeed = 3            ; default: 3 (when a direction is given)
 ```
 
-### 1.7 Camera
+### 1.6 Camera
 
 ```ini
 CameraTarget = false         ; default: false; true makes the camera follow this body (physics bodies only)
 ```
 
-### 1.6 Effect clips (sprite-based sections only)
+### 1.7 Effect clips (sprite-based sections only)
 
 Names of clips in the asset that play as cosmetic effects.
 

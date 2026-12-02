@@ -1,4 +1,4 @@
-# Game Architecture
+# ASCII Hero — Architecture
 
 ## Platform
 
@@ -7,13 +7,13 @@
 - HTML5 Canvas as the rendering surface
 - The game runs entirely client-side in WebAssembly.
 
-## Architecture Boundary
+## Architecture boundary
 
 Blazor provides the application host and surrounding UI (navigation, layout,
 pages). The game itself is an independent C# game system that does not
 depend on Blazor's component rendering model.
 
-## Coordinate System
+## Coordinate system
 
 - Game entities use floating-point world coordinates ("cells"), not integer
   grid cells.
@@ -22,7 +22,7 @@ depend on Blazor's component rendering model.
 - World coordinates are converted to screen/pixel coordinates during
   rendering via the camera transform, enabling smooth sub-cell movement.
 
-## Game Loop
+## Game loop
 
 The game loop is independent of Blazor component rendering and is
 responsible for: reading input, updating game state/physics, updating the
@@ -56,7 +56,7 @@ into C# once per frame.
   FontWidthPixels`/`FontHeightPixels`) and confirmed back to C# as
   `CellMetrics`, so the world grid stays consistent.
 
-## JavaScript Interop
+## JavaScript interop
 
 - Interop is limited to browser capabilities that are impractical in C#
   (Canvas 2D context, keyboard events, `requestAnimationFrame`).

@@ -1,4 +1,4 @@
-# Asset reference pages
+# ASCII Hero — Asset reference pages
 
 Manual maintenance tools for `SpriteLibrary.htm`, `MaterialLibrary.htm`,
 `ColorPalette.htm`, `SoundLibrary.htm` and `InterfaceColors.htm` in

@@ -1,4 +1,4 @@
-# Decisions
+# ASCII Hero — Decisions
 
 A compact, current-state reference of significant architecture/design
 decisions, grouped by subsystem rather than by date. Each bullet reflects
@@ -10,7 +10,7 @@ appended to chronologically. It is not a substitute for
 capture the "why" behind a decision without needing a lengthy narrative.
 
 
-## Physics & Collision
+## Physics & collision
 
 - **Every moving body, including the player, moves via a mass-scaled force
   accumulator** (`PhysicsSystem.StepMovingBodyWithForces`), not per-body-type
@@ -334,7 +334,7 @@ capture the "why" behind a decision without needing a lengthy narrative.
   is reset when a new world finishes loading, so loading time is not burned through as
   extra steps on the first frame.
 
-## Assets & Materials
+## Assets & materials
 
 - **A world object can be "materials-only"**: naming `Material`+`Width`+
   `Height` instead of `Asset`+`Clip` synthesizes an in-memory `SpriteAsset`
@@ -445,7 +445,7 @@ capture the "why" behind a decision without needing a lengthy narrative.
   `WorldSelectScreen` stays audio-free) and loads the global-only sound
   library at startup, since no world library exists yet in the menu.
 
-## World Objects & Capability Model
+## World objects & capability model
 
 - **Object keys that belong together default each other instead of requiring each other.**
   Setting any key of a group switches the feature on and the missing keys fall back to
@@ -727,7 +727,7 @@ capture the "why" behind a decision without needing a lengthy narrative.
   once, so a held key doesn't dismiss it instantly), then back to
   `GameMode.WorldSelecting` - the same reset path as a confirmed exit.
 
-## Player Movement & Input
+## Player movement & input
 
 - **`Up` (directional) and `Jump` (action) are always distinct inputs**, even
   for the ordinary ground jump. The selected control preset supplements fixed
@@ -789,7 +789,7 @@ capture the "why" behind a decision without needing a lengthy narrative.
   does nothing while `IsSwimming` (no capability/interface reserves one),
   since there is no solid surface to push off against underwater.
 
-## Rendering & Camera
+## Rendering & camera
 
 - **Lighting uses a signed mask, not general sprite transparency.** `LightingArea2D`
   contributes a rectangle from -100 (white) to 100 (black), with zero unchanged.
@@ -903,7 +903,7 @@ capture the "why" behind a decision without needing a lengthy narrative.
   `ForegroundBackColors`), since these layers are static world data;
   `WorldRenderer` just reads the precomputed color directly.
 
-## World/Game Flow
+## World/game flow
 
 - **Sub-worlds are extra object grids, reached through `Kind = Portal`.** A sub-world
   (`{World}/{n}/{World}_{n}_objects.*`) has no art layers and inherits the main world's
@@ -935,7 +935,7 @@ capture the "why" behind a decision without needing a lengthy narrative.
   world selection, a second `Esc` cancels. Menu and end-screen confirmations accept
   the same keys.
 
-## Motion Modes
+## Motion modes
 
 - **One physical thing is one object for its whole life.** A collectable lying in the
   world, held in a gear slot, worn, dropped and spent is the same `Collectable2D`

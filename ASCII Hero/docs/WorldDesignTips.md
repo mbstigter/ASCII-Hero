@@ -1,4 +1,4 @@
-# World Design Tips
+# ASCII Hero — World design tips
 
 Practical rules of thumb for laying out worlds in the `*_objects.txt` grids. All distances are in
 grid cells. They assume the default player and the default gravity (`Gravity = 40`); a world that

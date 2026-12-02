@@ -1,4 +1,4 @@
-# ASCII Hero — Asset File Format Reference
+# ASCII Hero — Asset file format reference
 
 This document is the authoritative reference for how sprites, worlds, colors, and
 materials are authored as plain text files. Every file described here is meant to be

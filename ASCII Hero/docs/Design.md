@@ -1,4 +1,4 @@
-# Game Design
+# ASCII Hero — Game design
 
 ## Vision
 
@@ -7,7 +7,7 @@ animated ASCII/text-mode game, while providing smooth, modern movement and
 scrolling. The game should feel deliberately constrained by ASCII aesthetics,
 not like a pixel-art game with ASCII characters placed on top.
 
-## Visual Style
+## Visual style
 
 - Pure ASCII/text-mode visual language.
 - Monospaced glyphs form the game world (e.g. `@`, `#`, `█`, `░`, `│`, `─`).
@@ -64,7 +64,7 @@ not like a pixel-art game with ASCII characters placed on top.
   is simulated every step, so keep stacks the player can stand on small - a few
   objects rather than a large pile.
 
-## Experience Goals
+## Experience goals
 
 - Retro computer/terminal aesthetic.
 - Smooth, responsive controls.
@@ -72,7 +72,7 @@ not like a pixel-art game with ASCII characters placed on top.
 - Strong sense of movement despite the text-based rendering.
 - Consistent ASCII aesthetic throughout the game.
 
-## Planned / Future Work
+## Planned / future work
 
 - **Chase behavior for `DynamicHazard`.** Patrol (grounded and flying) is done; a
   hazard that chases the player is still to design.

@@ -1,4 +1,4 @@
-# AsciiHero — Feature Overview
+# ASCII Hero — Feature overview
 
 AsciiHero is a browser-based retro platform game engine built with C# and .NET 10 (Blazor
 WebAssembly). Everything you see is ASCII, but movement, physics and scrolling are smooth
