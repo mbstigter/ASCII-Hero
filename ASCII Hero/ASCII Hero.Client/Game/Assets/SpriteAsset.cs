@@ -51,6 +51,9 @@ public class SpriteClip
     public required string Name { get; init; }
     public required IReadOnlyList<SpriteFrame> Frames { get; init; }
 
+    /// <summary>Whether this clip's facing opts into vertical light smoothing.</summary>
+    public bool VerticalSmoothing { get; init; }
+
     /// <summary>Optional material default for objects spawned with this clip.</summary>
     public string? DefaultMaterial { get; init; }
 
@@ -241,13 +244,12 @@ public class SpriteAsset
 
     /// <summary>
     /// Optional pose/facing metadata mapping each pose name (e.g. "Walk", "Crawl") to the clips
-    /// shown for its Idle/Left/Right facings. Null for assets that don't declare a
-    /// <c>[Poses]</c> section - such assets only ever show whichever single clip was explicitly
-    /// requested at spawn time, with no pose/facing switching.
+    /// shown for its facings. Supplied by explicit <c>[Poses]</c> or player loading conventions;
+    /// null for other assets without pose metadata, which show the explicitly requested clip.
     /// </summary>
     public IReadOnlyDictionary<string, PoseDefinition>? Poses { get; init; }
 
-    /// <summary>The pose active at spawn, from <c>[Poses] Default</c>. Null when <see cref="Poses"/> is null.</summary>
+    /// <summary>The pose active at spawn: explicit <c>[Poses] Default</c> or convention Walk. Null when <see cref="Poses"/> is null.</summary>
     public string? DefaultPose { get; init; }
 
     /// <summary>
@@ -261,6 +263,31 @@ public class SpriteAsset
         Clips.TryGetValue(clipName, out var clip)
             ? clip
             : throw new KeyNotFoundException($"Sprite '{Name}' has no clip named '{clipName}'.");
+
+    internal static string PlayerArtworkClipName(string family, string pose, Facing facing) =>
+        $"{family}_{(pose.Equals("Shimmy", StringComparison.OrdinalIgnoreCase) ? "climb_shimmy" : pose.ToLowerInvariant())}_{facing.ToString().ToLowerInvariant()}";
+
+    private static readonly Facing[] ArtworkFacings = [Facing.Idle, Facing.Left, Facing.Right, Facing.Up, Facing.Down];
+
+    public bool HasPlayerArtwork(string family, string pose)
+    {
+        foreach (var facing in ArtworkFacings)
+        {
+            if (Clips.ContainsKey(PlayerArtworkClipName(family, pose, facing)))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Missing equipment artwork falls back to the normal pose at the same facing, not the equipment's idle art.</summary>
+    public string GetPlayerClipName(string pose, Facing facing, string? family)
+    {
+        var normalClip = GetClipName(pose, facing);
+        var candidate = family is null ? null : PlayerArtworkClipName(family, pose, facing);
+        return candidate is not null && Clips.ContainsKey(candidate) ? candidate : normalClip;
+    }
 
     /// <summary>Resolves the clip name to show for a given pose/facing.</summary>
     public string GetClipName(string pose, Facing facing)

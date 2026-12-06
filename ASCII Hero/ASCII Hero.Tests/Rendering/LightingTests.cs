@@ -134,7 +134,7 @@ public sealed class LightingTests
         {
             Assert.IsTrue(torch.IsPassable);
             Assert.AreEqual(50, torch.DimLight);
-            Assert.AreEqual(new Vector2D(3, 2), torch.Size);
+            Assert.AreEqual(new Vector2D(1, 2), torch.Size);
             Assert.AreEqual('♣', torch.Frame.Chars[0, 0]);
             Assert.AreEqual('Ī', torch.Frame.Chars[1, 0]);
             Assert.AreEqual('N', torch.Frame.Fore[0, 0]);
@@ -326,6 +326,8 @@ public sealed class LightingTests
         Assert.AreEqual(new Vector2D(6, 1), platform.Size);
         Assert.AreEqual("AncientStone", platform.MaterialName);
         var hatch = world.Objects.OfType<Gate2D>().Single(item => item.LinkName == "RoofHatch");
+        Assert.IsTrue(hatch.VerticalSmoothing);
+        hatch.VerticalSmoothing = false;
         Assert.AreEqual(new Vector2D(28, 8), hatch.ClosedPosition);
         Assert.AreEqual(new Vector2D(6, 1), hatch.ClosedSize);
         Assert.AreEqual(new Vector2D(0, -1), hatch.OpenDirection);
@@ -404,6 +406,8 @@ public sealed class LightingTests
         var provider = new DiskAssetFileProvider();
         var world = await World2D.LoadAsync(provider, "AncientWorld", subWorld: 1);
         var door = world.Objects.OfType<Gate2D>().Single(item => item.ClosedPosition.X == doorX);
+        Assert.IsTrue(door.VerticalSmoothing);
+        door.VerticalSmoothing = false;
         var original = await new SpriteLoader(provider).LoadAsync("Door", ["ancient"], "AncientWorld");
         var camera = new Camera();
         Assert.IsEmpty(LightingRenderer.BuildFrame(world, camera, 60, 20, 16, 32).Daylight);
@@ -775,7 +779,8 @@ public sealed class LightingTests
         var door = world.Objects.OfType<Gate2D>().Single(item => item.LockName == "LockLeft");
         Assert.IsTrue(door.IsOn);
         Assert.AreEqual(1, door.OpeningProgress);
-        Assert.HasCount(98, LightingRenderer.BuildFrame(world, new Camera(), 60, 20, 16, 32).Daylight);
+        Assert.IsTrue(door.VerticalSmoothing);
+        Assert.HasCount(209, LightingRenderer.BuildFrame(world, new Camera(), 60, 20, 16, 32).Daylight);
     }
 
     [TestMethod]

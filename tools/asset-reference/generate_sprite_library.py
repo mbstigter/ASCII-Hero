@@ -27,7 +27,7 @@ categories = [
 	('Plants & foliage', ['Plant', 'Flower', 'Grass', 'WallPlant']),
 	('Traps & weapons', ['Spike', 'Chainsaw', 'Laser']),
 	('Switches, gates, devices', ['Button', 'Lever', 'Door', 'Hatch', 'Portal', 'Fan', 'Conveyor', 'Light', 'Light/WallLamp']),
-	('Pickups & equipment', ['Diamond', 'Ring', 'Key', 'HealthPack', 'Light/Torch', 'JetPack', 'JetFuel', 'LampOil']),
+	('Pickups & equipment', ['Diamond', 'Ring', 'Key', 'HealthPack', 'Light/Torch', 'Light/Flashlight', 'JetPack', 'JetFuel', 'LampOil', 'Battery']),
 	('Building blocks', ['Floor', 'Wall', 'Column', 'ColumnBase', 'ColumnCapital',
 		'AnchorHorizontal', 'AnchorVertical', 'Ornament']),
 	('Climbables & movables', ['Ladder', 'Pipe', 'Rope', 'Vine', 'Crate', 'Ball', 'Rock']),
@@ -44,6 +44,115 @@ def resolve(*codes, default=None):
 			return palette[code.lower()]
 		raise ValueError(f'Unknown palette code: {code!r}')
 	return default
+
+def light_settings(settings):
+	for section, values in settings.items():
+		if section.startswith('light.') and 'verticalsmoothing' in values:
+			raise ValueError(f'[{section}] VerticalSmoothing overrides are not supported')
+	light = settings.get('light', {})
+	offsets = []
+	for key in ('offsetx', 'offsety'):
+		text = light.get(key, '0')
+		digits = text[1:] if text.startswith(('+', '-')) else text
+		if not digits.isascii() or not digits.isdigit():
+			raise ValueError(f'[Light] {key} must be a whole number: {text!r}')
+		offsets.append(int(text))
+	facings = {value.strip().lower() for value in light.get('verticalsmoothing', '').split(',')} if light.get('verticalsmoothing', '').strip() else set()
+	if not facings <= {'left', 'idle', 'right', 'up', 'down'}:
+		raise ValueError('[Light] VerticalSmoothing must list Idle, Left, Right, Up or Down')
+	return offsets[0], offsets[1], facings
+
+
+def light_frames(path, count, offset_x, offset_y, smooth):
+	if not path.exists():
+		return [None] * count
+	masks = frames(path)
+	if len(masks) != count:
+		raise ValueError(f'{path}: light frame count {len(masks)} does not match artwork {count}')
+	result = []
+	for lines in masks:
+		strengths = {}
+		for y, line in enumerate(lines):
+			for x, digit in enumerate(line):
+				if digit == ' ':
+					continue
+				if digit not in '0123456789':
+					raise ValueError(f'{path}: invalid light digit {digit!r} at ({x}, {y})')
+				strengths[x, y] = 1 if digit == '0' else int(digit) / 10
+		rectangles = []
+		if smooth:
+			halves = {}
+			for (x, y), strength in strengths.items():
+				for half, weight in ((y * 2 - 1, .25), (y * 2, .75), (y * 2 + 1, .75), (y * 2 + 2, .25)):
+					halves[x, half] = halves.get((x, half), 0) + strength * weight
+			rectangles = [[x + offset_x, half / 2 + offset_y, 1, .5, strength]
+				for (x, half), strength in sorted(halves.items())]
+		else:
+			rectangles = [[x + offset_x, y + offset_y, 1, 1, strength]
+				for (x, y), strength in strengths.items()]
+		result.append({'width': max(map(len, lines), default=0), 'height': len(lines),
+			'offsetX': offset_x, 'offsetY': offset_y, 'smoothed': smooth, 'rectangles': rectangles})
+	return result
+
+
+def render_clip(path, settings, stem, name, layout, colors, empty, material_char, default_material):
+	source_clip = path.name[len(stem) + 1:-len('_characters.txt')]
+	clip_material = settings.get('physics.' + source_clip.lower(), {}).get('defaultmaterial')
+	material_name = clip_material if clip_material is not None else default_material
+	# The ancient gate/pipe kit is placed as sandstone in the shipped world.
+	if clip_material is None and stem in {'Door', 'Hatch', 'Pipe'} and source_clip.startswith('ancient'):
+		material_name = 'AncientStone'
+	material = materials.get(material_name.lower(), {})
+	char_frames = frames(path)
+	fore_frames = frames(path.with_name(path.name.replace('_characters', '_foregroundcolors')))
+	back_frames = frames(path.with_name(path.name.replace('_characters', '_backgroundcolors')))
+	offset_x, offset_y, facings = light_settings(settings)
+	_, separator, facing = source_clip.rpartition('_')
+	masks = light_frames(path.with_name(path.name.replace('_characters', '_light')), len(char_frames),
+		offset_x, offset_y, bool(separator) and facing.lower() in facings)
+	animation = {**settings.get('animation', {}), **settings.get('animation.' + source_clip.lower(), {})}
+	default_frame = int(animation.get('defaultframe', len(char_frames) - 1 if animation.get('reverse') == 'true' else 0))
+	default_frame = min(default_frame, len(char_frames) - 1)
+	rendered = []
+	for index, lines in enumerate(char_frames):
+		width = max(map(len, lines), default=0)
+		cells = []
+		def code_at(layer, y, x):
+			if index >= len(layer) or y >= len(layer[index]) or x >= len(layer[index][y]):
+				return None
+			code = layer[index][y][x]
+			return None if code == empty else code
+		for y, line in enumerate(lines):
+			for x, char in enumerate(line):
+				if char == empty:
+					continue
+				glyph = material.get('character', char) if char == material_char else char
+				fore = resolve(code_at(fore_frames, y, x), colors.get('defaultforegroundcolor'), material.get('foregroundcolor'), default=fallback)
+				back = resolve(code_at(back_frames, y, x), colors.get('defaultbackgroundcolor'), material.get('backgroundcolor'))
+				cells.append([x, y, glyph, fore, back])
+		axis = settings.get('layout.' + source_clip.lower(), {}).get('tileaxis', layout.get('tileaxis', 'none')).lower()
+		if name == 'Spike':
+			axis = 'horizontal' if source_clip.endswith(('_up', '_down')) or source_clip in {'up', 'down'} else 'vertical'
+		if name in {'Pipe', 'Door', 'Hatch', 'Spike'} and axis in {'horizontal', 'vertical'}:
+			span = 3 if name == 'Spike' else 8
+			if axis == 'horizontal' and width:
+				cells = [[x + offset, y, glyph, fore, back] for offset in range(0, span, width)
+					for x, y, glyph, fore, back in cells if x + offset < span]
+				width = span
+			elif axis == 'vertical' and lines:
+				cells = [[x, y + offset, glyph, fore, back] for offset in range(0, span, len(lines))
+					for x, y, glyph, fore, back in cells if y + offset < span]
+				lines = [None] * span
+		frame = {'width': width, 'height': len(lines), 'cells': cells}
+		if masks[index] is not None:
+			frame['light'] = masks[index]
+		rendered.append(frame)
+	return {'clip': source_clip, 'sourceClip': source_clip, 'frames': rendered, 'start': default_frame,
+		'seconds': float(animation.get('framedurationseconds', 0.2)),
+		'mode': animation.get('mode', 'Loop').lower(),
+		'animated': 'framedurationseconds' in animation or 'cellsperframe' in animation,
+		'material': material_name}
+
 
 rows = []
 all_assets = set()
@@ -64,7 +173,11 @@ for category, names in categories:
 				continue
 			if path.stat().st_size == 0:
 				continue
-			if name == 'Player' and (path.parent == folder or path.parent.name in {'JetPack', 'Torch'}):
+			if name == 'Light/Flashlight':
+				if clip not in {'off_right', 'on_right', 'empty_right'}:
+					continue
+				clip = clip.removesuffix('_right')
+			if name == 'Player' and path.parent.name not in {'Walk', 'Jump', 'Crawl', 'Hang', 'Clamber', 'Climb', 'Swim'}:
 				continue
 			if name == 'JetPack' and clip == 'default':
 				for state in ('inactive', 'firing'):
@@ -93,58 +206,25 @@ for category, names in categories:
 				group_clips = sorted(group_clips, key=lambda entry: (
 					0 if entry[0] == 'default' or entry[0].startswith('default_') or (name == 'JetPack' and entry[0] == 'inactive') else
 					2 if entry[0] == 'ancient' or entry[0].startswith('ancient_') or (name == 'JetPack' and entry[0] == 'empty') else 1,
-					name == 'Light/Torch' and entry[0] == 'empty', entry[0]))
+					name in {'Light/Torch', 'Light/Flashlight'} and entry[0] == 'empty', entry[0]))
 			variants = []
 			for clip, path in group_clips:
-				clip_material = settings.get('physics.' + clip.lower(), {}).get('defaultmaterial')
-				material_name = clip_material if clip_material is not None else default_material
-				# The ancient gate/pipe kit is placed as sandstone in the shipped world.
-				if clip_material is None and stem in {'Door', 'Hatch', 'Pipe'} and clip.startswith('ancient'):
-					material_name = 'AncientStone'
-				material = materials.get(material_name.lower(), {})
-				char_frames = frames(path)
-				fore_frames = frames(path.with_name(path.name.replace('_characters', '_foregroundcolors')))
-				back_frames = frames(path.with_name(path.name.replace('_characters', '_backgroundcolors')))
-				source_clip = path.name[len(stem) + 1:-len('_characters.txt')]
-				animation = {**settings.get('animation', {}), **settings.get('animation.' + source_clip.lower(), {})}
-				default_frame = int(animation.get('defaultframe', len(char_frames) - 1 if animation.get('reverse') == 'true' else 0))
-				default_frame = min(default_frame, len(char_frames) - 1)
-				rendered = []
-				for index, lines in enumerate(char_frames):
-					width = max(map(len, lines), default=0)
-					cells = []
-					def code_at(layer, y, x):
-						if index >= len(layer) or y >= len(layer[index]) or x >= len(layer[index][y]):
-							return None
-						code = layer[index][y][x]
-						return None if code == empty else code
-					for y, line in enumerate(lines):
-						for x, char in enumerate(line):
-							if char == empty:
-								continue
-							glyph = material.get('character', char) if char == material_char else char
-							fore = resolve(code_at(fore_frames, y, x), colors.get('defaultforegroundcolor'), material.get('foregroundcolor'), default=fallback)
-							back = resolve(code_at(back_frames, y, x), colors.get('defaultbackgroundcolor'), material.get('backgroundcolor'))
-							cells.append([x, y, glyph, fore, back])
-					axis = settings.get('layout.' + clip.lower(), {}).get('tileaxis', layout.get('tileaxis', 'none')).lower()
-					if name == 'Spike':
-						axis = 'horizontal' if clip.endswith(('_up', '_down')) or clip in {'up', 'down'} else 'vertical'
-					if name in {'Pipe', 'Door', 'Hatch', 'Spike'} and axis in {'horizontal', 'vertical'}:
-						span = 3 if name == 'Spike' else 8
-						if axis == 'horizontal' and width:
-							cells = [[x + offset, y, glyph, fore, back] for offset in range(0, span, width)
-								for x, y, glyph, fore, back in cells if x + offset < span]
-							width = span
-						elif axis == 'vertical' and lines:
-							cells = [[x, y + offset, glyph, fore, back] for offset in range(0, span, len(lines))
-								for x, y, glyph, fore, back in cells if y + offset < span]
-							lines = [None] * span
-					rendered.append({'width': width, 'height': len(lines), 'cells': cells})
-				variant = {'clip': clip, 'frames': rendered, 'start': default_frame,
-					'seconds': float(animation.get('framedurationseconds', 0.2)),
-					'mode': animation.get('mode', 'Loop').lower(),
-					'animated': 'framedurationseconds' in animation or 'cellsperframe' in animation,
-					'material': material_name}
+				def render(path):
+					return render_clip(path, settings, stem, name, layout, colors, empty, material_char, default_material)
+				variant = {**render(path), 'clip': clip}
+				if name == 'Light/Flashlight' and clip in {'off', 'on', 'empty'}:
+					sequence = []
+					for facing in ('left', 'idle', 'right'):
+						source = folder / f'{stem}_{clip}_{facing}_characters.txt'
+						if not source.is_file() or source.stat().st_size == 0:
+							raise ValueError(f'{source}: required facing preview is missing or empty')
+						facing_variant = render(source)
+						for index, frame in enumerate(facing_variant['frames']):
+							sequence.append({**frame, 'sourceClip': facing_variant['sourceClip'], 'sourceFrame': index,
+								'seconds': facing_variant['seconds'] if facing_variant['animated'] else 1.0})
+					variant.update(frames=sequence, start=0, animated=True, mode='pingpong',
+						presentation='left-idle-right', sourceClip=None)
+				rendered = variant['frames']
 				if name in {'Door', 'Hatch'} and clip in {'default', 'ancient', 'industrial', 'classical'} and len(rendered) > 1:
 					for state, frame in [('closed', rendered[0]), ('open', rendered[-1])]:
 						variants.append({**variant, 'clip': clip + '_' + state, 'frames': [frame], 'start': 0, 'animated': False})

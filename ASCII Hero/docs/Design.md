@@ -11,58 +11,48 @@ not like a pixel-art game with ASCII characters placed on top.
 
 - Pure ASCII/text-mode visual language.
 - Monospaced glyphs form the game world (e.g. `@`, `#`, `█`, `░`, `│`, `─`).
-- Colour is part of the ASCII visual language. Each cell's foreground/background
-  colour is a single-character code (`0-9` plus `A-Z`, 36 possible codes)
-  looked up in a shared palette (`ColorPalette.ini`, see
-  [AssetFormat.md](AssetFormat.md)). Codes are allocated mnemonically and
-  added as needed rather than filled in
-  sequentially — only as many as are actually used need to be defined.
+- Colour is part of the ASCII visual language. Each cell's foreground and background use
+  single-character colour codes (`0-9` and `A-Z`) from a shared palette, keeping the look
+  consistent and the assets readable (see [AssetFormat.md](AssetFormat.md)).
 - The visual grid is a rendering concept only — it does not restrict movement
   or physics (see [Architecture.md](Architecture.md#coordinate-system)).
-- Lighting is uniform within each world character cell. Angled beams and moving lights
-  blend partial coverage into neighbouring cells, keeping the ASCII texture without snapping movement.
-  Open gates admit daylight, reducing darkness without adding glow or exceeding daylight on their own.
-  Emitted sprite light also removes darkness and adds glow, white by default or tinted per placement;
-  overlapping colors blend by strength. Oil torches use 50% dimming for a softer flame, leaving room for brighter lamps.
+- Lighting preserves the character-grid aesthetic, allowing half-character transitions without
+  pixel blur or snapped movement. Open gates admit daylight; lamps and flames can add a coloured glow.
+  Torches have a softer glow than brighter lamps.
 - Sprites and worlds are authored as plain-text ASCII assets; see
   [AssetFormat.md](AssetFormat.md) for the file format reference.
-- Idle characters/objects are not required to be perfectly static: a clip may
-  define multiple frames purely for subtle animation (e.g. the player
-  occasionally blinking while standing still), reusing the same frame
-  mechanism also used for static shape variants (see
-  [AssetFormat.md](AssetFormat.md#21-layers)).
+- Subtle idle animation, such as occasional blinking, can bring characters and objects to life.
 
 ## Gameplay
 
-- 2D platforming with responsive player movement.
-- Gravity and jumping. An airborne player can press Jump against or very close to a
-  solid wall to push away; wall grip limits the upward component. Ground, climbable
-  and hangable jumps retain existing lateral motion, and slippery climbable/hangable
-  grips limit push-off strength.
-- Platform collision.
-- Smooth horizontal and vertical camera scrolling.
-- One JetPack can be carried and fired by holding Action1. The shipped JetPack is refillable:
-  fuel supplies refill it, and it remains equipped when empty. Action2 drops it, leaving a recoverable
-  pack when fueled or a grey shell when empty. The equipped player can walk and climb but cannot jump,
-  crawl, hang, clamber or swim; the player can still fall and be affected by water.
-- One portable torch can be carried, with two minutes of refillable oil. Action1 toggles it;
-  Action2 drops it, keeping it lit and consuming oil if it was on. Selecting another gear item
-  switches it off; selecting it again does not relight it. Empty torches remain carried.
-  Walking, jumping and climbing/shimmying are allowed; crawling, hanging, clambering and swimming
-  are not, including when empty. The torch is in front while upright (including idle) or jumping,
-  behind while climbing/shimmying. Pauses do not consume oil.
-- One health pack can be carried; it spends only the healing needed. The shipped pack is
-  non-refillable and drops automatically when depleted. Empty packs can be picked up and moved,
-  or swapped for a usable pack; empty JetPacks can likewise be swapped for usable ones.
-- Climbables and hangables can move (along a path), and can have a running
-  surface (horizontal or vertical, like a conveyor). The player holds on by grip and is
-  carried along. When a running surface carries the player past its end, the grip simply
-  ends and the player falls - there is no automatic dismount; worlds place a
-  floor or ledge at the end where a landing is intended.
-- Stacks of movable objects cost substantially less once they have come to rest. While the
-  player (or anything else that keeps moving) stands on a stack, the whole stack
-  is simulated every step, so keep stacks the player can stand on small - a few
-  objects rather than a large pile.
+- **Movement.** Responsive 2D platforming combines walking, jumping, climbing, hanging,
+  crawling and swimming. Movement stays smooth and continuous rather than stepping between
+  character cells; carried equipment can restrict which movements are available.
+- **Gravity and jumping.** Jumps retain lateral motion, including motion inherited from a
+  support. An airborne player can push away from a nearby solid wall; wall grip limits the
+  upward component, while slippery climbing and hanging grips weaken push-offs.
+- **Platforms and collision.** Solid terrain supports the player and blocks passage,
+  while moving platforms carry riders. Surface grip affects footing and movement,
+  making slippery surfaces and movable objects part of the platforming challenge.
+- **Camera and scrolling.** The camera follows movement smoothly in both horizontal and
+  vertical directions. Continuous scrolling preserves the sense of motion through the
+  world without snapping to the character grid.
+- **JetPack.** One refillable pack can be carried; holding Action1 fires it and Action2
+  drops it. It remains recoverable and equipped when empty. Carrying it allows walking
+  and climbing, but not jumping, crawling, hanging, clambering or swimming.
+- **Portable torch.** One torch can be carried, with limited, refillable oil. Action1
+  toggles it; Action2 drops it, retaining its lit state. Selecting other gear switches it
+  off without automatically relighting it later. Empty torches remain carried, and pauses
+  do not consume oil. Carrying it allows walking, jumping and climbing/shimmying only.
+- **Flashlight.** One flashlight can be carried, with a directional beam and limited
+  battery charge replenished by battery pickups. It shares the torch's toggle/drop controls,
+  selection behaviour and movement restrictions, providing an alternative to flame lighting.
+- **Health pack.** One non-refillable pack can be carried; it spends only the healing
+  needed and drops automatically when depleted. Empty packs can be picked up and moved,
+  or swapped for usable ones; empty JetPacks can likewise be swapped for usable packs.
+- **Climbing and hanging.** Grippable objects can move or have running surfaces that carry
+  the player along. Reaching the end of a running surface releases the grip and the player
+  falls, rather than automatically dismounting onto nearby terrain.
 
 ## Experience goals
 
@@ -74,8 +64,6 @@ not like a pixel-art game with ASCII characters placed on top.
 
 ## Planned / future work
 
-- **Chase behavior for `DynamicHazard`.** Patrol (grounded and flying) is done; a
-  hazard that chases the player is still to design.
-- **Enhance sprites**, especially Crawl and Clamber, which currently feel
-  underdeveloped compared to Walk/Hang - consider adding a third animation
-  frame for these (and other) animated clips.
+- **Chasing enemies.** Enemies that chase the player are still to design.
+- **Enhance sprites**, especially crawling and clambering, which currently feel
+  underdeveloped compared to walking and hanging.

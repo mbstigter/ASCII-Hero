@@ -49,8 +49,14 @@ standard library.
   creature directional families run left, idle, right, down, up, omitting directions
   that do not exist. Climb and shimmy each run down, idle, up. Preview canvases
   retain a fixed size across frames so changes in frame width do not shift artwork.
-  Defaults precede ancient variants, and the empty torch comes last;
-  empty placeholder clips are omitted. The jetpack's inactive and firing idle
+  Defaults precede ancient variants. Torch and flashlight previews run off, on, empty.
+  Flashlight off, on and empty each cycle world clips left → idle → right → idle, without
+  switching state, using Animate previews or manual frame stepping.
+  Source clip/frame provenance is embedded for verification. Authored
+  frame timing is retained; static flashlight facings use a one-second dwell, making a
+  four-second cycle. Three unique frames (left, idle, right) use PingPong playback,
+  revisiting idle on the return journey (a presentation cycle, not a new game animation).
+  Empty placeholder clips are omitted. The jetpack's inactive and firing idle
   carried clips replace its default preview; firing uses its authored animation.
   Pipe and gate artwork is shown at an eight-cell span; spike previews repeat to three cells along their
   surface. Gate closed/open previews use the first/last frames of their motion clips.
@@ -58,9 +64,20 @@ standard library.
   do not hand-edit the generated sprite page. Category selection describes artwork,
   not whether an object is hazardous.
 - The sprite reference is global-only. It uses clip material defaults before asset
-  defaults, but does not show world palette overrides, placement-specific colors or
-  lighting. The ancient gate/pipe material selection is an explicit authoring choice
-  in the generator.
+  defaults, but does not show world palette overrides or placement-specific colors.
+  Authored `_light.txt` masks (including Torch, WallLamp and Flashlight on) brighten
+  an isolated canvas backdrop using white screen compositing at half mask strength;
+  artwork is drawn afterward so glow never washes out its colors. This illustrates
+  intensity, not world darkness removal, moving-cell coverage, occlusion or placement
+  light tint/dimming. Masks and artwork share the authored frame index and timing;
+  static lamp artwork stays static even while its authored mask changes. Off/empty
+  states have no light. Digits 0 and 1–9 mean 100% and 10–90%; masks must match
+  artwork frame counts. Invalid digits, offsets and smoothing settings fail generation.
+  Sprite-wide `[Light] OffsetX/Y` are applied; the `VerticalSmoothing` facing list
+  selects the exact upper/lower half-cell 75/25 filter, including its fade fringe,
+  without pixel blur. Fixed bounds contain artwork and glow across every frame/facing,
+  while dimension labels still describe artwork only and zoom stays pixelated.
+  The ancient gate/pipe material selection is an explicit authoring choice in the generator.
 - The palette updater reads colors and descriptions from `[Colors]` and its inline
   comments in `ColorPalette.ini`. It replaces the swatch cards and refreshes the
   `Date:` line, preserving the rest of the header and styling. All pages show
@@ -122,8 +139,10 @@ python tools\asset-reference\verify_reference_samplers.py
 Checks cover current sprite inventory, rendered previews, material properties,
 exact horizontal/vertical sample dimensions, plain blue water interiors, offline
 font loading, frame stepping, animation, category/search filters, zoom, backdrop,
-mobile layout, matching branding, palette colors, interface swatches and default/fixed
-themes, glow, source-matched sounds, actual Web Audio output, pitch ramps, noise filtering,
+mobile layout, source-matched masks and colors, malformed-mask rejection, glow bounds
+and intensity, synchronized flame/mask frames, separate flashlight off/on facing cycles,
+matching branding, palette colors, interface swatches and default/fixed themes, glow,
+source-matched sounds, actual Web Audio output, pitch ramps, noise filtering,
 volume scaling, stop/reset and workbench validity. The sampler check verifies all
 five embedded fonts byte-for-byte against the bundled font. Inventory counts are
 computed from the current assets rather than a fixed snapshot. These are browser

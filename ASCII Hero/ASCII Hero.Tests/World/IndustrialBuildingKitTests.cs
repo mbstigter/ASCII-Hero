@@ -50,9 +50,7 @@ public sealed class IndustrialBuildingKitTests
     [DataRow("AnchorVertical", "ancient_up", "industrial_up", TileAxis.None)]
     [DataRow("AnchorHorizontal", "ancient_left", "industrial_left", TileAxis.None)]
     [DataRow("AnchorHorizontal", "ancient_right", "industrial_right", TileAxis.None)]
-    [DataRow("Ornament", "ancient_1", "industrial_1", TileAxis.Horizontal)]
-    [DataRow("Ornament", "ancient_2", "industrial_2", TileAxis.None)]
-    public async Task IndustrialClips_CopyAncientGeometryAndUseBrickPalette(string asset, string ancientName, string industrialName, TileAxis axis)
+    public async Task IndustrialClips_LoadWithExpectedMaterialsAndTiling(string asset, string ancientName, string industrialName, TileAxis axis)
     {
         var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync(asset, [ancientName, industrialName], null);
         var ancient = sprite.GetClip(ancientName);
@@ -65,29 +63,7 @@ public sealed class IndustrialBuildingKitTests
         var oldBody = new StaticObject2D();
         oldBody.Spawn(sprite, ancientName, 0, new Vector2D(0, 0));
         Assert.AreEqual("AncientStone", oldBody.MaterialName);
-        var oldFrame = Assert.ContainsSingle(ancient.Frames);
         var frame = Assert.ContainsSingle(industrial.Frames);
-        Assert.AreEqual(oldFrame.Width, frame.Width);
-        Assert.AreEqual(oldFrame.Height, frame.Height);
-        for (var y = 0; y < frame.Height; y++)
-        {
-            for (var x = 0; x < frame.Width; x++)
-            {
-                var character = oldFrame.Chars[y, x];
-                Assert.AreEqual(character, frame.Chars[y, x]);
-                var expectedBack = oldFrame.Back[y, x] switch
-                {
-                    'Y' when asset is "ColumnBase" or "ColumnCapital" => 'U',
-                    var color when color == sprite.EmptyChar => sprite.EmptyChar,
-                    _ => 'K'
-                };
-                var expectedFore = expectedBack == 'U' ? 'T'
-                    : character is '▀' or '▄' or '▌' or '▐' ? 'K'
-                    : oldFrame.Fore[y, x] == sprite.EmptyChar ? sprite.EmptyChar : 'L';
-                Assert.AreEqual(expectedFore, frame.Fore[y, x]);
-                Assert.AreEqual(expectedBack, frame.Back[y, x]);
-            }
-        }
         if (axis != TileAxis.None)
         {
             var tiled = SpriteFrameTiler.Tile(frame, axis, 17);

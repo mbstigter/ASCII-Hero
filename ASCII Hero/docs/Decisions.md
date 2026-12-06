@@ -368,14 +368,21 @@ capture the "why" behind a decision without needing a lengthy narrative.
   per style for physics and default colors. An initial clip may set its own default
   material, with a placement override taking precedence; later clip switches do not
   change it. A world names its placements `{Style}{Component}`; swapping style
-  means changing clip, never geometry. Footprints are shared across styles so a world can be restyled
-  without re-laying it. Column shafts use half blocks at their sides so
+  means changing clip, never placed geometry. Styles share placed footprints;
+  tileable repeat lengths may differ along the tiling axis when `Span` is set.
+  Column shafts use half blocks at their sides so
   capital and base read wider at the same width; walls match a door's width
   so a door fits flush under a short wall. Solid vs. background use is
   chosen per placement via
   `Passable`. Shared pieces (ladders, pipes, doors, hatches) use style clips
   or placement `ForegroundColor`/`Material` for their appearance and physics.
-- **Posed bodies** (`[Poses]` section) resolve
+- **Player poses and folders are conventional, other sprites opt in.** `Kind = Player`
+  activates `SpriteLoader.LoadPlayerAsync` after equipment metadata loads. It supplies standard
+  movement poses/folders when no explicit `[Poses]` exists, plus optional Shimmy in Climb.
+  Bounded known movement/facing probes discover equipment artwork; no HTTP directory listing
+  or runtime I/O is needed. Required normal player art never falls back to gear art or glow-only
+  effects. Explicit `[Poses]` and `[ClipFolders]` remain available for custom authored exceptions.
+- **Posed bodies** (explicit or convention-derived pose metadata) resolve
   their active clip - and facing, including a vertical axis for `Climb` - from
   each clip name's own suffix. Sprite clip names put style and orientation before
   state, then `carried` if applicable, and facing/direction last. Equipment selects
@@ -426,7 +433,9 @@ capture the "why" behind a decision without needing a lengthy narrative.
 - **No hard-coded fallback sounds**: an undefined sound is silent, so
   designers can make silent worlds.
 - **Player movement sounds are per pose** (`[Sounds]` in the sprite
-  settings), played on animation frame steps, kept subtle.
+  settings), played on animation frame steps, kept subtle. Clamber uses `SoftGrab`,
+  a quieter, lower-pitched counterpart to Grab. `Jump` and `Land` are single event
+  cues for take-off and landing, not repeating movement-frame sounds.
 - **Placement sounds name the object's own event**: `CollectSound`, `UseSound`,
   `DropSound`, `HitSound` and `OperateSound` describe collection, use, a successful
   manual container drop, throwable impact and switch-driven operation. Blocked drops,
@@ -566,17 +575,20 @@ capture the "why" behind a decision without needing a lengthy narrative.
   not listed = keys can't be picked up), not in a separate key list or the HUD.
   The key slot must be selected to unlock a gate; the gate then still checks that
   the slot holds a key for its lock. This keeps "Action1 uses the selected
-  gear" true for every gear. The active settings list Key, Rock, HealthPack, Torch and
-  JetPack slots in that order; unused placeholder slots are not shown.
-- **Equipped items declare movement permissions and pose replacements.** Their sprite
+  gear" true for every gear. The active settings list Key, Rock, HealthPack, Torch,
+  Flashlight and JetPack slots in that order; unused placeholder slots are not shown.
+- **Equipped items declare movement permissions and selective player artwork.** Their sprite
   `[Equipment]` allow-list gates actions, not falling or passive medium physics.
   A selected nonempty item is equipped only when compatible with the current movement;
   selection from an incompatible movement is refused. Facing-specific carried clip art is
   positioned at the player's top-left corner, with blank cells providing visual padding instead
-  of numeric offsets; `[Equipment] DrawInFront` selects poses drawn over the player. The item's
-  active clip is separate from the player pose. `[Equipment.Poses]` can
-  replace the normal airborne `Jump` pose even
-  when jump input is forbidden. Generic `[Capability.Thrust]` equipment uses its per-item resource
+  of numeric offsets; `[Equipment] DrawInFront` selects canonical poses drawn over the player.
+  The item's active clip is separate from the player artwork. `[Equipment] PlayerArtwork`
+  names a clip family in the player's equipment-named subfolder; only existing movement/facing
+  pairs override normal artwork. Missing overrides use normal artwork at the same facing.
+  Movement poses and sounds remain canonical, including airborne Jump when jumping is forbidden.
+  Explicit `[Equipment.Poses]` remains available for authored exceptions, taking precedence for mapped poses.
+  Generic `[Capability.Thrust]` equipment uses its per-item resource
   while held Action1 adds mass-scaled upward force and displays the active clip; its optional
   use sound plays once when thrust begins. Refillable equipment remains carried and retains
   its movement restrictions when empty. The JetPack permits walk and climb but not crawl, jump, hang,
@@ -592,13 +604,23 @@ capture the "why" behind a decision without needing a lengthy narrative.
   These use capabilities cannot be combined on one sprite. A light's on/off state belongs to the item,
   separate from the player's transient thrust state. It consumes only while lit in the active world's
   simulation, equipped or dropped. A lit drop stays lit; deselection or pickup into an unselected slot
-  extinguishes it. Depletion extinguishes it; refill and reselection do not relight it. The shipped
-  torch holds two minutes of oil, permits walk, jump and climb/shimmy but not crawl, hang,
+  extinguishes it. Depletion extinguishes it; refill and reselection do not relight it.
+  All dropped equipment retains the player's resolved facing and uses optional world clip
+  `_idle/left/right` variants, falling back to direction-independent base clips; loose state changes
+  retain that facing. Player-alignment padding belongs in carried clips; world artwork uses compact
+  footprints so centering the drop rectangle also centers the visible item.
+  Equipment placements use the same facing selection, defaulting to Idle. Light-capable collectables
+  default to Off and may start On through `InitialState`, consuming resource from world startup.
+  The flashlight has a centered idle world glow and directional beams, selected through this shared rule.
+  The shipped torch holds two minutes of oil, permits walk, jump and climb/shimmy but not crawl, hang,
   clamber or swim, and uses a fixture-only gear icon. These restrictions remain when empty.
   `DrawInFront = Walk, Jump` places it over the upright/idle and jumping player, behind climb and shimmy.
-  `[Equipment.Poses] Jump = Torch` selects independently editable `Player/Torch` clips,
-  initially matching Jump, for lit, unlit and empty equipped torches. Normal jump intent-facing
-  is retained; drift-facing on replacement poses is reserved for thrust equipment.
+  `[Equipment] PlayerArtwork` selects independently editable `Player/Torch` or `Player/Flashlight`
+  artwork whether lit, unlit or empty. Clip names follow `{family}_{movement}_{facing}`;
+  airborne light clips lower the holding arm, while custom Walk idle clips lower both arms.
+  Absent walking overrides reuse normal `walk_left/right` clips and the canonical Walk Step sound.
+  JetPack airborne clips use `jetpack_jump_idle/left/right` with unchanged artwork.
+  Normal jump intent-facing is retained; drift-facing on airborne artwork overrides is reserved for thrust equipment.
   Its artwork and resolved color frames are three columns wide; carried left/idle/right fixtures occupy
   the left/middle/right column in unlit, lit and empty states. Light masks follow the flame
   with the shared offset; world fixtures keep their authored anchor and the gear icon is centered.
@@ -805,9 +827,16 @@ capture the "why" behind a decision without needing a lengthy narrative.
   Current oil torch placements use `DimLight = 50`, leaving undimmed headroom for brighter lamps.
   `LightingRenderer` owns the single brightening limit and all blending rules; JavaScript only
   rasterizes/composites resolved rectangles. Beams and sprite masks distribute light by
-  overlap area onto the world character grid, summing contributions before saturation. Each world cell receives one uniform adjustment;
-  fractional source movement blends into neighbouring cells rather than creating sub-cell light edges.
-  Coverage is computed before viewport clipping, so camera motion does not change brightness.
+  overlap area onto the world character grid, summing contributions before saturation. Each world cell receives one uniform adjustment by default.
+  Optional sprite `[Light] VerticalSmoothing` lists enabled facing suffixes; unsuffixed clips never
+  smooth, and per-clip overrides are invalid. Gate beam placements retain their boolean option.
+  Both are off by default. Each opted-in source blends 75% of its world-cell strength with 25% of the row above/below
+  for uniform upper/lower halves, before combining sources. Zero outside the source adds a half-cell
+  fade fringe and softens narrow peaks while preserving area-integrated strength away from world edges.
+  Masks remain authored at whole-character resolution; horizontal smoothing is not supported.
+  Flashlight left/right beams and currently configured gate daylight beams opt in;
+  the flashlight's idle and unsuffixed glow remains unsmoothed. Other lights remain unchanged.
+  Coverage includes neighboring viewport rows before clipping, so camera motion does not change brightness.
   The reusable in-memory pixel mask is composited after the world foreground and before
   every interface overlay, including frozen world modes. No world darkness file exists.
 - **Sprite light is independent of artwork and collision size.** Optional `_light.txt`

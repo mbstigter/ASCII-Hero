@@ -107,7 +107,7 @@ public sealed class TimedHazardTests
         var original = sprite.GetClip(direction);
         var clip = sprite.GetClip(industrialName);
         Assert.AreEqual("Steel", sprite.DefaultMaterial);
-        Assert.AreEqual(2, clip.Frames.Count);
+        Assert.HasCount(2, clip.Frames);
         Assert.AreEqual(0.5, clip.FrameDurationSeconds);
         Assert.AreEqual(AnimationMode.Loop, clip.AnimationMode);
         Assert.AreEqual(original.TileAxis, clip.TileAxis);

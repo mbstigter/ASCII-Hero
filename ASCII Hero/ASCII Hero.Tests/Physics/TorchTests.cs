@@ -71,7 +71,8 @@ public sealed class TorchTests
         Assert.AreEqual('Ī', gear.IconFrame.Chars[0, 1]);
         Assert.AreEqual('^', gear.IconFrame.Fore[0, 1]);
         var names = world.Player.Gear.Select(slot => slot.Name).ToList();
-        Assert.AreEqual(names.IndexOf("JetPack") - 1, names.IndexOf("Torch"));
+        Assert.AreEqual(names.IndexOf("Torch") + 1, names.IndexOf("Flashlight"));
+        Assert.AreEqual(names.IndexOf("Flashlight") + 1, names.IndexOf("JetPack"));
     }
 
     [TestMethod]
@@ -337,7 +338,7 @@ public sealed class TorchTests
         world.Player.MoveIntentX = direction;
         Assert.IsTrue(world.Player.TrySelectGear(world.Player.FindGear("Torch")!));
         Assert.AreEqual("Walk", world.Player.ResolvedPose);
-        Assert.AreEqual("Torch", torch.Sprite.Equipment!.PoseReplacements["Jump"]);
+        Assert.AreEqual("torch", torch.Sprite.Equipment!.PlayerArtwork);
         Assert.IsTrue(world.TryToggleLight());
         var glyphs = new WorldRenderer { CellWidthPixels = 1, CellHeightPixels = 1 }
             .BuildFrame(world, new Camera(), 100, 25);
@@ -376,9 +377,9 @@ public sealed class TorchTests
             world.Player.MoveIntentX = intent;
             world.Player.Velocity = new Vector2D(5, -2);
             world.Player.UpdatePose();
-            Assert.AreEqual("Torch", world.Player.ResolvedPose);
+            Assert.AreEqual("Jump", world.Player.ResolvedPose);
             Assert.AreEqual(facing, world.Player.ResolvedFacing);
-            Assert.AreEqual($"torch_{suffix}", world.Player.Clip.Name);
+            Assert.AreEqual($"torch_jump_{suffix}", world.Player.Clip.Name);
             Assert.AreEqual(new Vector2D(3, 3), world.Player.Size);
             Assert.AreSame(torch, world.Player.UpdateAttachedEquipment());
             Assert.IsTrue(world.Player.IsEquipmentInFront);
@@ -418,7 +419,7 @@ public sealed class TorchTests
             world.Player.AddContact(ContactType.Climbable, support);
         }
         world.Player.UpdatePose();
-        Assert.AreEqual(pose == "Jump" ? "Torch" : pose, world.Player.ResolvedPose);
+        Assert.AreEqual(pose, world.Player.ResolvedPose);
         Assert.AreEqual(Facing.Idle, world.Player.ResolvedFacing);
         Assert.AreSame(torch, world.Player.UpdateAttachedEquipment());
         Assert.AreEqual(pose is "Walk" or "Jump", world.Player.IsEquipmentInFront);
@@ -592,7 +593,7 @@ public sealed class TorchTests
     }
 
     [TestMethod]
-    public async Task AllArtworkAndColorFrames_AreThreeColumnsWide()
+    public async Task ArtworkAndColorFrames_KeepCarriedPaddingAndCompactWorldClips()
     {
         var folder = Path.Combine(DiskAssetFileProvider.WwwRoot, "Assets", "Global", "Sprites", "Light", "Torch");
         var files = Directory.GetFiles(folder, "*.txt").Where(path => !path.EndsWith("_light.txt", StringComparison.Ordinal)).ToList();
@@ -601,9 +602,11 @@ public sealed class TorchTests
         {
             foreach (var row in File.ReadAllLines(file))
             {
-                if (row != "//end" && !(row.Length == 0 && file.EndsWith("_foregroundcolors.txt", StringComparison.Ordinal)))
+                if (row != "//end" && row.Length != 0)
                 {
-                    Assert.AreEqual(3, row.Length, Path.GetFileName(file));
+                    var expectedWidth = file.Contains("_carried_", StringComparison.Ordinal)
+                        || Path.GetFileName(file).StartsWith("Torch_icon_", StringComparison.Ordinal) ? 3 : 1;
+                    Assert.AreEqual(expectedWidth, row.Length, Path.GetFileName(file));
                 }
             }
         }
@@ -614,7 +617,7 @@ public sealed class TorchTests
         {
             foreach (var frame in sprite.GetClip(clip).Frames)
             {
-                Assert.AreEqual(3, frame.Width, clip);
+                Assert.AreEqual(clip.Contains("_carried_", StringComparison.Ordinal) || clip == "icon" ? 3 : 1, frame.Width, clip);
                 Assert.AreEqual(frame.Width, frame.Fore.GetLength(1), clip);
                 Assert.AreEqual(frame.Width, frame.Back.GetLength(1), clip);
             }
@@ -624,6 +627,45 @@ public sealed class TorchTests
         Assert.AreEqual('Ī', icon.Chars[0, 1]);
         Assert.AreEqual(' ', icon.Chars[0, 2]);
         Assert.AreEqual('^', icon.Fore[0, 1]);
+    }
+
+    [TestMethod]
+    [DataRow("off")]
+    [DataRow("on")]
+    [DataRow("empty")]
+    public async Task DroppedTorch_CentersVisibleArtworkForEveryFacingAndState(string state)
+    {
+        foreach (var intent in new[] { -1, 0, 1 })
+        {
+            var (world, torch, _) = await LoadAsync();
+            world.Player.MoveIntentX = intent;
+            world.Player.UpdatePose();
+            if (state == "on")
+            {
+                Assert.IsTrue(world.TryToggleLight());
+            }
+            else if (state == "empty")
+            {
+                torch.Resource!.Consume(torch.Resource.Remaining);
+            }
+            world.Player.UpdateAttachedEquipment();
+            Assert.AreEqual(3, torch.Frame.Width);
+            var playerCenterX = world.Player.Position.X + world.Player.Size.X / 2;
+            Assert.IsTrue(world.TryDropContainer());
+            Assert.AreEqual(state, torch.Clip.Name);
+            Assert.AreEqual(new Vector2D(1, 2), torch.Size);
+            Assert.AreEqual(playerCenterX, torch.Position.X + 0.5);
+            Assert.AreEqual(world.Player.Velocity, torch.Velocity);
+            foreach (var frame in torch.Clip.Frames)
+            {
+                Assert.AreEqual('Ī', frame.Chars[1, 0]);
+                if (state == "on")
+                {
+                    Assert.AreEqual((byte)(frame.Chars[0, 0] == '♣' ? 10 : 9),
+                        frame.Light![-torch.Sprite.LightOffsetY, -torch.Sprite.LightOffsetX]);
+                }
+            }
+        }
     }
 
     [TestMethod]

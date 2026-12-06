@@ -272,14 +272,14 @@ Climbable and hangable surfaces are ordinary terrain objects marked with `Climba
   hazard's own `HurtSound` or `KillSound` plays for non-fatal or fatal damage, including
   falls. A throwable's `HitSound` plays on solid impacts, independently of hazard damage.
 - **Per-pose footstep sounds.** `[Sounds]` maps a pose (`Walk`, `Crawl`, `Climb`, `Shimmy`, `Hang`,
-  `Clamber`, `Swim`) to a sound played on each animation frame step. `JumpStart` plays on
+  `Clamber`, `Swim`) to a sound played on each animation frame step. `Jump` plays once on
   upward take-off or wall push-off; `Land` plays when the airborne player lands.
 - **Pickup cues.** Supplies (including LampOil and JetFuel) share the very subtle `Pickup`
   sound, with no matching drop sound. Gear items, diamonds and rings retain their distinct
   pickup cues; checkpoint and world-completion cues are also separate.
 - **Built-in sounds** in the global library include `Pickup`, `DiamondPickup`, `RingPickup`,
   `KeyPickup`, `KeyTurn`, `DoorMove`, `HatchMove`, `ButtonPress`, `LeverPull`, `Checkpoint`, `WorldEnd`, `PlayerHurt`, `PlayerKill`, `HazardKill`, `ThrowableUse`, `Jump`, `Land`, `Step`,
-  `SoftStep`, `Grab`, `Splash`, `PortalEnteredWoosh`, `PortalArrivedWoosh`, `MenuMove` and
+  `SoftStep`, `Grab`, `SoftGrab` (a softer grip for Clamber), `Splash`, `PortalEnteredWoosh`, `PortalArrivedWoosh`, `MenuMove` and
   `MenuSelect` (subtle sounds for moving through the world selection menu and choosing a world).
 - **Per-world sound overrides.** A world can replace or add sounds with its own
   `SoundLibrary.ini`.

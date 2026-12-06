@@ -1,8 +1,193 @@
 from pathlib import Path
+import ast
 import json
 from playwright.sync_api import sync_playwright
 from reference_page import read_frames, read_ini
 
+
+def verify_mask_validation():
+	# Exercise the generator's pure mask helpers without regenerating or modifying assets.
+	tree = ast.parse(Path(__file__).with_name('generate_sprite_library.py').read_text(encoding='utf-8'))
+	helpers = ast.Module(body=[node for node in tree.body if isinstance(node, ast.FunctionDef)
+		and node.name in {'light_settings', 'light_frames'}], type_ignores=[])
+	namespace = {'frames': lambda path: path.blocks}
+	exec(compile(helpers, 'mask-helpers', 'exec'), namespace)
+	class Mask:
+		def __init__(self, blocks):
+			self.blocks = blocks
+		def exists(self):
+			return True
+	parse = namespace['light_frames']
+	settings = namespace['light_settings']
+	assert settings({}) == (0, 0, set())
+	assert settings({'light': {'offsetx': '-12', 'offsety': '+3', 'verticalsmoothing': ' Left, rIGHt '}}) == (-12, 3, {'left', 'right'})
+	assert settings({'light': {'verticalsmoothing': ''}}) == (0, 0, set())
+	for invalid in ['1.5', 'nan', '', '--1', '++1', '１２']:
+		try:
+			settings({'light': {'offsetx': invalid}})
+		except ValueError:
+			pass
+		else:
+			raise AssertionError(f'Invalid offset accepted: {invalid!r}')
+	for invalid in ['true', 'false', '1', 'Left, Sideways', 'Left,']:
+		try:
+			settings({'light': {'verticalsmoothing': invalid}})
+		except ValueError:
+			pass
+		else:
+			raise AssertionError(f'Invalid smoothing accepted: {invalid!r}')
+	try:
+		settings({'light.on_left': {'verticalsmoothing': 'Left'}})
+	except ValueError:
+		pass
+	else:
+		raise AssertionError('Per-clip smoothing override accepted')
+	for blocks, count in [([['1'], ['2']], 1), ([['x']], 1), ([['\t']], 1)]:
+		try:
+			parse(Mask(blocks), count, 0, 0, False)
+		except ValueError:
+			pass
+		else:
+			raise AssertionError(f'Malformed mask accepted: {blocks!r}')
+	assert parse(Mask([['']]), 1, 0, 0, False)[0]['rectangles'] == []
+	assert [rect[-1] for rect in parse(Mask([['0123456789']]), 1, 0, 0, False)[0]['rectangles']] == [1, .1, .2, .3, .4, .5, .6, .7, .8, .9]
+	assert parse(Mask([['0']]), 1, -2, -3, True)[0]['rectangles'] == [
+		[-2, -3.5, 1, .5, .25], [-2, -3, 1, .5, .75],
+		[-2, -2.5, 1, .5, .75], [-2, -2, 1, .5, .25]]
+
+
+def verify_authored_lights(page, rows, sprite_folder):
+	palette = read_ini('ColorPalette.ini')['Colors']
+	for asset in ['Light', 'Light/Torch', 'Light/WallLamp', 'Light/Flashlight']:
+		row = next(row for row in rows if row['asset'] == asset)
+		folder = sprite_folder / Path(asset)
+		stem = folder.name
+		settings = read_ini(str(folder.relative_to(library.parent) / f'{stem}_settings.ini'))
+		light_settings = settings.get('Light', {})
+		ox, oy = [int(light_settings.get(key, '0')) for key in ['OffsetX', 'OffsetY']]
+		facings = {name.strip().lower() for name in light_settings.get('VerticalSmoothing', '').split(',')}
+		for variant in row['variants']:
+			canvas = page.get_by_role('img', name=asset + ' / ' + variant['clip'], exact=True)
+			figure = canvas.locator('xpath=../..')
+			figure.scroll_into_view_if_needed()
+			origin = canvas.bounding_box()
+			images = []
+			for index, frame in enumerate(variant['frames']):
+				source_clip = frame.get('sourceClip', variant['sourceClip'])
+				source_index = frame.get('sourceFrame', index)
+				assert '_carried_' not in source_clip
+				animation = {**settings.get('Animation', {}), **settings.get('Animation.' + source_clip, {})}
+				if 'presentation' not in variant or 'FrameDurationSeconds' in animation or 'CellsPerFrame' in animation:
+					assert frame.get('seconds', variant['seconds']) == float(animation.get('FrameDurationSeconds', .2))
+				else:
+					assert frame['seconds'] == 1.0
+				if 'presentation' not in variant:
+					assert variant['mode'] == animation.get('Mode', 'Loop').lower()
+				assert canvas.get_attribute('data-source-clip') == source_clip
+				assert int(canvas.get_attribute('data-source-frame')) == source_index
+				chars = read_frames(folder / f'{stem}_{source_clip}_characters.txt')
+				mask_path = folder / f'{stem}_{source_clip}_light.txt'
+				if variant['clip'] in {'off', 'empty'}:
+					assert 'light' not in frame and not mask_path.exists()
+				if not mask_path.exists():
+					assert 'light' not in frame
+				else:
+					masks = read_frames(mask_path)
+					assert len(masks) == len(chars)
+					lines = masks[source_index]
+					light = frame['light']
+					assert (light['width'], light['height']) == (max(map(len, lines), default=0), len(lines))
+					assert (light['offsetX'], light['offsetY']) == (ox, oy)
+					smooth = source_clip.rpartition('_')[2].lower() in facings
+					assert light['smoothed'] == smooth
+					strengths = {(x, y): 1 if digit == '0' else int(digit) / 10
+						for y, line in enumerate(lines) for x, digit in enumerate(line) if digit != ' '}
+					if smooth:
+						candidates = {(x, half) for x, y in strengths for half in range(y * 2 - 1, y * 2 + 3)}
+						expected = {}
+						for x, half in candidates:
+							y = half // 2
+							neighbor = y - 1 if half % 2 == 0 else y + 1
+							expected[x + ox, half / 2 + oy, 1, .5] = .75 * strengths.get((x, y), 0) + .25 * strengths.get((x, neighbor), 0)
+					else:
+						expected = {(x + ox, y + oy, 1, 1): value for (x, y), value in strengths.items()}
+					actual = {tuple(rect[:4]): rect[4] for rect in light['rectangles']}
+					assert actual.keys() == expected.keys()
+					assert all(abs(actual[key] - value) < 1e-12 for key, value in expected.items())
+					assert canvas.evaluate('''(c, rects) => {
+						const ox = Number(c.dataset.originX), oy = Number(c.dataset.originY);
+						return rects.every(([x, y, w, h]) => x * 8 + ox >= 0 && y * 16 + oy >= 0
+							&& (x + w) * 8 + ox <= c.width && (y + h) * 16 + oy <= c.height);
+					}''', light['rectangles'])
+					visible_glow = canvas.evaluate('''(c, frame) => {
+						const ox = Number(c.dataset.originX), oy = Number(c.dataset.originY);
+						const ctx = c.getContext('2d');
+						let tested = 0;
+						for (const [x, y, w, h, strength] of frame.light.rectangles) {
+							if (frame.cells.some(cell => cell[0] === Math.floor(x) && cell[1] === Math.floor(y))) continue;
+							const pixel = ctx.getImageData((x + w / 2) * 8 + ox, (y + h / 2) * 16 + oy, 1, 1).data;
+							if (Math.abs(pixel[0] - strength * .5 * 255) > 1 || pixel[0] !== pixel[1] || pixel[1] !== pixel[2]) return false;
+							tested++;
+						}
+						return tested > 0;
+					}''', frame)
+					assert visible_glow, (asset, source_clip, source_index)
+				assert canvas.evaluate('''(c, cells) => {
+					const ctx = c.getContext('2d'), ox = Number(c.dataset.originX), oy = Number(c.dataset.originY);
+					return cells.filter(cell => cell[2].trim()).every(([x, y, glyph, color]) => {
+						if (x * 8 + ox < 0 || y * 16 + oy < 0 || (x + 1) * 8 + ox > c.width || (y + 1) * 16 + oy > c.height) return false;
+						const rgb = color.slice(1).match(/../g).map(v => parseInt(v, 16));
+						const pixels = ctx.getImageData(x * 8 + ox, y * 16 + oy, 8, 16).data;
+						return pixels.some((v, i) => i % 4 === 0 && v === rgb[0] && pixels[i + 1] === rgb[1] && pixels[i + 2] === rgb[2]);
+					});
+				}''', frame['cells']), (asset, source_clip, source_index)
+				assert figure.locator('.dimensions').first.inner_text() == f"{frame['width']} x {frame['height']} cells"
+				assert canvas.bounding_box() == origin, (asset, variant['clip'])
+				images.append(canvas.evaluate("c => Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data)"))
+				if len(variant['frames']) > 1:
+					figure.locator('button.frame-control').click()
+			if variant['clip'] == 'on' and asset in {'Light/Torch', 'Light/WallLamp'}:
+				assert images[0] != images[1], asset
+			if asset == 'Light/WallLamp' and variant['clip'] == 'on':
+				assert [frame['cells'] for frame in variant['frames']] == [variant['frames'][0]['cells']] * len(variant['frames'])
+			if asset == 'Light/Flashlight':
+				for frame in variant['frames']:
+					source_clip = frame.get('sourceClip', variant['sourceClip'])
+					chars = read_frames(folder / f'{stem}_{source_clip}_characters.txt')[frame.get('sourceFrame', 0)]
+					fore = read_frames(folder / f'{stem}_{source_clip}_foregroundcolors.txt')
+					default = settings['Colors']['DefaultForegroundColor']
+					assert (frame['width'], frame['height']) == (max(map(len, chars)), len(chars))
+					expected = [[x, y, glyph, palette[fore[0][y][x] if fore and y < len(fore[0]) and x < len(fore[0][y]) and fore[0][y][x] != ' ' else default], None]
+						for y, line in enumerate(chars) for x, glyph in enumerate(line) if glyph != ' ']
+					assert frame['cells'] == expected
+	page.locator('#search').fill('Light/Flashlight')
+	canvases = [page.get_by_role('img', name='Light/Flashlight / ' + state, exact=True) for state in ['off', 'on', 'empty']]
+	canvases[0].scroll_into_view_if_needed()
+	origins = [canvas.bounding_box() for canvas in canvases]
+	page.locator('#animate').check()
+	for index, facing in [(1, 'idle'), (2, 'right'), (1, 'idle'), (0, 'left')]:
+		page.wait_for_function('''index => previews.filter(p => p.variant.presentation).every(p => p.index === index)''', arg=index)
+		for state, canvas, origin in zip(['off', 'on', 'empty'], canvases, origins):
+			assert canvas.get_attribute('data-source-clip') == state + '_' + facing
+			assert canvas.bounding_box() == origin
+	page.locator('#animate').uncheck()
+	page.locator('#search').fill('Light/Torch')
+	torch = page.get_by_role('img', name='Light/Torch / on', exact=True)
+	torch.scroll_into_view_if_needed()
+	before = torch.evaluate("c => c.toDataURL()")
+	page.locator('#animate').check()
+	page.wait_for_function('''before => previews.find(p => p.variant.sourceClip === 'on' && p.variant.material === 'Wood').canvas.toDataURL() !== before''', arg=before)
+	page.locator('#animate').uncheck()
+	page.locator('#backdrop').select_option(palette['C'])
+	assert torch.evaluate('c => Array.from(c.getContext("2d").getImageData(0, 0, 1, 1).data)') == [11, 43, 22, 255]
+	page.locator('#zoom').select_option('3')
+	assert torch.evaluate('c => parseInt(c.style.width) === c.width * 3 && getComputedStyle(c).imageRendering === "pixelated"')
+	page.locator('#zoom').select_option('1')
+	page.locator('#backdrop').select_option('#000000')
+	page.locator('#search').fill('')
+
+
+verify_mask_validation()
 root = Path(__file__).resolve().parents[2]
 library = root / 'ASCII Hero' / 'ASCII Hero.Client' / 'wwwroot' / 'Assets' / 'Global' / 'SpriteLibrary.htm'
 with sync_playwright() as p:
@@ -36,6 +221,14 @@ with sync_playwright() as p:
 	assert devices.index('Portal') == devices.index('Hatch') + 1
 	assert {'Light', 'Light/WallLamp'} <= set(devices)
 	assert next(row for row in rows if row['asset'] == 'Light/Torch')['category'] == 'Pickups & equipment'
+	flashlight = next(row for row in rows if row['asset'] == 'Light/Flashlight')
+	assert [variant['clip'] for variant in flashlight['variants']] == ['off', 'on', 'empty']
+	for variant in flashlight['variants']:
+		assert [frame['sourceClip'] for frame in variant['frames']] == [variant['clip'] + '_' + facing for facing in ['left', 'idle', 'right']]
+		assert [frame['sourceFrame'] for frame in variant['frames']] == [0, 0, 0]
+		assert variant['animated'] and variant['mode'] == 'pingpong' and variant['start'] == 0
+		assert [frame['seconds'] for frame in variant['frames']] == [1.0] * 3
+	verify_authored_lights(page, rows, sprite_folder)
 	for asset, material in [('Light/Torch', 'Wood'), ('Light/WallLamp', 'Steel')]:
 		row = next(row for row in rows if row['asset'] == asset)
 		assert all(variant['material'] == material for variant in row['variants'])
@@ -187,12 +380,17 @@ with sync_playwright() as p:
 			assert all(cell[3] == palette['T'] for cell in variant['frames'][0]['cells'])
 	for asset in ['Button', 'Lever']:
 		row = next(row for row in rows if row['asset'] == asset)
-		for state, color in [('off', 'L'), ('on', 'E')]:
+		for state in ['off', 'on']:
 			variant = next(v for v in row['variants'] if v['clip'] == 'industrial_' + state)
-			cells = variant['frames'][0]['cells']
-			indicator = [cell for cell in cells if cell[2] == '▪']
-			assert len(indicator) == 1 and indicator[0][3:] == [palette[color], palette['T']]
-			assert all(cell[3] == palette['T'] for cell in cells if cell[2] != '▪')
+			folder = sprite_folder / asset
+			stem = f'{asset}_industrial_{state}'
+			chars, fore, back = [read_frames(folder / f'{stem}_{layer}.txt')[0]
+				for layer in ['characters', 'foregroundcolors', 'backgroundcolors']]
+			def color_at(layer, y, x):
+				return palette[layer[y][x]] if y < len(layer) and x < len(layer[y]) and layer[y][x] != ' ' else None
+			expected = [[x, y, glyph, color_at(fore, y, x), color_at(back, y, x)]
+				for y, line in enumerate(chars) for x, glyph in enumerate(line) if glyph != ' ']
+			assert variant['frames'][0]['cells'] == expected
 	for name, width, height in [('horizontal', 8, 1), ('vertical', 1, 8)]:
 		frame = next(v for v in pipe['variants'] if v['clip'] == name)['frames'][0]
 		assert (frame['width'], frame['height']) == (width, height)
@@ -254,5 +452,5 @@ with sync_playwright() as p:
 	page.set_viewport_size({'width': 390, 'height': 844})
 	assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
 	assert not errors, errors
-	print(f'PASS: offline font/rendering, {len(assets)}-asset completeness, {len(variants)} previews, frame stepping, animation, category/search filters, zoom, backdrop and mobile layout; no browser errors.')
+	print(f'PASS: offline font/rendering, {len(assets)}-asset completeness, {len(variants)} previews, authored mask validation/source agreement, visible uncropped glow, flame/mask synchronization, flashlight off/on facing cycles, frame stepping, animation, category/search filters, zoom, backdrop and mobile layout; no browser errors.')
 	browser.close()

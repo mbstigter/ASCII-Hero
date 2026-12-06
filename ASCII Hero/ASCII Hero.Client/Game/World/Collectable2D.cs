@@ -123,31 +123,35 @@ public class Collectable2D : Body2D, ICollectableBody, IEffectTrigger, IPhysicsB
 
     /// <summary>
     /// Switches back from whichever facing-specific clip it showed while carried (normal, active, empty)
-    /// to the clip it has lying in the world - or its empty clip when its resource is empty. Call before measuring the item for a drop position.
+    /// to its world or empty clip, preferring an optional facing variant for equipment.
+    /// A supplied facing is retained across loose state changes; omission keeps it (initially idle).
+    /// Call before measuring the item for a drop position.
     /// </summary>
-    public void ShowWorldClip()
+    public void ShowWorldClip(Facing? facing = null)
     {
-        if (Resource is { Remaining: <= 0 } && Sprite.Resource?.EmptyClip is { } emptyClip)
+        if (facing is { } direction)
         {
-            SetClip(emptyClip);
+            _worldFacing = direction;
         }
-        else if (IsLightOn && Sprite.LightSource is { } light)
+        var clipName = Resource is { Remaining: <= 0 } && Sprite.Resource?.EmptyClip is { } emptyClip
+            ? emptyClip
+            : IsLightOn && Sprite.LightSource is { } light ? light.WorldOnClip : _worldClipName;
+        if (clipName is not null)
         {
-            SetClip(light.WorldOnClip);
-        }
-        else if (_worldClipName is not null)
-        {
-            SetClip(_worldClipName);
+            var variant = $"{clipName}_{EquipmentDefinition.GetFacingName(_worldFacing)}";
+            SetClip(Sprite.Equipment is not null && Sprite.Clips.ContainsKey(variant) ? variant : clipName);
         }
     }
 
     private string? _worldClipName;
+    private Facing _worldFacing = Facing.Idle;
 
     /// <summary>Assigns the loaded sprite asset/clip/frame, world position, and type for this instance.</summary>
     public void Spawn(SpriteAsset sprite, string clipName, int frameIndex, Vector2D position, CollectableType? type = null, int span = 0)
     {
         SetFrame(sprite, clipName, frameIndex, span);
         _worldClipName = clipName;
+        _worldFacing = Facing.Idle;
         IsLightOn = false;
         Position = position;
         Type = type;

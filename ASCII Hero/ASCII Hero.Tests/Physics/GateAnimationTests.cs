@@ -101,7 +101,7 @@ public sealed class GateAnimationTests
         Assert.AreEqual(TileAxis.None, industrial.TileAxis);
         Assert.AreEqual(ancient.AnimationMode, industrial.AnimationMode);
         Assert.AreEqual(ancient.FrameDurationSeconds, industrial.FrameDurationSeconds);
-        Assert.AreEqual(ancient.Frames.Count, industrial.Frames.Count);
+        Assert.HasCount(ancient.Frames.Count, industrial.Frames);
         var gate = new Gate2D();
         gate.SpawnTwoState(sprite, "industrial", null, initialOn: false, position: new Vector2D(0, 0));
         Assert.AreEqual("Steel", gate.MaterialName);

@@ -410,7 +410,7 @@ public partial class World2D
         {
             throw new InvalidOperationException("Depleted item is not in its gear slot.");
         }
-        item.ShowWorldClip();
+        item.ShowWorldClip(Player.ResolvedFacing);
         var position = DropPosition(item);
         item.Drop(position, Player.Velocity);
         Objects.Add(item);
@@ -432,7 +432,7 @@ public partial class World2D
             return false;
         }
 
-        item.ShowWorldClip();
+        item.ShowWorldClip(Player.ResolvedFacing);
         var position = DropPosition(item);
         var spawnRects = item.LocalCollisionRects.Select(rect => rect.Translate(position)).ToList();
         if (Objects.Any(other => !ReferenceEquals(other, Player)

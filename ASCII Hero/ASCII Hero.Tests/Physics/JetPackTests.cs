@@ -77,9 +77,9 @@ public sealed class JetPackTests
         Assert.IsTrue(world.Player.IsEquipmentActive);
         Assert.AreEqual(99.5, pack.Resource!.Remaining, 1e-9);
         Assert.IsLessThan(0, world.Player.Velocity.Y);
-        Assert.AreEqual("JetPack", world.Player.ResolvedPose);
+        Assert.AreEqual("Jump", world.Player.ResolvedPose);
         Assert.AreEqual(Facing.Idle, world.Player.ResolvedFacing);
-        Assert.AreEqual("jetpack_idle", world.Player.Clip!.Name);
+        Assert.AreEqual("jetpack_jump_idle", world.Player.Clip!.Name);
         var visual = world.Player.UpdateAttachedEquipment()!;
         Assert.AreEqual("firing_carried_idle", visual.Clip.Name);
         Assert.AreEqual('N', visual.Frame.Fore[2, 1]);
@@ -231,7 +231,7 @@ public sealed class JetPackTests
             collision.Resolve(world, PhysicsConstants.FixedPhysicsStepSeconds);
         }
         Assert.IsLessThan(21, world.Player.Position.Y);
-        Assert.AreEqual("JetPack", world.Player.ResolvedPose);
+        Assert.AreEqual("Jump", world.Player.ResolvedPose);
         Assert.IsLessThan(100, pack.Resource!.Remaining);
     }
 
@@ -340,13 +340,13 @@ public sealed class JetPackTests
 
         world.Player.RemoveContact(ContactType.SurfaceBottom);
         world.Player.UpdatePose();
-        Assert.AreEqual("JetPack", world.Player.ResolvedPose);
+        Assert.AreEqual("Jump", world.Player.ResolvedPose);
         Assert.AreEqual(world.Player.Position.X, world.Player.UpdateAttachedEquipment()!.Position.X, 1e-9);
 
         world.Player.MoveIntentX = 0;
         world.Player.UpdatePose();
         Assert.AreEqual(Facing.Idle, world.Player.ResolvedFacing);
-        Assert.AreEqual("jetpack_idle", world.Player.Clip!.Name);
+        Assert.AreEqual("jetpack_jump_idle", world.Player.Clip!.Name);
         Assert.AreEqual("inactive_carried_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
         Assert.AreEqual(world.Player.Position.X, world.Player.UpdateAttachedEquipment()!.Position.X, 1e-9);
     }
@@ -391,7 +391,7 @@ public sealed class JetPackTests
         world.Player.MoveIntentX = 0;
         world.Player.Velocity = new Vector2D(4, -2);
         world.Player.UpdatePose();
-        Assert.AreEqual("JetPack", world.Player.ResolvedPose);
+        Assert.AreEqual("Jump", world.Player.ResolvedPose);
         Assert.AreEqual(Facing.Right, world.Player.ResolvedFacing);
 
         world.Player.Velocity = new Vector2D(-4, -2);

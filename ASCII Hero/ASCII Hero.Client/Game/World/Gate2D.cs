@@ -35,6 +35,8 @@ public class Gate2D : TwoStateObject2D, ILinkTarget
     /// <summary>Source strength at the closed opening, from 0 to 100, before opening progress and depth fade.</summary>
     public double LightStrength { get; set; }
 
+    public bool VerticalSmoothing { get; set; }
+
     /// <summary>Horizontal beam's upper edge angle in degrees: positive outward (up), negative inward (down).</summary>
     public double LightAngleTop { get; set; }
 

@@ -215,7 +215,7 @@ public sealed class TravelAnimationTests
     [TestMethod]
     public async Task ShippedHangFrames_KeepPlayerBoundsAndGripAligned()
     {
-        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync(
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadPlayerAsync(
             "Player", ["hang_idle", "hang_left", "hang_right"], worldName: null);
         foreach (var clipName in new[] { "hang_idle", "hang_left", "hang_right" })
         {
@@ -248,7 +248,9 @@ public sealed class TravelAnimationTests
 
         foreach (var (asset, clips, cellsPerFrame) in expectations)
         {
-            var sprite = await loader.LoadAsync(asset, clips, worldName: null);
+            var sprite = asset == "Player"
+                ? await loader.LoadPlayerAsync(asset, clips, worldName: null)
+                : await loader.LoadAsync(asset, clips, worldName: null);
             foreach (var clip in clips)
             {
                 Assert.AreEqual(cellsPerFrame, sprite.GetClip(clip).CellsPerFrame, $"{asset}.{clip}");

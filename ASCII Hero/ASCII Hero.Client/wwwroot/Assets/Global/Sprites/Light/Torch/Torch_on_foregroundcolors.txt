@@ -1,5 +1,5 @@
-N  
-X  
+N
+X
 //end
-M  
-X  
+M
+X

@@ -44,8 +44,10 @@ into C# once per frame.
   visible lighting rectangles, gate beams scaled to their displayed opening animation, and
   animated sprite light cells. Gate daylight and emitted sprite light accumulate separately by
   fractional coverage of whole world character cells before the camera transform and viewport
-  clipping; each cell receives one uniform adjustment. Both strengths combine to remove darkness,
-  but only emitted sprite light adds glow; gate beams never exceed daylight on their own.
+  clipping. Optional source-specific vertical smoothing blends each cell with its vertical neighbors
+  into uniform upper/lower halves; other sources retain whole-cell adjustments. Both strengths
+  combine to remove darkness, but only emitted sprite light adds glow; gate beams never exceed
+  daylight on their own.
   C# resolves area overlap, source saturation and weighted emission colors into non-overlapping
   mask rectangles. A separate screen-space mask reuses the same rasterizer for translucent black
   interface panels, after world lighting and before interface glyphs. JavaScript only rasterizes

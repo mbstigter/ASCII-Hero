@@ -1,3 +1,4 @@
+using ASCII_Hero.Client.Game.Assets;
 using ASCII_Hero.Client.Game.Browser;
 using ASCII_Hero.Client.Game.Constants;
 using ASCII_Hero.Client.Game.Physics;
@@ -9,6 +10,19 @@ namespace ASCII_Hero.Tests.Physics;
 [TestClass]
 public sealed class JumpImpulseTests
 {
+    private sealed class AnimatedJumpProvider : IAssetFileProvider
+    {
+        private readonly DiskAssetFileProvider _disk = new();
+
+        public async Task<string?> TryReadTextAsync(string path)
+        {
+            var text = await _disk.TryReadTextAsync(path);
+            return text is not null && path.EndsWith("Player_jump_right_characters.txt", StringComparison.Ordinal)
+                ? text.TrimEnd() + "\n//end\n" + text
+                : text;
+        }
+    }
+
     private static InputState JumpInput()
     {
         var input = new InputState();
@@ -426,8 +440,61 @@ public sealed class JumpImpulseTests
         animation.Update(world, 0);
         animation.Update(world, 0);
 
-        var jumpSound = player.Sprite.PoseSounds["JumpStart"];
+        var jumpSound = player.Sprite.PoseSounds["Jump"];
         Assert.AreEqual(1, world.DrainPendingSounds().Count(sound => sound == jumpSound));
+    }
+
+    [TestMethod]
+    public async Task JumpSound_PlaysOnceAtTakeOffAndNotOnAirborneAnimationSteps()
+    {
+        var world = await World2D.LoadAsync(new AnimatedJumpProvider(), "MovingClimbables");
+        var player = world.Player;
+        world.Objects.RemoveAll(body => body != player);
+        var support = new StaticObject2D();
+        player.AddContact(ContactType.SurfaceBottom, support);
+        player.UpdatePose();
+        var animation = new AnimationSystem();
+        animation.Update(world, 0);
+        world.DrainPendingSounds();
+        player.RemoveContact(ContactType.SurfaceBottom);
+        player.MoveIntentX = 1;
+        player.Velocity = new Vector2D(1, -2);
+        player.UpdatePose();
+        animation.Update(world, 0);
+        Assert.AreEqual("Jump", Assert.ContainsSingle(world.DrainPendingSounds()));
+        var frame = player.Frame;
+        animation.Update(world, 1.5);
+        Assert.AreNotSame(frame, player.Frame);
+        Assert.IsEmpty(world.DrainPendingSounds());
+    }
+
+    [TestMethod]
+    public async Task ClamberAnimation_UsesSofterGrabWhileHangKeepsGrab()
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "MovingClimbables");
+        var player = world.Player;
+        world.Objects.RemoveAll(body => body != player);
+        var grab = world.Sounds.Definitions.Single(sound => sound.Name == "Grab");
+        var softGrab = world.Sounds.Definitions.Single(sound => sound.Name == "SoftGrab");
+        Assert.AreEqual(grab.Wave, softGrab.Wave);
+        Assert.IsLessThan(grab.Volume, softGrab.Volume);
+        Assert.IsLessThan(grab.StartFrequency, softGrab.StartFrequency);
+        Assert.IsLessThan(grab.EndFrequency, softGrab.EndFrequency);
+        Assert.AreEqual("Grab", player.Sprite.PoseSounds["Hang"]);
+        Assert.AreEqual("SoftGrab", player.Sprite.PoseSounds["Clamber"]);
+        player.IsHanging = true;
+        player.Stance = "Crawl";
+        player.MoveIntentX = 1;
+        player.Velocity = new Vector2D(3, 0);
+        player.UpdatePose();
+        Assert.AreEqual("Clamber", player.ResolvedPose);
+        var animation = new AnimationSystem();
+        animation.Update(world, 0);
+        world.DrainPendingSounds();
+        var frame = player.Frame;
+        animation.Update(world, 1);
+        Assert.AreNotSame(frame, player.Frame);
+        Assert.AreEqual("SoftGrab", Assert.ContainsSingle(world.DrainPendingSounds()));
     }
 
     [TestMethod]

@@ -186,14 +186,21 @@ public static class LightingRenderer
             var size = gate.ClosedSize;
             var startX = direction.X > 0 ? position.X + size.X : direction.X < 0 ? position.X - 1 : position.X;
             var startY = direction.Y > 0 ? position.Y + size.Y : direction.Y < 0 ? position.Y - 1 : position.Y;
+            Dictionary<(int X, int Y), double> cells = gate.VerticalSmoothing ? [] : daylightCells;
             AddBeam(startX: startX, startY: startY, sourceWidth: size.X, sourceHeight: size.Y,
                 direction: direction, length: gate.LightDepth, strength: gate.LightStrength * gate.OpeningProgress,
                 firstAngle: direction.X != 0 ? gate.LightAngleTop : gate.LightAngleLeft,
-                secondAngle: direction.X != 0 ? gate.LightAngleBottom : gate.LightAngleRight);
+                secondAngle: direction.X != 0 ? gate.LightAngleBottom : gate.LightAngleRight,
+                cells: cells, verticalMargin: gate.VerticalSmoothing ? 1 : 0);
+            if (gate.VerticalSmoothing)
+            {
+                AddSmoothedCells(frame.Daylight, cells);
+            }
         }
 
         void AddBeam(double startX, double startY, double sourceWidth, double sourceHeight,
-            Vector2D direction, int length, double strength, double firstAngle, double secondAngle)
+            Vector2D direction, int length, double strength, double firstAngle, double secondAngle,
+            Dictionary<(int X, int Y), double> cells, int verticalMargin)
         {
             // Angles assume cells are twice as tall as they are wide.
             var firstSlope = -Math.Tan(firstAngle * Math.PI / 180);
@@ -211,13 +218,13 @@ public static class LightingRenderer
                 }
                 if (horizontal)
                 {
-                    AddLightRectangle(daylightCells, x: startX + direction.X * depth, y: startY + firstOffset,
-                        width: 1, height: breadth, lighting: -stripStrength);
+                    AddLightRectangle(cells, x: startX + direction.X * depth, y: startY + firstOffset,
+                        width: 1, height: breadth, lighting: -stripStrength, verticalMargin: verticalMargin);
                 }
                 else
                 {
-                    AddLightRectangle(daylightCells, x: startX + firstOffset, y: startY + direction.Y * depth,
-                        width: breadth, height: 1, lighting: -stripStrength);
+                    AddLightRectangle(cells, x: startX + firstOffset, y: startY + direction.Y * depth,
+                        width: breadth, height: 1, lighting: -stripStrength, verticalMargin: verticalMargin);
                 }
             }
         }
@@ -231,15 +238,27 @@ public static class LightingRenderer
             var multiplier = 1 - body.DimLight / 100;
             var x = body.Position.X + body.Sprite.LightOffsetX;
             var y = body.Position.Y + body.Sprite.LightOffsetY;
+            var verticalSmoothing = body.Clip.VerticalSmoothing;
+            var verticalMargin = verticalSmoothing ? 1 : 0;
             if (x + light.GetLength(1) <= Math.Floor(camera.Position.X) || x >= Math.Ceiling(camera.Position.X + viewportWidthCells) ||
-                y + light.GetLength(0) <= Math.Floor(camera.Position.Y) || y >= Math.Ceiling(camera.Position.Y + viewportHeightCells))
+                y + light.GetLength(0) <= Math.Floor(camera.Position.Y) - verticalMargin ||
+                y >= Math.Ceiling(camera.Position.Y + viewportHeightCells) + verticalMargin)
             {
                 return;
             }
             var color = body.LightColor ?? new LightColor(255, 255, 255);
-            if (!lightCells.TryGetValue(color, out var cells))
+            Dictionary<(int X, int Y), double> cells;
+            if (verticalSmoothing)
             {
-                cells = new Dictionary<(int X, int Y), double>();
+                cells = [];
+            }
+            else if (lightCells.TryGetValue(color, out var sharedCells))
+            {
+                cells = sharedCells;
+            }
+            else
+            {
+                cells = [];
                 lightCells.Add(color, cells);
             }
             for (var row = 0; row < light.GetLength(0); row++)
@@ -249,19 +268,48 @@ public static class LightingRenderer
                     var strength = light[row, col];
                     if (strength != 0)
                     {
-                        AddLightRectangle(cells, x + col, y + row, 1, 1, -strength * 10 * multiplier);
+                        AddLightRectangle(cells, x: x + col, y: y + row, width: 1, height: 1,
+                            lighting: -strength * 10 * multiplier, verticalMargin: verticalMargin);
                     }
                 }
+            }
+            if (verticalSmoothing)
+            {
+                AddSmoothedCells(frame.Lights, cells, color == new LightColor(255, 255, 255) ? null : color);
+            }
+        }
+
+        void AddSmoothedCells(List<LightingRectangle> rectangles, Dictionary<(int X, int Y), double> cells,
+            LightColor? color = null)
+        {
+            var halves = new Dictionary<(int X, int Y), double>();
+            // Scatter each sample into its own halves and the adjacent halves; missing neighbors contribute zero.
+            foreach (var (cell, lighting) in cells)
+            {
+                AddHalf(cell.X, cell.Y * 2 - 1, lighting * 0.25);
+                AddHalf(cell.X, cell.Y * 2, lighting * 0.75);
+                AddHalf(cell.X, cell.Y * 2 + 1, lighting * 0.75);
+                AddHalf(cell.X, cell.Y * 2 + 2, lighting * 0.25);
+            }
+            foreach (var (cell, lighting) in halves)
+            {
+                AddRectangle(rectangles, cell.X, cell.Y * 0.5, 1, 0.5, lighting, color);
+            }
+
+            void AddHalf(int x, int y, double lighting)
+            {
+                var cell = (x, y);
+                halves[cell] = halves.GetValueOrDefault(cell) + lighting;
             }
         }
 
         void AddLightRectangle(Dictionary<(int X, int Y), double> cells,
-            double x, double y, double width, double height, double lighting)
+            double x, double y, double width, double height, double lighting, int verticalMargin = 0)
         {
             var left = Math.Max(0, Math.Max(Math.Floor(camera.Position.X), Math.Floor(x)));
-            var top = Math.Max(0, Math.Max(Math.Floor(camera.Position.Y), Math.Floor(y)));
+            var top = Math.Max(0, Math.Max(Math.Floor(camera.Position.Y) - verticalMargin, Math.Floor(y)));
             var right = Math.Min(world.WidthCells, Math.Min(Math.Ceiling(camera.Position.X + viewportWidthCells), Math.Ceiling(x + width)));
-            var bottom = Math.Min(world.HeightCells, Math.Min(Math.Ceiling(camera.Position.Y + viewportHeightCells), Math.Ceiling(y + height)));
+            var bottom = Math.Min(world.HeightCells, Math.Min(Math.Ceiling(camera.Position.Y + viewportHeightCells) + verticalMargin, Math.Ceiling(y + height)));
             if (right <= left || bottom <= top)
             {
                 return;

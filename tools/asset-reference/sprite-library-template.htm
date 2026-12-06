@@ -75,6 +75,7 @@
             <span id="summary" role="status" aria-live="polite">Loading embedded sprites...</span>
         </div>
         <nav id="categories" aria-label="Sprite categories"></nav>
+        <p>Authored light masks brighten the backdrop illustratively; no world darkness is simulated. Flashlight off/on/empty previews turn left, idle, right, idle.</p>
         <noscript><p>This library needs JavaScript to draw its embedded sprite previews. No network connection is required.</p></noscript>
         <p id="error" role="alert" hidden></p>
         <p id="empty" hidden>No matching sprites. Try another name or choose All.</p>
@@ -109,12 +110,36 @@
         function draw(preview) {
             const frame = preview.variant.frames[preview.index];
             const canvas = preview.canvas;
-            canvas.width = Math.max(1, ...preview.variant.frames.map(item => item.width)) * 8;
-            canvas.height = Math.max(1, ...preview.variant.frames.map(item => item.height)) * 16;
+            const rectangles = preview.variant.frames.flatMap(item => item.light?.rectangles || []);
+            const left = Math.min(0, ...rectangles.map(item => item[0]));
+            const top = Math.min(0, ...rectangles.map(item => item[1]));
+            const right = Math.max(1, ...preview.variant.frames.map(item => item.width), ...rectangles.map(item => item[0] + item[2]));
+            const bottom = Math.max(1, ...preview.variant.frames.map(item => item.height), ...rectangles.map(item => item[1] + item[3]));
+            canvas.width = (right - left) * 8;
+            canvas.height = (bottom - top) * 16;
+            canvas.dataset.originX = -left * 8;
+            canvas.dataset.originY = -top * 16;
+            canvas.dataset.frame = preview.index;
+            canvas.dataset.sourceClip = frame.sourceClip || preview.variant.sourceClip;
+            canvas.dataset.sourceFrame = frame.sourceFrame ?? preview.index;
             const scale = Number(document.getElementById("zoom").value);
             canvas.style.width = canvas.width * scale + "px";
             canvas.style.height = canvas.height * scale + "px";
             const context = canvas.getContext("2d");
+            if (rectangles.length) {
+                context.fillStyle = document.getElementById("backdrop").value;
+                context.fillRect(0, 0, canvas.width, canvas.height);
+            }
+            context.translate(-left * 8, -top * 16);
+            // Composite the authored strengths onto an isolated backdrop, then draw crisp artwork above it.
+            context.globalCompositeOperation = "screen";
+            context.fillStyle = "#ffffff";
+            for (const [x, y, width, height, strength] of frame.light?.rectangles || []) {
+                context.globalAlpha = strength * 0.5;
+                context.fillRect(x * 8, y * 16, width * 8, height * 16);
+            }
+            context.globalAlpha = 1;
+            context.globalCompositeOperation = "source-over";
             for (const [x, y, char, fore, back] of frame.cells) {
                 if (back) {
                     context.fillStyle = back;
@@ -213,6 +238,8 @@
                             frameLabel.addEventListener("click", () => {
                                 animate.checked = false;
                                 preview.index = (preview.index + 1) % variant.frames.length;
+                                preview.elapsed = 0;
+                                preview.direction = 1;
                                 draw(preview);
                             });
                         }
@@ -238,6 +265,7 @@
             });
             document.getElementById("backdrop").addEventListener("change", event => {
                 document.documentElement.style.setProperty("--backdrop", event.target.value);
+                previews.forEach(draw);
             });
             if (matchMedia("(prefers-reduced-motion: reduce)").matches) animate.checked = false;
             filter();
@@ -253,12 +281,15 @@
                         const bounds = preview.canvas.getBoundingClientRect();
                         if (bounds.bottom < 0 || bounds.top > innerHeight) continue;
                         preview.elapsed += elapsed;
-                        if (preview.elapsed < variant.seconds) continue;
+                        if (preview.elapsed < (variant.frames[preview.index].seconds ?? variant.seconds)) continue;
                         preview.elapsed = 0;
                         if (variant.mode === "pingpong") {
                             if (preview.index === variant.frames.length - 1) preview.direction = -1;
                             if (preview.index === 0) preview.direction = 1;
                             preview.index += preview.direction;
+                        } else if (variant.mode === "once") {
+                            if (preview.index === variant.frames.length - 1) continue;
+                            preview.index++;
                         } else {
                             preview.index = (preview.index + 1) % variant.frames.length;
                         }

@@ -16,20 +16,22 @@ public sealed class EquipmentDefinition
     public required string InactiveClip { get; init; }
     public string? ActiveClip { get; init; }
     public string? EmptyCarriedClip { get; init; }
+    public string? PlayerArtwork { get; init; }
 
     public string GetCarriedClipName(Facing facing, bool isActive, string? emptyClip)
     {
-        var facingName = facing switch
-        {
-            Facing.Left => "left",
-            Facing.Right => "right",
-            _ => "idle"
-        };
         var state = emptyClip is not null ? EmptyCarriedClip ?? emptyClip
             : isActive && ActiveClip is not null ? ActiveClip
             : InactiveClip;
-        return CarriedClipName(state, facingName);
+        return CarriedClipName(state, GetFacingName(facing));
     }
+
+    internal static string GetFacingName(Facing facing) => facing switch
+    {
+        Facing.Left => "left",
+        Facing.Right => "right",
+        _ => "idle"
+    };
 
     private static string CarriedClipName(string state, string facing) => $"{state}_carried_{facing}";
 
@@ -97,9 +99,17 @@ public sealed class EquipmentDefinition
             throw new FormatException($"Sprite '{assetName}' [Equipment] EmptyCarriedClip cannot be empty.");
         }
 
+        var playerArtwork = settings.TryGetValue("Equipment", "PlayerArtwork");
+        if (playerArtwork is not null && (string.IsNullOrWhiteSpace(playerArtwork)
+            || playerArtwork.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '_')))
+        {
+            throw new FormatException($"Sprite '{assetName}' [Equipment] PlayerArtwork must be a nonempty artwork family name (letters, digits or underscores).");
+        }
+
         return new EquipmentDefinition
         {
             AllowedMovement = movement,
+            PlayerArtwork = playerArtwork?.ToLowerInvariant(),
             PoseReplacements = poses,
             DrawInFrontPoses = frontPoses,
             InactiveClip = Required("InactiveClip"),

@@ -22,8 +22,8 @@ public sealed class ShippedWorldsTests
             .Select(name => new object[] { name });
     }
 
-    private static readonly string[] expected = ["Key", "Rock", "HealthPack", "Torch", "JetPack"];
-    private static readonly string[] expectedArray = ["icon", "icon", "icon", "icon", "icon"];
+    private static readonly string[] expected = ["Key", "Rock", "HealthPack", "Torch", "Flashlight", "JetPack"];
+    private static readonly string[] expectedArray = ["icon", "icon", "icon", "icon", "icon", "icon"];
     private static readonly char[] expectedArray0 = ['^', ' ', '^'];
     private static readonly char[] expectedArray1 = [' ', '^', ' '];
 
@@ -144,37 +144,18 @@ public sealed class ShippedWorldsTests
     [TestMethod]
     [DataRow("Button")]
     [DataRow("Lever")]
-    public async Task IndustrialSwitches_MatchAncientShapeWithGreyBodyAndStateIndicator(string asset)
+    public async Task IndustrialSwitches_SelectTheirOwnStateArtwork(string asset)
     {
-        var names = new[] { "ancient_off", "ancient_on", "industrial_off", "industrial_on" };
+        var names = new[] { "industrial_off", "industrial_on" };
         var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync(asset, names, worldName: null);
         var switchObject = new Switch2D();
         switchObject.SpawnTwoState(sprite, "industrial_off", "industrial_on", initialOn: false, new Vector2D(0, 0));
-        foreach (var state in new[] { "off", "on" })
+        foreach (var state in new[] { "off", "on", "off" })
         {
             switchObject.SetState(state == "on");
-            var ancient = Assert.ContainsSingle(sprite.GetClip($"ancient_{state}").Frames);
-            var frame = switchObject.Frame;
-            Assert.AreEqual($"industrial_{state}", switchObject.Clip.Name);
-            Assert.AreEqual(ancient.Width, frame.Width);
-            Assert.AreEqual(ancient.Height, frame.Height);
-            var indicators = 0;
-            for (var y = 0; y < frame.Height; y++)
-            {
-                for (var x = 0; x < frame.Width; x++)
-                {
-                    var original = ancient.Chars[y, x];
-                    var indicator = original == '◘';
-                    Assert.AreEqual(indicator ? '▪' : original, frame.Chars[y, x]);
-                    Assert.AreEqual(indicator ? (state == "on" ? 'E' : 'L') : original == sprite.EmptyChar ? sprite.EmptyChar : 'T', frame.Fore[y, x]);
-                    Assert.AreEqual(indicator ? 'T' : sprite.EmptyChar, frame.Back[y, x]);
-                    if (indicator)
-                    {
-                        indicators++;
-                    }
-                }
-            }
-            Assert.AreEqual(1, indicators);
+            var clip = sprite.GetClip($"industrial_{state}");
+            Assert.AreSame(clip, switchObject.Clip);
+            Assert.AreSame(clip.Frames[clip.DefaultFrame], switchObject.Frame);
         }
     }
 

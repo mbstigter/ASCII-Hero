@@ -22,7 +22,7 @@ public class AnimationSystem
     }
 
     /// <summary>
-    /// Plays the sprite's "JumpStart" sound on an upward take-off or wall push-off and its
+    /// Plays the sprite's "Jump" sound on an upward take-off or wall push-off and its
     /// "Land" sound when it touches down after being airborne (not after climbing/hanging/swimming),
     /// using the same [Sounds] section as the per-pose movement sounds.
     /// </summary>
@@ -31,7 +31,7 @@ public class AnimationSystem
         var airborne = !player.IsGrounded && !player.IsClimbing && !player.IsHanging && !player.IsSwimming;
         var startedJump = player.WallJumpPending ||
             (_hasPreviousAirborneState && airborne && !_wasAirborne && player.Velocity.Y < 0);
-        if (startedJump && player.Sprite.PoseSounds.TryGetValue("JumpStart", out var jumpSound))
+        if (startedJump && player.Sprite.PoseSounds.TryGetValue("Jump", out var jumpSound))
         {
             world.PlaySound(jumpSound);
         }
@@ -96,6 +96,7 @@ public class AnimationSystem
             // the rhythm automatically follows the pose's animation speed. Idle clips stay silent.
             if (advanced
                 && body is Player2D player
+                && !player.ResolvedPose.Equals("Jump", StringComparison.OrdinalIgnoreCase)
                 && !player.Clip.Name.EndsWith("_idle", StringComparison.OrdinalIgnoreCase)
                 && player.Sprite.PoseSounds.TryGetValue(player.ResolvedPose, out var poseSound))
             {

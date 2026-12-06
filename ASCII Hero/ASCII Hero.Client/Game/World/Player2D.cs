@@ -379,8 +379,8 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
     /// shared <see cref="Body2D.ResolveHorizontalFacing()"/>) from <see cref="Body2D.MoveIntentX"/>
     /// for every other intent-driven pose - the same intent-based rule <see cref="DynamicHazard2D"/>
     /// uses (set from its own patrol-direction decision instead of raw key input), now that both
-    /// bodies share one "facing follows intent, not velocity" mechanism. Swimming and flying with a
-    /// replacement airborne pose (a jetpack) are the deliberate exceptions - see the facing
+    /// bodies share one "facing follows intent, not velocity" mechanism. Swimming and flying with
+    /// thrust equipment's airborne artwork are the deliberate exceptions - see the facing
     /// resolution below and <see cref="ResolveDriftFacing"/>.
     /// </summary>
     public void UpdatePose()
@@ -424,19 +424,28 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
             LastFacingX = Math.Sign(MoveIntentX);
         }
 
-        if (Equipment?.PoseReplacements.TryGetValue(resolvedPose, out var replacement) == true)
+        var equipment = Equipment;
+        var hasReplacement = equipment?.PoseReplacements.TryGetValue(resolvedPose, out _) == true;
+        var artworkFamily = equipment?.PlayerArtwork;
+        if (MoveIntentX == 0 && EquippedItem?.Sprite.Thrust is not null
+            && (hasReplacement || (resolvedPose == "Jump" && artworkFamily is not null && Sprite.HasPlayerArtwork(artworkFamily, resolvedPose))))
         {
-            resolvedPose = replacement;
-            // Thrust equipment's airborne pose has no platform carry to mislead
-            // velocity, so like swimming it keeps facing the way it is still drifting after the
-            // key is released; pressing a direction always wins, and below the deadzone it
-            // faces the viewer.
-            if (MoveIntentX == 0 && EquippedItem?.Sprite.Thrust is not null)
+            facing = ResolveDriftFacing(fallback: Facing.Idle);
+        }
+        if (hasReplacement)
+        {
+            resolvedPose = equipment!.PoseReplacements[resolvedPose];
+            SetPose(Sprite, resolvedPose, facing);
+        }
+        else if (Sprite.Poses is not null)
+        {
+            var clipName = Sprite.GetPlayerClipName(resolvedPose, facing, artworkFamily);
+            if (!string.Equals(Clip.Name, clipName, StringComparison.OrdinalIgnoreCase))
             {
-                facing = ResolveDriftFacing(fallback: Facing.Idle);
+                var clip = Sprite.GetClip(clipName);
+                SetFrame(Sprite, clipName, Math.Min(clip.DefaultFrame, clip.Frames.Count - 1));
             }
         }
-        SetPose(Sprite, resolvedPose, facing);
         ResolvedPose = resolvedPose;
         ResolvedFacing = facing;
     }

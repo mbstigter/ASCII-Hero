@@ -221,12 +221,32 @@ Their strength proportionally removes local area darkness and adds a restrained 
 full strength removes all darkness and adds 50% white brightening, including in daylight.
 Lights are not blocked by walls; author the masks and placement accordingly.
 
-Light is resolved onto the world character grid, with one uniform adjustment per world cell.
+By default, light is resolved onto the world character grid, with one uniform adjustment per world cell.
 A moving mask cell shares its strength among the world cells it overlaps, proportional to area:
 a strength-80 cell halfway across both axes contributes 20 to each of four cells. Neighbouring
 mask cells and independent sources add together before source strength saturates at 100%. Artwork still
 moves freely; the light blends between world cells without snapping the object or cutting
 across individual world cells. Camera scrolling does not change the coverage or brightness.
+
+Optional `[Light] VerticalSmoothing` lists the facings whose light masks soften vertical
+transitions, without changing mask format, dimensions or offsets:
+
+```ini
+[Light]
+VerticalSmoothing = Left, Right
+```
+
+The comma-separated names `Idle`, `Left`, `Right`, `Up` and `Down` are case-insensitive.
+Omission or an empty value disables smoothing; booleans, numbers and unrecognized names are invalid.
+The final `_idle`, `_left`, `_right`, `_up` or `_down` clip suffix selects the facing for
+both world and carried sprites. Clips without a recognized final suffix never smooth, even when
+`Idle` is listed. There are no per-clip overrides: `VerticalSmoothing` in `[Light.{clipName}]`
+is an error. Offsets remain sprite-wide.
+After whole-world-cell coverage is computed, the upper half uses 75% of the current cell's
+strength plus 25% of the cell above; the lower half uses 75% plus 25% of the cell below.
+Missing neighbors have zero strength, producing a half-character fade fringe beyond the mask.
+Each half is uniformly lit, with no horizontal smoothing or pixel blur. Narrow peaks soften;
+constant-strength interiors retain their brightness. Frame counts and authored rows stay unchanged.
 
 A placement may set `DimLight = 50` to remove 50% of every sprite light cell's strength.
 The default is 0 (unchanged); 100 emits no sprite light. Values must be finite numbers
@@ -511,8 +531,35 @@ materials, and its own resolved `[Animation]`/`[Animation.{clipName}]` timing
 exactly as described above — a pose/facing pair is simply *which clip* is
 currently active, not a new kind of clip content. For the player, stance is the
 stored `Walk` or `Crawl` choice; the resolved pose also depends on the player's
-situation and equipped item, so it can be `Climb`, `Jump` or an equipment pose.
+situation, so it can be `Climb`, `Jump` or another movement pose. Equipment may change
+its artwork without changing the movement pose or its sound.
 Pose changes also update collision shape from the selected frame.
+
+#### Standard playable-character conventions
+
+Assets referenced by `Kind = Player` use standard poses and folders automatically when
+`[Poses]` is absent. No normal `[Poses]` or `[ClipFolders]` repetition is needed:
+
+| Pose / folder | Required lowercase clips |
+| --- | --- |
+| Walk, Crawl, Jump, Hang, Clamber | `{movement}_idle`, `{movement}_left`, `{movement}_right` |
+| Climb | `climb_idle`, `climb_up`, `climb_down` |
+| Swim | `swim_idle`, `swim_left`, `swim_right`, `swim_up`, `swim_down` |
+
+For example, `Hero_walk_left_characters.txt` lives in `Hero/Walk/`. The initial
+pose is Walk. Optional Shimmy uses `climb_shimmy_idle/up/down` in Climb; omit the
+whole family to use normal Climb instead. If any standard Shimmy artwork is present,
+all three clips are required. Standard pose character files are required even when
+an equipment override exists; color and light layers remain optional.
+
+Explicit `[Poses]` replaces the convention pose map and must include every required
+player pose plus Default; its normal clips retain the existing root-folder / explicit
+`[ClipFolders]` rules. With convention-derived poses, explicit `[ClipFolders]` overrides
+conventional folders. Exact clip rules take precedence over prefix rules. One-off effects
+stay in the asset root unless explicitly mapped. Other sprite kinds retain opt-in metadata
+only; the loader does not blindly infer player poses for every asset.
+
+#### Explicit poses
 
 Declared via an optional `[Poses]` section in `settings.ini`:
 
@@ -544,10 +591,9 @@ Swim = swim_idle
   adds grouping metadata on top of clips that already exist; it introduces no
   new file-naming rule, and a clip's suffix is simply the tail end of its
   already-required name.
-- `[Poses]` is entirely optional. Assets that don't declare it behave
-  exactly as before: whatever single clip a placement/spawn requests (e.g.
-  `Clip = idle` in a world's `objects.ini`) is the only clip ever shown, with
-  no pose/facing switching at all.
+- `[Poses]` is entirely optional for other sprite kinds. Assets that don't declare it
+  show whichever single clip a placement/spawn requests (e.g. `Clip = idle`),
+  with no pose/facing switching. Playable-character loading uses the conventions above.
 - Frame counts are independent per clip - a pose's `Idle` clip can have three
   frames (e.g. a subtle idle head-turn) while its directional clips have two
   frames each (e.g. a walk cycle), or one frame (a static crouched pose).
@@ -573,8 +619,8 @@ Swim = swim_idle
   world design (the player being the main example - `PhysicsSystem`/its
   capability interfaces can put it into any pose it supports, e.g.
   `Clamber` as soon as a hangable surface is grabbed while crawling), every
-  pose the code can produce must have a matching entry in `[Poses]`, and
-  every clip listed there must have at least its `_characters.txt` file (the
+  pose the code can produce must have a matching explicit or convention-derived pose, and
+  every clip in that pose must have at least its `_characters.txt` file (the
   matching `_foregroundcolors.txt`/`_backgroundcolors.txt` layers stay
   optional per §2.3). There is no generic fallback (e.g. defaulting to some
   idle clip) for a missing pose or clip - it is a hard load/runtime error
@@ -654,9 +700,10 @@ Sprites/
 
 - Clip names are the lowercase style name, optionally followed by a variant
   (`stylea_left`, `stylea_1`).
-- All styles of one piece share the same footprint (width/height of the
-  authored unit and tiling axis), so a world can switch style by changing
-  only `Clip` (and `Material`) in its `_objects.ini`, without moving anything.
+- Styles share the same placed footprint and tiling axis, so a world can switch
+  style by changing only `Clip` (and `Material`) in its `_objects.ini`, without
+  moving anything. Tileable units may have different lengths along their tiling
+  axis when a placement supplies `Span`.
 - Each style has its own material in `MaterialLibrary.ini` for its physics
   and default colors; set it with `Material` on the placement or with
   `DefaultMaterial` on the asset or initial clip.
@@ -835,8 +882,8 @@ the selector box) rather than ordinary Blazor HTML/CSS.
 Since this is a Blazor WebAssembly app with no server-side directory listing,
 the set of available worlds cannot be discovered by scanning
 `wwwroot/Assets/Worlds/` at runtime - it is an explicit, authored manifest
-(`Global/Worlds.ini`, §4.6), the same "authored list, not inferred from the
-filesystem" approach `[Poses]` already uses for a sprite's clips.
+(`Global/Worlds.ini`, §4.6). Unlike the fixed player movement/facing combinations,
+world names are unbounded, so there is no known set of filenames to probe.
 
 ### 3.3 Object placement codes
 
@@ -1358,8 +1405,11 @@ resolved as described below. Wrong-axis keys are errors even at 0. Narrowing end
 Spread changes coverage, not the existing depth-based strength: there is no additional
 energy-conservation dimming. No separate enclosing rectangle needs to be configured.
 
-Like sprite masks, beam strips resolve onto whole world character cells:
-partially covered edge cells receive proportionally weaker light, not a sub-cell boundary.
+Like sprite masks, beam strips resolve onto whole world character cells by default:
+partially covered edge cells receive proportionally weaker light. A gate placement can opt into
+`VerticalSmoothing = true` with `LightDirection` configured, using the same upper/lower-half
+75/25 filter and fade fringe described for sprite masks. It defaults to false and applies to
+any beam direction. Opening intensity, depth and edge angles keep their existing meaning.
 Supplying depth, strength or edge angles without `LightDirection` is an error. Only the four
 edge-angle keys listed above are supported; obsolete whole-beam angle and spread keys are rejected.
 Omitting all beam settings produces no beam. Gate beams admit daylight: they reduce darkness
@@ -1376,6 +1426,7 @@ their brightness.
 | `LightDirection` | Gates only. Optional `Left`, `Right`, `Up` or `Down` direction for a beam beside the closed doorway. Requires `LightDepth` and `LightStrength`. |
 | `LightDepth`   | Gates only. Positive integer maximum beam depth along `LightDirection`, in cells; narrowing may end it sooner. Required with `LightDirection`. |
 | `LightStrength` | Gates only. Finite percentage from 0 to 100, strongest beside the closed doorway and fading linearly with depth. Required with `LightDirection`. |
+| `VerticalSmoothing` | Gates with `LightDirection` only. Optional `true`/`false`, default false; blend daylight vertically into upper/lower character halves. |
 | `LightAngleTop` / `LightAngleBottom` | Gates with horizontal beams only. Optional edge angles in degrees, strictly between -90 and 90; positive outward, negative inward, default 0. |
 | `LightAngleLeft` / `LightAngleRight` | Gates with vertical beams only. Optional edge angles in degrees, strictly between -90 and 90; positive outward, negative inward, default 0. |
 | `ClipWhenOn`   | Clip shown while on/open. Without it, a gate's timed one-shot `Clip` plays between closed and open endpoints; other objects keep the same clip. |
@@ -2181,9 +2232,7 @@ AllowedMovement = Walk, Climb
 InactiveClip = inactive
 ActiveClip = firing
 DrawInFront = Climb, Shimmy
-
-[Equipment.Poses]
-Jump = EquipmentPose
+PlayerArtwork = airpack
 ```
 
 `AllowedMovement` is a comma-separated allow-list of `Walk`, `Crawl`, `Jump`,
@@ -2192,13 +2241,40 @@ wall jumps; falling remains possible even without it. Selecting a populated item
 in an incompatible movement is refused with a sound; an empty selection imposes no
 restrictions. If an item is picked up while its empty slot is selected in an
 incompatible movement, it becomes equipped once the player returns to a compatible one.
-`[Equipment.Poses]` maps normal player pose names to replacement player poses;
-`Jump` is the airborne pose even when the player did not jump. Declare replacement
-poses in the player sprite's `[Poses]`. `InactiveClip` is required and names the
-inactive state; `ActiveClip` optionally names the active state. For each state, the
-loader appends `_carried_left`, `_carried_right` and `_carried_idle` to find its
-clip family. Thus `ActiveClip = firing` selects `firing_carried_left` when facing
-left. If `ActiveClip` is omitted, the inactive family is used while active too.
+Optional `PlayerArtwork` selects a lowercase artwork family (letters, digits or underscores).
+Its player-art folder uses the equipment sprite's final asset-name segment, preserving casing:
+for example, `Equipment/AirPack` with `PlayerArtwork = airpack` uses the playable-character
+asset's `AirPack` folder. Files use the character asset's stem and the clip pattern
+`{family}_{movement}_{facing}`: `Hero/AirPack/Hero_airpack_jump_left_characters.txt`.
+Shimmy uses `{family}_climb_shimmy_{facing}`. No player pose aliases or normal folder
+mappings are needed. An explicit player `[ClipFolders]` rule can override this folder.
+Conflicting equipment folder names for the same family are a load error.
+
+Author only the movement/facing pairs that differ. For example, `airpack_walk_idle`
+changes the idle artwork while absent `airpack_walk_left/right` continue to show the
+normal walking clips. A missing override falls back to the normal artwork at the same
+facing, never to the equipment family's idle artwork. `Jump` remains the airborne pose
+even when jumping is forbidden. The pose name stays canonical, so `[Sounds] Walk`
+continues to supply its movement sound without duplicate sound keys.
+
+Existing character files activate overrides. Loading probes only the eight known movement
+families and five facings before play; it performs no directory listing and no runtime I/O.
+An existing malformed override fails loading rather than falling back. Normal artwork
+remains required. Custom clips use the player sprite's `[Animation]` defaults unless
+`[Animation.{family}_{movement}_{facing}]` overrides them; reusing a normal clip preserves
+that clip's own settings. The gear's animation and lighting settings still govern its own
+world/carried clips, independently of player artwork.
+
+For custom authored exceptions, `[Equipment.Poses]` still maps normal poses to explicitly
+declared player poses and takes precedence over `PlayerArtwork` for a mapped pose.
+Those aliases must exist in the player's explicit `[Poses]`, and their clips must exist;
+movement sounds for such legacy aliases remain explicitly keyed by the replacement pose.
+
+`InactiveClip` is required and names the inactive state; `ActiveClip` optionally names
+the active state. For each state, the loader appends `_carried_left`, `_carried_right`
+and `_carried_idle` to find its clip family. Thus `ActiveClip = firing` selects
+`firing_carried_left` when facing left. If `ActiveClip` is omitted, the inactive family
+is used while active too.
 For an empty resource, the state defaults to `[Resource] EmptyClip`; optional
 `EmptyCarriedClip` overrides that state name and requires a resource with `EmptyClip`.
 Empty takes precedence over active. For example, `EmptyClip = empty` selects
@@ -2213,12 +2289,66 @@ of supplying numeric offsets. Padding is visual only and does not add collision 
 `DrawInFront` optionally lists player poses that draw the item over the player; otherwise
 it is drawn behind. This is useful for poses where the player faces away from the viewer.
 Left and right variants are selected from the resolved facing; idle or vertical facing
-uses `_idle`. A replacement airborne pose (e.g. `JetPack`) faces left or right by the
+uses `_idle`. Thrust equipment with airborne player-art overrides faces left or right by the
 direction pressed, keeps that facing while the player is still drifting sideways after
 the key is released (as swimming does), and uses its `_idle` equipment clip once the
 sideways speed has died away. While thrusting with no direction held the player brakes
 its sideways drift, so this happens within a moment. The held item is the real item and
 never adds collision geometry while carried.
+
+#### Gear artwork: placed, dropped and carried
+
+**World clips** are the artwork used when an item is placed in the world or dropped.
+**Carried clips**, containing `_carried_` in their names, are used while the player holds it.
+These are separate artwork families: dropping does not reuse the carried clip's padding.
+
+The current state chooses a base world clip:
+
+| Item state | Base world clip comes from | Typical name |
+|---|---|---|
+| Unlit or inactive | Placement's `Clip` | `off` |
+| Light switched on | Sprite's `[Capability.Light] WorldOnClip` | `on` |
+| Resource depleted | Sprite's `[Resource] EmptyClip` | `empty` |
+
+Base clips are required, direction-independent fallbacks. Add optional `_idle`, `_left`
+and `_right` variants when a facing needs different artwork or a different light mask.
+`Idle` means facing the viewer, not left or right. For example:
+
+| Authored clips | Idle uses | Left uses | Right uses |
+|---|---|---|---|
+| `lit` only | `lit` | `lit` | `lit` |
+| `lit`, `lit_idle`, `lit_left`, `lit_right` | `lit_idle` | `lit_left` | `lit_right` |
+| `lit`, `lit_right` | `lit` | `lit` | `lit_right` |
+
+Apply the same naming rule independently to unlit and empty artwork. An item that looks
+and lights the same in every direction needs only its base clips; do not duplicate them
+into facing variants. If idle looks different from sideways, author an explicit `_idle`
+variant. Left and right may use identical glyphs but different beam masks.
+
+A variant is available when its `_characters.txt` file exists. It uses the normal optional
+colour layers, animation settings and light settings; a malformed variant is a load error,
+not a fallback. Facing variants are discovered for requested world clips, `WorldOnClip`
+and `EmptyClip`. Carried clip families remain separate and required as described above.
+
+**Padding affects drop alignment.** A dropped item's full world artwork rectangle is centered
+horizontally on the player, including blank columns. Use compact world artwork so the visible
+item is centered too. For example, a one-column glyph followed by two blank columns will appear
+left of center when dropped. Keep the padding needed to align held gear with the player's hands
+in the carried clips. Keep blank rows or columns in world artwork only when intentional, such
+as a blank flame row above an unlit handle. Light masks have independent dimensions and offsets:
+when moving a glyph within its artwork, realign its mask; removing unused trailing columns alone
+does not move the glyph or its light origin.
+
+Dropped equipment keeps the player's facing at release; idle and vertical facing select the
+idle variant, or the base fallback. The retained facing also selects unlit and empty artwork
+when the dropped item's state changes. Facing selects appearance and lighting, not a leftward
+or rightward throw: the drop remains centered and inherits the player's movement.
+
+A gear collectable placement may set `Facing = Idle`, `Left` or `Right` (default Idle),
+using the same selection rules. A light-capable collectable may additionally set
+`InitialState = On` or `Off` (default Off). On actually switches the light on and consumes
+its resource while the world runs; choosing a lit artwork clip alone does not switch the
+capability on. Invalid values or settings on unsupported placements are load errors.
 
 Items can define a per-item resource independently of equipment. Each pickup starts
 with its own full capacity, which travels with that item between worlds:
@@ -2326,8 +2456,9 @@ Sounds are referenced by name from event-specific placement keys in `_objects.in
 (see "Sound keys on object placements" in §3.4), and a sprite's `[Sounds]` section
 in its settings file, which maps a pose name (`Walk`, `Crawl`, `Climb`, `Shimmy`,
 `Hang`, `Clamber`, `Swim`) to a sound played on each animation frame step of a
-moving clip. `JumpStart` plays on an upward take-off or wall push-off; `Land` plays
-when the airborne player lands. A damaging landing additionally plays the player's
+moving clip. `Jump` plays once on an upward take-off or wall push-off, not on airborne
+animation steps; `Land` plays when the airborne player lands. The standard player uses
+`Grab` for climbing and hanging, and the quieter `SoftGrab` for Clamber. A damaging landing additionally plays the player's
 placement `HurtSound` or `KillSound`.
 
 `Global/Settings.ini`'s `[Sound]` section has `Enabled` (true/false) and
@@ -2348,10 +2479,9 @@ Order = FirstWorld, SecondWorld, TestWorld
   world-selection screen. Add a new world's folder name here to make it
   selectable; removing a name here hides that world from selection without
   needing to delete its files.
-- This is the same "authored list, not inferred from the filesystem"
-  approach `[Poses]` uses for a sprite's clips — Blazor WebAssembly has no
-  way to list `wwwroot`'s directory contents at runtime, so the set of
-  worlds can't simply be discovered by scanning `Assets/Worlds/`.
+- Blazor WebAssembly has no way to list `wwwroot`'s directory contents at runtime,
+  so worlds cannot be discovered by scanning `Assets/Worlds/`. Unlike player artwork,
+  there is no bounded set of known world names that can be probed.
 
 ## 5. Design rationale summary
 

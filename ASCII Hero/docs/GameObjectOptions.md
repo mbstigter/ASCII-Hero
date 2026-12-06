@@ -116,7 +116,11 @@ PortalArrivedEffectClip = ...        ; (optional) Player only
 
 ### 2.1 The player
 
-One unnamed placement per world.
+One unnamed placement per world. `Kind = Player` activates standard movement pose/folder
+conventions; no normal `[Poses]` or `[ClipFolders]` declarations are needed in its sprite settings.
+Equipment's own `[Equipment] PlayerArtwork` selects optional player artwork without changing
+movement poses or sounds. See [AssetFormat.md](AssetFormat.md#26-poses-and-facing-poses) for
+required art, optional Shimmy and explicit authored exceptions.
 
 ```ini
 [Player]
@@ -800,11 +804,53 @@ resource item, preserving its contents; optional `DropSound` plays only when tha
 Automatic depletion drops and blocked drops are silent. An item with `ResourceType` remains carried when depleted
 and can be refilled; without it, the item is automatically dropped when depleted by use. Empty
 items can be picked up again after separation without being immediately dropped again.
-A light-capable container starts off; its placement `Clip` supplies the unlit artwork.
+
+#### Placing and dropping gear
+
+| Placement option | Values | Default | Available on |
+|---|---|---|---|
+| `Facing` | `Idle` (toward the viewer), `Left`, `Right` | `Idle` | Collectables whose sprite defines equipment |
+| `InitialState` | `Off`, `On` | `Off` | Collectables whose sprite defines a light capability |
+
+For example, to place a portable light already shining right:
+
+```ini
+[PortableLight]
+Kind = Collectable
+Asset = PortableLight
+Clip = off
+Type = Container
+Gear = PortableLight
+Facing = Right
+InitialState = On
+```
+
+The referenced sprite must supply the equipment, resource and light settings.
+Omit `Facing` and `InitialState` to place it facing the viewer and switched off.
+`Clip` supplies the unlit base artwork; switching on uses the sprite's `WorldOnClip`,
+and depletion uses its `EmptyClip`. Selecting lit artwork alone does not switch the light on.
+An item starting On consumes resource while the world runs.
+
+Placed and dropped gear use world artwork, not `_carried_` clips. Each state first chooses
+its base clip, then an optional `_idle`, `_left` or `_right` variant. Missing variants reuse
+the direction-independent base clip. Direction-independent items need no facing variants.
+
+Dropping keeps the player's facing: a right-facing lit item uses its right-facing lit variant
+if supplied. Idle or vertical facing uses idle artwork. Later state changes keep that facing.
+Facing changes artwork and beam direction, not the side on which the item is dropped.
+The drop is centered on the player and inherits the player's movement.
+
+Use compact world artwork: blank columns count when centering a drop and can leave its visible
+glyph off-center. Keep hand-alignment padding in carried clips. For naming examples and light-mask
+alignment guidance, see [AssetFormat.md](AssetFormat.md), **Gear artwork: placed, dropped and carried**.
+
 Action1 toggles it while equipped, and optional `UseSound` plays on either toggle. A lit drop
 continues consuming resource; depletion or selecting another gear switches it off. Refilling
 or reselecting does not switch it back on; refilling a lit container does not extinguish it.
 Static fixtures using the same sprite are unaffected.
+
+#### Resource supplies
+
 One-shot `Resource` pickups require `ResourceType` matching the item's resource type and a
 positive `Amount`. They refill the first matching carried item with room in gear-slot order,
 regardless of selection, discarding excess, and stay in the world if no matching item has room.
@@ -866,4 +912,4 @@ can switch a sprite light source through its existing `Link`, independently of a
 | KinematicHazard | Fixed path | Yes | Patrol* (speed based), hazard keys |
 | StaticHazard | No | Yes | hazard keys |
 | Portal | No | No | TargetWorld, TargetEntry |
-| Collectable | No | No | Type, Lock, EffectClip |
+| Collectable | No | No | Type, Lock, EffectClip, Facing (equipment only), InitialState (light capability only) |

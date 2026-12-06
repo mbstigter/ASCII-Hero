@@ -212,13 +212,40 @@ public partial class World2D
             clipNames.Add(clipName);
         }
 
+        var playerAssets = objectsIni.Section("ObjectCodes").Values
+            .Select(name => new ObjectSection(objectsIni.Section(name), name, displayName))
+            .Where(section => section.Text("Kind") == "Player")
+            .Select(section => section.Text("Asset")).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var playerArtworkFolders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var assetsLoaded = 0;
-        await Task.WhenAll(clipNamesByAsset.Select(async entry =>
+        async Task LoadAssetAsync(KeyValuePair<string, HashSet<string>> entry, bool isPlayer)
         {
-            spriteCache[entry.Key] = await spriteLoader.LoadAsync(entry.Key, [.. entry.Value], worldName);
-            assetsLoaded++;
-            progress?.Report(4.0 + (double)assetsLoaded / clipNamesByAsset.Count);
-        }));
+            var sprite = isPlayer
+                ? await spriteLoader.LoadPlayerAsync(entry.Key, [.. entry.Value], worldName, playerArtworkFolders)
+                : await spriteLoader.LoadAsync(entry.Key, [.. entry.Value], worldName);
+            lock (spriteCache)
+            {
+                spriteCache[entry.Key] = sprite;
+                assetsLoaded++;
+                progress?.Report(4.0 + (double)assetsLoaded / clipNamesByAsset.Count);
+            }
+        }
+        await Task.WhenAll(clipNamesByAsset.Where(entry => !playerAssets.Contains(entry.Key))
+            .Select(entry => LoadAssetAsync(entry, isPlayer: false)));
+        foreach (var asset in spriteCache.Values.Where(asset => asset.Equipment?.PlayerArtwork is not null))
+        {
+            var family = asset.Equipment!.PlayerArtwork!;
+            var artworkFolder = AssetPathResolver.GetFileStem(asset.Name);
+            if (playerArtworkFolders.TryGetValue(family, out var existingFolder) && existingFolder != artworkFolder)
+            {
+                throw new FormatException($"Player artwork family '{family}' names conflicting folders '{existingFolder}' and '{artworkFolder}'.");
+            }
+            playerArtworkFolders[family] = artworkFolder;
+        }
+        foreach (var entry in clipNamesByAsset.Where(entry => playerAssets.Contains(entry.Key)))
+        {
+            await LoadAssetAsync(entry, isPlayer: true);
+        }
         if (clipNamesByAsset.Count == 0)
         {
             progress?.Report(5.0);
@@ -497,6 +524,19 @@ public partial class World2D
         var lightAngleRight = BeamAngle("LightAngleRight");
         var hasLightAngles = lightAngleTop is not null || lightAngleBottom is not null || lightAngleLeft is not null || lightAngleRight is not null;
 
+        var verticalSmoothing = false;
+        if (section.Values.TryGetValue("VerticalSmoothing", out var smoothingText))
+        {
+            if (!bool.TryParse(smoothingText, out verticalSmoothing))
+            {
+                throw section.Error("requires 'VerticalSmoothing' to be true or false");
+            }
+            if (kind != "Gate")
+            {
+                throw section.Error("requires a Gate with 'LightDirection' to use 'VerticalSmoothing'");
+            }
+        }
+
         var dimLight = section.FiniteNonNegativeNumber("DimLight") ?? 0;
         if (dimLight > 100)
         {
@@ -520,6 +560,34 @@ public partial class World2D
                 || string.Equals(collectableTypeText, "Key", StringComparison.OrdinalIgnoreCase))));
         RequireSoundKind("DropSound", kind == "Collectable" &&
             string.Equals(collectableTypeText, "Container", StringComparison.OrdinalIgnoreCase));
+
+        var placementFacing = Facing.Idle;
+        if (section.Values.TryGetValue("Facing", out var facingText))
+        {
+            if (kind != "Collectable" || sprite.Equipment is null)
+            {
+                throw section.Error("requires equipment on a Collectable to use 'Facing'");
+            }
+            placementFacing = facingText.ToUpperInvariant() switch
+            {
+                "IDLE" => Facing.Idle,
+                "LEFT" => Facing.Left,
+                "RIGHT" => Facing.Right,
+                _ => throw section.Error("requires 'Facing' to be Idle, Left or Right")
+            };
+        }
+        if (kind == "Collectable" && section.Values.TryGetValue("InitialState", out var lightState))
+        {
+            if (sprite.LightSource is null)
+            {
+                throw section.Error("requires a light capability to use 'InitialState' on a Collectable");
+            }
+            if (!string.Equals(lightState, "On", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(lightState, "Off", StringComparison.OrdinalIgnoreCase))
+            {
+                throw section.Error("requires 'InitialState' to be On or Off");
+            }
+        }
 
         if (kind == "Player")
         {
@@ -570,9 +638,10 @@ public partial class World2D
         }
         if (kind == "Gate")
         {
-            if (lightDirection is null && (lightDepth is not null || lightStrength is not null || hasLightAngles))
+            if (lightDirection is null && (lightDepth is not null || lightStrength is not null || hasLightAngles ||
+                section.Values.ContainsKey("VerticalSmoothing")))
             {
-                throw section.Error("requires 'LightDirection' when depth, strength or edge angles are set");
+                throw section.Error("requires 'LightDirection' when depth, strength, edge angles or 'VerticalSmoothing' are set");
             }
             if (lightDirection is not null && lightDepth is null)
             {
@@ -653,6 +722,7 @@ public partial class World2D
                     LightDirection = lightDirection,
                     LightDepth = lightDepth ?? 0,
                     LightStrength = lightStrength ?? 0,
+                    VerticalSmoothing = verticalSmoothing,
                     LightAngleTop = lightAngleTop ?? 0,
                     LightAngleBottom = lightAngleBottom ?? 0,
                     LightAngleLeft = lightAngleLeft ?? 0,
@@ -800,6 +870,14 @@ public partial class World2D
                 collectable.ContainerGearName = collectableType == CollectableType.Container
                     ? section.Required("Gear") : null;
                 collectable.Spawn(sprite, clipName, frameIndex, position, collectableType, span);
+                if (sprite.Equipment is not null)
+                {
+                    collectable.ShowWorldClip(placementFacing);
+                }
+                if (sprite.LightSource is not null)
+                {
+                    collectable.SetLightOn(initialOn);
+                }
                 var motionText = section.Text("Motion");
                 collectable.SetMotion(motionText is null
                     ? MotionMode.Static

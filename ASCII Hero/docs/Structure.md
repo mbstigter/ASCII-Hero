@@ -131,7 +131,14 @@ palettes, materials) from disk/HTTP into in-memory game objects.
   the gear UI. `World2D.LoadAsync` adds each asset named in
   `Global/Settings.ini` `[Gear]`, requesting its `icon` clip, to the same
   per-asset clip union it collects for world placements, so each gear icon is
-  loaded once and shared by the HUD box and ring. An asset's optional
+  loaded once and shared by the HUD box and ring. Non-player assets load first;
+  assets referenced by `Kind = Player` then use the explicit `LoadPlayerAsync` entry point.
+  Without explicit `[Poses]`, it supplies the seven canonical movement poses and matching
+  folders, plus optional `climb_shimmy` artwork in Climb. Equipment metadata supplies
+  `PlayerArtwork` families and equipment-stem folder names; bounded movement/facing character-file
+  probes discover selective overrides before spawning. Missing overrides reuse normal art;
+  missing required player art and malformed existing overrides fail loading. No listing or
+  runtime I/O is involved. Explicit poses and folder rules remain supported. An asset's optional
   `[ClipFolders]` section (see docs/AssetFormat.md §2.7) lets a busy multi-pose
   asset (e.g. `Player`) group its clips' files into per-pose subfolders
   instead of one flat folder - purely a file-layout convenience, invisible
@@ -140,7 +147,9 @@ palettes, materials) from disk/HTTP into in-memory game objects.
   e.g. an enemy's `hurt`); any other clip without one fails to load.
   Optional `_light.txt` masks have independent dimensions but strictly matching frame counts;
   spaces/digits decode once into per-frame light strengths. Sprite `[Light] OffsetX/Y` positions
-  every clip's mask without changing the character grid or physics footprint.
+  every clip's mask without changing the character grid or physics footprint. `[Light] VerticalSmoothing`
+  strictly parses a facing list and resolves each clip's final facing suffix to a boolean; unsuffixed
+  clips remain off and `[Light.{clipName}]` smoothing overrides are rejected.
 - **`EquipmentDefinition` / `ResourceDefinition` / `HealingDefinition` / `ThrustDefinition` / `LightSourceDefinition`** - parse
   sprite-authored equipment, resources, healing, continuous thrust and toggleable lights. Equipment clips are loaded
   with the sprite as `{state}_carried_{facing}`, using `InactiveClip`, `ActiveClip`, and optional
@@ -304,18 +313,27 @@ The live game state and the entity types that make it up.
 	container's healing capability and spends only what is needed; gear without a `ResourceType` drops
 	when depleted by use, while refillable gear stays carried. A usable pickup swaps out a carried
 	empty container in the same slot at the pickup location. Action2 invokes `World2D.TryDropContainer`
-	for selected resource gear, refillable or not; `Drop` makes it Dynamic, shows its world or empty clip, and
-	sets `IsAwaitingSeparation` to prevent immediate pickup. Dropped items draw `DrawLayer.Behind`.
+	for selected resource gear, refillable or not. Before measuring the drop footprint, `ShowWorldClip`
+	retains the player's resolved facing and selects an optional `{worldClip}_idle/left/right` variant,
+	falling back to the direction-independent base clip. `SpriteLoader` discovers these optional equipment
+	world variants alongside light-on and empty variants. Retained facing survives loose state changes.
+	Drop positioning centers the full world artwork rectangle; carried-only alignment padding is not reused.
+	`Drop` makes the item Dynamic and sets `IsAwaitingSeparation` to prevent immediate pickup.
+	Dropped items draw `DrawLayer.Behind`.
 	These world objects survive cached sub-world transitions. An equipped collectable with
 	thrust consumes resource while action is held; its use sound is queued once at activation.
 	`World2D.TryToggleLight` handles a fresh Action1 press for light-capable equipment.
 	`Collectable2D.IsLightOn` belongs to the item: a drop preserves it, selecting another gear slot
 	extinguishes it, and picking it up into an unselected slot also extinguishes it.
+	World loading initializes equipment placement `Facing` (Idle by default) through `ShowWorldClip`;
+	light collectables initialize `InitialState` (Off by default) through `SetLightOn`.
 	`PhysicsSystem.Step` calls `World2D.TickLights` before integration: loose and equipped lit items
 	consume once per simulation substep; queued pickups, hidden inventory items and frozen transitions do not.
 	Depletion extinguishes the light and uses the normal resource retention/drop rules.
 	Refillable depletion retains the item and its restrictions, displaying its facing-specific empty carried clip.
-	Equipment permissions gate movement and select replacement player poses; `Player2D.UpdateAttachedEquipment`
+	Equipment permissions gate movement; `Player2D.UpdatePose` keeps canonical movement poses and
+	uses `SpriteAsset.GetPlayerClipName` to choose an exact `PlayerArtwork` override or normal artwork.
+	Legacy explicit pose replacements remain supported. `Player2D.UpdateAttachedEquipment`
 	selects the carried clip by facing and places it at the player's position. Blank cells in the artwork
 	provide visual alignment, while `DrawInFront` poses determine its draw order. `AnimationSystem` animates
 	it and `WorldRenderer` draws it immediately before or after the player, without collision.
@@ -374,9 +392,11 @@ The live game state and the entity types that make it up.
 	`DynamicHazard2D`) derives `Facing.Left`/`Right`/`Idle` from. `Player2D`
 	faces by input intent, except swimming and thrust equipment's airborne pose, which
 	follow the actual drift via `ResolveDriftFacing` (deadzone
-	`GameDefaults.HorizontalFacingVelocityDeadzone`). The torch replaces `Jump` with the
-	`Torch` pose (`Player/Torch`, `torch_idle/left/right`), retaining normal jump facing.
-	These independently editable clips start with the regular Jump artwork and colors.
+	`GameDefaults.HorizontalFacingVelocityDeadzone`). Equipped lights retain airborne `Jump`
+	with `{family}_jump_idle/left/right` artwork in the corresponding Player subfolder and normal
+	jump facing. Their `{family}_walk_idle` artwork overrides only idle; normal `walk_left/right`
+	clips and the canonical Walk Step sound remain in use. JetPack retains Jump and thrust
+	drift-facing with `jetpack_jump_idle/left/right` artwork.
   - `IHazardBody` - damages the player on contact by its `Damage` (default
 	1 = a full bar); the actual damage is applied by
 	`InteractionHandler.OnHazardHit`, which deducts it from
@@ -788,9 +808,12 @@ The live game state and the entity types that make it up.
   validated, world-palette-resolved `LightColor` RGB value. Emission colors are averaged by strength;
   the chromatic component survives cancellation by darkness and is composed into the resolved mask.
   Beam strips and sprite masks use the same fractional-coverage helper with separate daylight
-  and emission world-cell maps. Each contributed cell becomes one uniform rectangle per channel;
-  source coverage uses whole cells before screen conversion and viewport clipping, including
-  partially visible edge cells.
+  and emission world-cell maps. Default sources contribute whole-cell rectangles. Sprite sources
+  use their resolved `SpriteClip.VerticalSmoothing` flag; they and opted-in
+  `Gate2D.VerticalSmoothing` sources use temporary per-source maps and the shared 75/25 vertical
+  filter to produce half-height rectangles and a fade fringe.
+  The filter runs before `Resolve`, preserving color and daylight separation. Source coverage
+  includes neighboring viewport rows before screen conversion and clipping.
   Contributions are culled by their own extent and clipped to the world and viewport.
   `GameLoop` retains the world-glyph boundary before appending interface glyphs and sends
   it with the lighting frame in all playing/frozen-world modes.

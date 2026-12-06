@@ -8,15 +8,17 @@ namespace ASCII_Hero.Tests.World;
 [TestClass]
 public sealed class ClimbStyleTests
 {
-    private const string ShimmyPoseLine = "Shimmy = climb_shimmy_idle, climb_shimmy_up, climb_shimmy_down";
-
-    /// <summary>Serves shipped assets, optionally adding lines to the Crates light crate and/or dropping the Player's Shimmy pose.</summary>
+    /// <summary>Serves shipped assets, optionally adding crate settings or omitting the player's optional Shimmy artwork.</summary>
     private sealed class OverrideProvider(string crateLines = "", bool dropShimmyPose = false) : IAssetFileProvider
     {
         private readonly DiskAssetFileProvider _disk = new();
 
         public async Task<string?> TryReadTextAsync(string relativePath)
         {
+            if (dropShimmyPose && relativePath.Contains("/Player/Climb/Player_climb_shimmy_", StringComparison.Ordinal))
+            {
+                return null;
+            }
             var text = await _disk.TryReadTextAsync(relativePath);
             if (text is null)
             {
@@ -26,11 +28,6 @@ public sealed class ClimbStyleTests
             if (relativePath.EndsWith("Crates_objects.ini", StringComparison.Ordinal) && crateLines.Length > 0)
             {
                 return text.Replace("[Crate]", $"[Crate]\n{crateLines}", StringComparison.Ordinal);
-            }
-
-            if (dropShimmyPose && relativePath.EndsWith("Player_settings.ini", StringComparison.Ordinal))
-            {
-                return text.Replace(ShimmyPoseLine, string.Empty, StringComparison.Ordinal);
             }
 
             return text;

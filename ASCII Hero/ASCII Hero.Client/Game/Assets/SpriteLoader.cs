@@ -1,23 +1,44 @@
 ﻿namespace ASCII_Hero.Client.Game.Assets;
 
 /// <summary>
-/// Loads a sprite asset's files (settings.ini + one or more clips' characters/foregroundcolors/
-/// backgroundcolors layers) into
-/// Global/World fallback rule (via <see cref="AssetPathResolver"/>) and the layer parsing/padding
-/// rules (via <see cref="AssetTextReader"/>). Reused identically for the player, static
-/// platforms, and any other sprite-backed object.
+/// Loads a sprite asset's settings and artwork/light layers using the
+/// Global/World fallback rule (via <see cref="AssetPathResolver"/>) and layer parsing/padding
+/// rules (via <see cref="AssetTextReader"/>). All sprites share layer loading;
+/// the explicit player entry point also supplies movement and equipment artwork conventions.
 /// </summary>
 public class SpriteLoader(IAssetFileProvider fileProvider)
 {
     /// <summary>
-    /// Loads the given asset, reading only the requested clips (the caller - typically the world
-    /// loader - knows which clips are actually needed, e.g. from a world's own objects.ini).
+    /// Loads requested clips plus declared poses, capability clips and carried equipment families.
+    /// Equipment world clips also discover optional idle/left/right variants by their characters files.
     /// </summary>
-    public async Task<SpriteAsset> LoadAsync(string assetName, IReadOnlyList<string> clipNames, string? worldName)
+    public Task<SpriteAsset> LoadAsync(string assetName, IReadOnlyList<string> clipNames, string? worldName) =>
+        LoadCoreAsync(assetName, clipNames, worldName, playerArtworkFolders: null);
+
+    /// <summary>Loads canonical player poses and optional equipment artwork before gameplay starts.</summary>
+    public Task<SpriteAsset> LoadPlayerAsync(string assetName, IReadOnlyList<string> clipNames, string? worldName,
+        IReadOnlyDictionary<string, string>? playerArtworkFolders = null) =>
+        LoadCoreAsync(assetName, clipNames, worldName, playerArtworkFolders ?? new Dictionary<string, string>());
+
+    private static readonly (string Pose, string Prefix, string Folder, Facing[] Facings)[] PlayerPoses =
+    [
+        ("Walk", "walk", "Walk", [Facing.Idle, Facing.Left, Facing.Right]),
+        ("Crawl", "crawl", "Crawl", [Facing.Idle, Facing.Left, Facing.Right]),
+        ("Jump", "jump", "Jump", [Facing.Idle, Facing.Left, Facing.Right]),
+        ("Climb", "climb", "Climb", [Facing.Idle, Facing.Up, Facing.Down]),
+        ("Hang", "hang", "Hang", [Facing.Idle, Facing.Left, Facing.Right]),
+        ("Clamber", "clamber", "Clamber", [Facing.Idle, Facing.Left, Facing.Right]),
+        ("Swim", "swim", "Swim", [Facing.Idle, Facing.Left, Facing.Right, Facing.Up, Facing.Down]),
+        ("Shimmy", "climb_shimmy", "Climb", [Facing.Idle, Facing.Up, Facing.Down]),
+    ];
+
+    private async Task<SpriteAsset> LoadCoreAsync(string assetName, IReadOnlyList<string> clipNames, string? worldName,
+        IReadOnlyDictionary<string, string>? playerArtworkFolders)
     {
         var folder = await AssetPathResolver.ResolveSpriteFolderAsync(fileProvider, assetName, worldName);
         var settingsContent = await fileProvider.TryReadTextAsync($"{folder}/{AssetPathResolver.GetFileStem(assetName)}_settings.ini");
         var settings = IniDocument.Parse(settingsContent ?? string.Empty);
+        var smoothingFacings = ParseSmoothingFacings(settings, assetName);
 
         var emptyChar = IniValueParser.ParseEmptyChar(settings.TryGetValue("Layout", "EmptyChar"));
         var materialChar = IniValueParser.ParseOptionalChar(settings.TryGetValue("Layout", "MaterialChar"));
@@ -29,7 +50,7 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         var defaultCellsPerFrame = ParseCellsPerFrame(settings.TryGetValue("Animation", "CellsPerFrame"));
         var defaultAnimationMode = ParseAnimationMode(settings.TryGetValue("Animation", "Mode"));
         var defaultDefaultFrame = ParseDefaultFrame(settings.TryGetValue("Animation", "DefaultFrame"));
-        var defaultReverse = ParseReverse(settings.TryGetValue("Animation", "Reverse"), assetName, "Animation") ?? false;
+        var defaultReverse = ParseOptionalBoolean(settings.TryGetValue("Animation", "Reverse"), assetName, "Animation", "Reverse") ?? false;
         var (poses, defaultPose) = ParsePoses(assetName, settings.Section("Poses"));
         var clipFolders = ParseClipFolders(settings.Section("ClipFolders"));
         var equipment = EquipmentDefinition.Parse(settings, assetName);
@@ -63,6 +84,67 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         }
 
         var allClipNames = new List<string>(clipNames);
+        var requiredPlayerArtwork = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (playerArtworkFolders is not null)
+        {
+            if (poses is null)
+            {
+                foreach (var (_, prefix, poseFolder, _) in PlayerPoses)
+                {
+                    clipFolders.TryAdd(prefix == "climb_shimmy" ? "climb" : prefix, poseFolder);
+                }
+                var discoveredPoses = new Dictionary<string, PoseDefinition>(StringComparer.OrdinalIgnoreCase);
+                foreach (var (pose, prefix, _, facings) in PlayerPoses)
+                {
+                    if (pose == "Shimmy")
+                    {
+                        var found = false;
+                        foreach (var facing in facings)
+                        {
+                            var candidate = $"{prefix}_{facing.ToString().ToLowerInvariant()}";
+                            found |= await fileProvider.TryReadTextAsync($"{ResolveClipFolder(folder, candidate, clipFolders)}/{AssetPathResolver.GetFileStem(assetName)}_{candidate}_characters.txt") is not null;
+                        }
+                        if (!found)
+                        {
+                            continue;
+                        }
+                    }
+                    discoveredPoses[pose] = new PoseDefinition
+                    {
+                        IdleClip = $"{prefix}_idle",
+                        DirectionalClips = facings.Where(facing => facing != Facing.Idle).ToDictionary(
+                            facing => facing, facing => $"{prefix}_{facing.ToString().ToLowerInvariant()}"),
+                    };
+                }
+                poses = discoveredPoses;
+                defaultPose = "Walk";
+            }
+            var missingPoses = World.Player2D.RequiredPoses.Where(pose => !poses.ContainsKey(pose)).ToArray();
+            if (missingPoses.Length > 0)
+            {
+                throw new InvalidDataException($"Player sprite '{assetName}' is missing required pose(s): {string.Join(", ", missingPoses)}.");
+            }
+            foreach (var (family, artworkFolder) in playerArtworkFolders)
+            {
+                clipFolders.TryAdd(family, artworkFolder);
+                var candidates = PlayerPoses.SelectMany(pose => Enum.GetValues<Facing>()
+                    .Select(facing => $"{family}_{pose.Prefix}_{facing.ToString().ToLowerInvariant()}")).ToArray();
+                foreach (var candidate in candidates)
+                {
+                    if (ResolveClipFolder(folder, candidate, clipFolders) == folder)
+                    {
+                        clipFolders.TryAdd(candidate, clipFolders[family]);
+                    }
+                }
+                var available = await Task.WhenAll(candidates.Select(async candidate => (Name: candidate,
+                    Exists: await fileProvider.TryReadTextAsync($"{ResolveClipFolder(folder, candidate, clipFolders)}/{AssetPathResolver.GetFileStem(assetName)}_{candidate}_characters.txt") is not null)));
+                foreach (var (name, _) in available.Where(candidate => candidate.Exists))
+                {
+                    allClipNames.Add(name);
+                    requiredPlayerArtwork.Add(name);
+                }
+            }
+        }
         if (lightSource is not null)
         {
             allClipNames.Add(lightSource.WorldOnClip);
@@ -73,6 +155,19 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         }
         if (equipment is not null)
         {
+            foreach (var baseClip in allClipNames.Where(name => !name.Equals("icon", StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray())
+            {
+                foreach (var facing in new[] { "idle", "left", "right" })
+                {
+                    var variant = $"{baseClip}_{facing}";
+                    var variantFolder = ResolveClipFolder(folder, variant, clipFolders);
+                    if (await fileProvider.TryReadTextAsync($"{variantFolder}/{AssetPathResolver.GetFileStem(assetName)}_{variant}_characters.txt") is not null)
+                    {
+                        allClipNames.Add(variant);
+                    }
+                }
+            }
             allClipNames.AddRange(equipment.RequiredCarriedClipNames(resource?.EmptyClip));
         }
         if (poses is not null)
@@ -81,6 +176,11 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
             {
                 allClipNames.Add(poseDef.IdleClip);
                 allClipNames.AddRange(poseDef.DirectionalClips.Values);
+                if (playerArtworkFolders is not null)
+                {
+                    requiredPlayerArtwork.Add(poseDef.IdleClip);
+                    requiredPlayerArtwork.UnionWith(poseDef.DirectionalClips.Values);
+                }
             }
         }
 
@@ -104,7 +204,7 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
             var clipDefaultFrame = clipAnimationSection.TryGetValue("DefaultFrame", out var clipDefaultFrameText)
                 ? ParseDefaultFrame(clipDefaultFrameText)
                 : defaultDefaultFrame;
-            var reverse = ParseReverse(clipAnimationSection.GetValueOrDefault("Reverse"), assetName, $"Animation.{clipName}") ?? defaultReverse;
+            var reverse = ParseOptionalBoolean(clipAnimationSection.GetValueOrDefault("Reverse"), assetName, $"Animation.{clipName}", "Reverse") ?? defaultReverse;
             var effectDurationSeconds = clipAnimationSection.TryGetValue("EffectDurationSeconds", out var effectDurationText)
                 ? ParseFrameDurationSeconds(effectDurationText)
                 : null;
@@ -114,6 +214,7 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
                 Frames = [],
                 Reverse = reverse,
                 CellsPerFrame = cellsPerFrame,
+                VerticalSmoothing = FacingSuffix(clipName) is { } facing && smoothingFacings.Contains(facing),
                 EffectOffsetX = IniValueParser.TryParseInt(clipAnimationSection.GetValueOrDefault("OffsetX"), out var offsetX) ? offsetX : 0,
                 EffectOffsetY = IniValueParser.TryParseInt(clipAnimationSection.GetValueOrDefault("OffsetY"), out var offsetY) ? offsetY : 0,
                 TintColor = IniValueParser.ParseColorCode(clipAnimationSection.GetValueOrDefault("TintColor")),
@@ -144,7 +245,8 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
 
             clips[clipName] = await LoadClipAsync(
                 clipFolder, assetName, clipName, emptyChar,
-                frameDurationSeconds, animationMode, clipDefaultFrame, effectDurationSeconds, clipTileAxis, effectSettings, clipMaterial);
+                frameDurationSeconds, animationMode, clipDefaultFrame, effectDurationSeconds, clipTileAxis, effectSettings, clipMaterial,
+                requireCharacters: requiredPlayerArtwork.Contains(clipName));
         }
 
         return new SpriteAsset
@@ -171,6 +273,47 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         };
     }
 
+    private static bool? ParseOptionalBoolean(string? text, string assetName, string section, string key)
+    {
+        if (text is null)
+        {
+            return null;
+        }
+        return bool.TryParse(text, out var value)
+            ? value
+            : throw new FormatException($"Sprite '{assetName}' [{section}] {key} must be true or false, not '{text}'.");
+    }
+
+    private static HashSet<Facing> ParseSmoothingFacings(IniDocument settings, string assetName)
+    {
+        foreach (var section in settings.SectionNames)
+        {
+            if (section.StartsWith("Light.", StringComparison.OrdinalIgnoreCase) &&
+                settings.Section(section).ContainsKey("VerticalSmoothing"))
+            {
+                throw new FormatException($"Sprite '{assetName}' [{section}] VerticalSmoothing is not supported; use the [Light] facing list.");
+            }
+        }
+
+        var facings = new HashSet<Facing>();
+        var text = settings.TryGetValue("Light", "VerticalSmoothing");
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return facings;
+        }
+        foreach (var part in text.Split(','))
+        {
+            var name = part.Trim();
+            var match = Enum.GetNames<Facing>().FirstOrDefault(candidate => candidate.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (match is null)
+            {
+                throw new FormatException($"Sprite '{assetName}' [Light] VerticalSmoothing must be a comma-separated list of Idle, Left, Right, Up or Down, not '{text}'.");
+            }
+            facings.Add(Enum.Parse<Facing>(match));
+        }
+        return facings;
+    }
+
     private static int ParseLightOffset(IniDocument settings, string assetName, string key)
     {
         var text = settings.TryGetValue("Light", key);
@@ -181,19 +324,6 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         return IniValueParser.TryParseInt(text, out var offset)
             ? offset
             : throw new FormatException($"Sprite '{assetName}' [Light] {key} must be a whole number, not '{text}'.");
-    }
-
-    private static bool? ParseReverse(string? value, string assetName, string section)
-    {
-        if (value is null)
-        {
-            return null;
-        }
-        if (bool.TryParse(value, out var reverse))
-        {
-            return reverse;
-        }
-        throw new FormatException($"Sprite '{assetName}' [{section}] Reverse must be true or false, not '{value}'.");
     }
 
     private async Task<SpriteClip> LoadClipAsync(
@@ -207,7 +337,8 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         double? effectDurationSeconds,
         TileAxis tileAxis,
         SpriteClip effectSettings,
-        string? defaultMaterial)
+        string? defaultMaterial,
+        bool requireCharacters)
     {
         var baseName = $"{folder}/{AssetPathResolver.GetFileStem(assetName)}_{clipName}";
 
@@ -223,9 +354,13 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         // A glow-only effect (a tint with nothing drawn) needs no drawing: it gets one blank cell.
         IReadOnlyList<char[,]> charFrames = charsTask.Result is { } charsContent
             ? AssetTextReader.ParseCharsLayer(charsContent, emptyChar)
-            : effectSettings.TintColor is not null
+            : !requireCharacters && effectSettings.TintColor is not null
                 ? [new char[,] { { emptyChar } }]
                 : throw new FileNotFoundException($"Missing required characters layer for {assetName}/{clipName}.");
+        if (requireCharacters && charFrames.Any(frame => frame.GetLength(0) == 0 || frame.GetLength(1) == 0))
+        {
+            throw new FormatException($"Player artwork '{assetName}/{clipName}' contains an empty character frame.");
+        }
         var foreFrames = AssetTextReader.ParseSecondaryLayer(foreContent, charFrames, emptyChar);
         var backFrames = AssetTextReader.ParseSecondaryLayer(backContent, charFrames, emptyChar);
         var lightFrames = lightTask.Result is { } lightContent
@@ -251,6 +386,7 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
             DefaultMaterial = defaultMaterial,
             FrameDurationSeconds = frameDurationSeconds,
             CellsPerFrame = effectSettings.CellsPerFrame,
+            VerticalSmoothing = effectSettings.VerticalSmoothing,
             Facing = ResolveFacingFromClipName(clipName),
             AnimationMode = animationMode,
             Reverse = effectSettings.Reverse,
@@ -384,13 +520,16 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
     /// of these suffixes is treated as <see cref="Facing.Idle"/> (the neutral/only orientation for
     /// a pose that declares just one clip).
     /// </summary>
-    private static Facing ResolveFacingFromClipName(string clipName)
+    private static Facing ResolveFacingFromClipName(string clipName) => FacingSuffix(clipName) ?? Facing.Idle;
+
+    private static Facing? FacingSuffix(string clipName)
     {
+        if (clipName.EndsWith("_idle", StringComparison.OrdinalIgnoreCase)) return Facing.Idle;
         if (clipName.EndsWith("_left", StringComparison.OrdinalIgnoreCase)) return Facing.Left;
         if (clipName.EndsWith("_right", StringComparison.OrdinalIgnoreCase)) return Facing.Right;
         if (clipName.EndsWith("_up", StringComparison.OrdinalIgnoreCase)) return Facing.Up;
         if (clipName.EndsWith("_down", StringComparison.OrdinalIgnoreCase)) return Facing.Down;
-        return Facing.Idle;
+        return null;
     }
 
     private static TileAxis ParseTileAxis(string? rawValue) =>
