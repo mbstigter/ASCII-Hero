@@ -58,6 +58,13 @@ public class PhysicsSystem
 
     public void Step(World2D world, InputState input, double deltaSeconds, bool allowEquipmentAction = true)
     {
+        if (world.Player.Sprite is null)
+        {
+            world.TickLights(deltaSeconds);
+            IntegrateBodies(world, deltaSeconds);
+            return;
+        }
+
         var player = world.Player;
         var velocity = player.Velocity;
         var jumpPressed = input.IsJumpKeyDown && !_wasJumpKeyDown;

@@ -818,6 +818,12 @@ to the world's own folder/asset name (e.g. `World1`) if omitted. `Lives`
 bar that is always full at the start of each life; hazards remove part of it
 (see `Damage` below) and an empty bar costs one life.
 
+A world may omit the unnamed `Kind = Player` placement if a physics body sets
+`CameraTarget = true`. No special world mode or settings key is needed. Playerless
+worlds use ordinary physics, collision, animation and camera systems, but skip player
+controls and the HUD. Escape still opens exit confirmation; debug overlays remain
+available. A world matching the viewport dimensions cannot scroll.
+
 ### 3.1 World thumbnail (`{Name}_thumb_*`)
 
 ```
@@ -1071,8 +1077,8 @@ separate `Static` key to fall back on. Each value corresponds exactly to a concr
 class name with the `2D` suffix dropped (e.g. `Kind = DynamicHazard` spawns a
 `DynamicHazard2D`, `Kind = StaticObject` spawns a `StaticObject2D`), so the mapping is
 discoverable directly from the codebase rather than needing to be memorized separately.
-Valid values: `Player` (the player's spawn point and sprite - exactly one placement per
-world should use this), `StaticObject` (immovable terrain, e.g. a platform),
+Valid values: `Player` (the player's spawn point and sprite - at most one unnamed placement;
+worlds without one must designate another camera target), `StaticObject` (immovable terrain, e.g. a platform),
 `DynamicObject` (moves under its own velocity/gravity, e.g. a bouncing ball),
 `ThrowableObject` (a `DynamicObject` the player can pick up and throw, see
 "Throwable objects" below),
@@ -1520,8 +1526,9 @@ it, and not again until they have left it. Any asset can be its visuals (a hatch
 | `TargetEntry` | Optional. The `Entry` name in the target world to appear at. When absent, the player appears at the target world's unnamed player placement. |
 | `Entry`       | Only on a `Kind = Player` placement: gives it a name, making it an invisible arrival spot instead of the player. |
 
-Every world has exactly one *unnamed* player placement (where the player starts); any
-number of named ones can be added, with unique names. A world's state (opened gates,
+A world receiving a player through a portal must have one *unnamed* player placement
+(where the player starts); any number of named ones can be added, with unique names.
+Playerless worlds cannot receive a player through a portal. A world's state (opened gates,
 collected items) is kept while the game is played, so coming back finds it as it was left.
 Score, lives, health, rings and keys go along. `TargetWorld`, `TargetEntry` and `Entry`
 on any other kind are rejected.

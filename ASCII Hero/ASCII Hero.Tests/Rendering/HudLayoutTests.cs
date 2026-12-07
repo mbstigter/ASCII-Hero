@@ -13,13 +13,14 @@ public sealed class HudLayoutTests
     [DataRow(5, "  5")]
     [DataRow(123, "123")]
     [DataRow(1234, "1234")]
-    public void AddHud_ScoreUsesThreeCellMinimumAndGearBoxFollowsNarrowerPanel(int score, string expectedScore)
+    public async Task AddHud_ScoreUsesThreeCellMinimumAndGearBoxFollowsNarrowerPanel(int score, string expectedScore)
     {
         var loop = new GameLoop(null!, null!, null!);
-        var world = new World2D();
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "PhysicsTest1");
         world.Player.Lives = 3;
         world.Player.Rings = 12;
         world.Player.Score = score;
+        world.Player.Gear.Clear();
         world.Player.Gear.Add(new Gear2D("Key", 'k'));
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
         typeof(GameLoop).GetField("_world", flags)!.SetValue(loop, world);

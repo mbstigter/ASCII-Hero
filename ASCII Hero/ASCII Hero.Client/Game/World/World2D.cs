@@ -290,6 +290,11 @@ public partial class World2D
     /// </summary>
     public void EnterAt(string? entry)
     {
+        if (Player.Sprite is null)
+        {
+            throw new FormatException($"World '{WorldName}' (sub-world {SubWorld}) has no player placement and cannot receive a player through a portal.");
+        }
+
         var position = _defaultEntryPosition;
         if (entry is not null && !_entries.TryGetValue(entry, out position))
         {

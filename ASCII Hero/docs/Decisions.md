@@ -934,6 +934,13 @@ capture the "why" behind a decision without needing a lengthy narrative.
 
 ## World/game flow
 
+- **Playerless worlds use ordinary placements, not a separate mode.** Omitting the
+  unnamed player requires another physics body with `CameraTarget = true`. A null
+  `Player.Sprite` identifies an unspawned player without a separate presence flag;
+  it stays out of `Objects`, and player input, equipment animation and the HUD are
+  skipped. Physics, collisions, animation, Escape/exit confirmation and optional
+  debug overlays work normally. Viewport-sized worlds are non-scrolling through
+  ordinary camera bounds.
 - **Sub-worlds are extra object grids, reached through `Kind = Portal`.** A sub-world
   (`{World}/{n}/{World}_{n}_objects.*`) has no art layers and inherits the main world's
   settings, palette, materials, sounds and sprites. A portal is a static passable `Body2D`

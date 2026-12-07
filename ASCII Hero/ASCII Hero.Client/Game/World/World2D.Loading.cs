@@ -285,14 +285,9 @@ public partial class World2D
 
         ResolveLinks(world, displayName);
 
-        if (world.Player.Sprite is null)
-        {
-            throw new FormatException($"World '{displayName}' has no unnamed player placement; exactly one is required.");
-        }
-
         foreach (var asset in spriteCache.Values)
         {
-            if (asset.Equipment is not { } equipment)
+            if (world.Player.Sprite is null || asset.Equipment is not { } equipment)
             {
                 continue;
             }
@@ -317,11 +312,16 @@ public partial class World2D
             }
         }
 
-        // Player participates in the generic Objects list alongside every other body.
-        world.Objects.Add(world.Player);
-
-        // No object explicitly claimed the camera via CameraTarget = true; default to the player.
-        world.CameraTarget ??= world.Player;
+        if (world.Player.Sprite is not null)
+        {
+            // Player participates in the generic Objects list alongside every other body.
+            world.Objects.Add(world.Player);
+            world.CameraTarget ??= world.Player;
+        }
+        else if (world.CameraTarget is null)
+        {
+            throw new FormatException($"World '{displayName}' has no player; a physics body must set CameraTarget = true.");
+        }
         progress?.Report(6);
 
         return world;
@@ -608,7 +608,7 @@ public partial class World2D
 
             if (world.Player.Sprite is not null)
             {
-                throw section.Error("places the player a second time; a world has exactly one unnamed player placement (any other needs an 'Entry' name)");
+                throw section.Error("places the player a second time; a world allows at most one unnamed player placement (any other needs an 'Entry' name)");
             }
 
             SpawnPlayer(world, section, sprite, position, effects);

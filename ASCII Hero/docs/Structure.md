@@ -217,6 +217,11 @@ The live game state and the entity types that make it up.
   private `ObjectSection` reader, which applies the shared default/error rules.
   Also owns deferred removal (`QueueRemoval`/`ApplyPendingRemovals`),
   so nothing mutates the `Objects` list mid-iteration.
+  Playerless worlds omit the unnamed player placement and set `CameraTarget = true`
+  on another physics body. A null `Player.Sprite` identifies an unspawned player,
+  which is not added to `Objects`. Ordinary physics and animation continue without
+  player input, equipment, actions or HUD; Escape/exit and debug overlays remain
+  available. There is no separate mode.
 - **`Body2D`** (per-frame contact sets and step-displacement/friction-undo tracking are
   grouped at the end of `Body2D.cs`) - the base class for anything living in the world at
   a floating-point position, backed by a loaded sprite frame. Derives its size and

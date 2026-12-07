@@ -585,7 +585,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
 
         // Holding the gear ring key pauses play and opens the gear ring; releasing it picks the highlighted gear.
         var gearRingKeyDown = _input.IsGearRingKeyDown;
-        if (gearRingKeyDown && !_wasGearRingKeyDown
+        if (_world.Player.Sprite is not null && gearRingKeyDown && !_wasGearRingKeyDown
             && _world.PendingTransition == PendingTransition.None
             && _world.Player.Gear.Count > 0)
         {
@@ -599,12 +599,15 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         _wasGearRingKeyDown = gearRingKeyDown;
 
         var action2KeyDown = _input.IsAction2KeyDown;
-        if (action2KeyDown && !_wasAction2KeyDown && _world.PendingTransition == PendingTransition.None)
+        if (_world.Player.Sprite is not null && action2KeyDown && !_wasAction2KeyDown && _world.PendingTransition == PendingTransition.None)
         {
             _world.TryDropContainer();
         }
         _wasAction2KeyDown = action2KeyDown;
-        HandleActionKeys();
+        if (_world.Player.Sprite is not null)
+        {
+            HandleActionKeys();
+        }
         if (_world.PendingTransition == PendingTransition.None)
         {
             RunFixedPhysicsSteps(deltaSeconds);
@@ -772,6 +775,11 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     /// <summary>Adds the HUD: lives, rings, score and health bar, plus the gear box with the selected gear.</summary>
     private void AddHud(List<Glyph> glyphs, LightingFrame backdrop)
     {
+        if (_world.Player.Sprite is null)
+        {
+            return;
+        }
+
         var cellWidth = _renderer.CellWidthPixels;
         var cellHeight = _renderer.CellHeightPixels;
 
