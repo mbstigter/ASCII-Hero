@@ -204,7 +204,7 @@ for category, names in categories:
 				group_clips = sorted(group_clips, key=clip_order)
 			else:
 				group_clips = sorted(group_clips, key=lambda entry: (
-					0 if entry[0] == 'default' or entry[0].startswith('default_') or (name == 'JetPack' and entry[0] == 'inactive') else
+					0 if entry[0] == 'default' or entry[0].startswith('default_') or (name in {'Button', 'Lever'} and entry[0] in {'off', 'on'}) or (name == 'JetPack' and entry[0] == 'inactive') else
 					2 if entry[0] == 'ancient' or entry[0].startswith('ancient_') or (name == 'JetPack' and entry[0] == 'empty') else 1,
 					name in {'Light/Torch', 'Light/Flashlight'} and entry[0] == 'empty', entry[0]))
 			variants = []

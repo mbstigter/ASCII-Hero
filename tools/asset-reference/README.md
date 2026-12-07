@@ -49,7 +49,8 @@ standard library.
   creature directional families run left, idle, right, down, up, omitting directions
   that do not exist. Climb and shimmy each run down, idle, up. Preview canvases
   retain a fixed size across frames so changes in frame width do not shift artwork.
-  Defaults precede ancient variants. Torch and flashlight previews run off, on, empty.
+  Defaults precede ancient variants; buttons and levers show off/on for default,
+  classical, industrial, then ancient. Torch and flashlight previews run off, on, empty.
   Flashlight off, on and empty each cycle world clips left → idle → right → idle, without
   switching state, using Animate previews or manual frame stepping.
   Source clip/frame provenance is embedded for verification. Authored

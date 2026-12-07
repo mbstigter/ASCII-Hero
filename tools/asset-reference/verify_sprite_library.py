@@ -380,6 +380,9 @@ with sync_playwright() as p:
 			assert all(cell[3] == palette['T'] for cell in variant['frames'][0]['cells'])
 	for asset in ['Button', 'Lever']:
 		row = next(row for row in rows if row['asset'] == asset)
+		assert [v['clip'] for v in row['variants']] == [
+			'off', 'on', 'classical_off', 'classical_on',
+			'industrial_off', 'industrial_on', 'ancient_off', 'ancient_on']
 		for state in ['off', 'on']:
 			variant = next(v for v in row['variants'] if v['clip'] == 'industrial_' + state)
 			folder = sprite_folder / asset
