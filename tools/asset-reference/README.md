@@ -49,8 +49,8 @@ standard library.
   creature directional families run left, idle, right, down, up, omitting directions
   that do not exist. Climb and shimmy each run down, idle, up. Preview canvases
   retain a fixed size across frames so changes in frame width do not shift artwork.
-  Defaults precede ancient variants; buttons and levers show off/on for default,
-  classical, industrial, then ancient. Torch and flashlight previews run off, on, empty.
+  Style variants run default, industrial, classical, then ancient; buttons and levers
+  show off/on within each style. Torch and flashlight previews run off, on, empty.
   Flashlight off, on and empty each cycle world clips left → idle → right → idle, without
   switching state, using Animate previews or manual frame stepping.
   Source clip/frame provenance is embedded for verification. Authored
@@ -59,8 +59,9 @@ standard library.
   revisiting idle on the return journey (a presentation cycle, not a new game animation).
   Empty placeholder clips are omitted. The jetpack's inactive and firing idle
   carried clips replace its default preview; firing uses its authored animation.
-  Pipe and gate artwork is shown at an eight-cell span; spike previews repeat to three cells along their
-  surface. Gate closed/open previews use the first/last frames of their motion clips.
+  Pipe and door artwork is shown at an eight-cell span, hatch artwork at seven cells,
+  and spike previews repeat to three cells along their surface. Gate closed/open previews
+  use the first/last frames of their motion clips.
 - Edit `sprite-library-template.htm` for sprite page layout, branding or controls;
   do not hand-edit the generated sprite page. Category selection describes artwork,
   not whether an object is hazardous.

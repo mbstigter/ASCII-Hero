@@ -39,12 +39,42 @@ public sealed class OrnamentPlacementTests
             Assert.AreEqual(band.Position.Y - (ceiling.Position.Y + ceiling.Frame.Height),
                 ground.Position.Y - (band.Position.Y + band.Frame.Height));
 
-            var medallion = ornaments.Single(body => body.Position.Equals(new Vector2D(35 + 10 * bay, 7)));
+            var width = style == "industrial" ? 7 : 5;
+            var height = style == "classical" ? 5 : style == "ancient" ? 4 : 3;
+            var position = new Vector2D(x + (7 - width) / 2, style == "industrial" ? 7 : 6);
+            var medallion = ornaments.Single(body => body.Position.Equals(position));
             Assert.AreEqual(style + "_2", medallion.Clip.Name);
             Assert.IsTrue(medallion.IsPassable);
-            Assert.AreEqual(3, medallion.Frame.Width);
-            Assert.AreEqual(3, medallion.Frame.Height);
+            Assert.AreEqual(width, medallion.Frame.Width);
+            Assert.AreEqual(height, medallion.Frame.Height);
 
+        }
+    }
+
+    [TestMethod]
+    [DataRow("industrial_1")]
+    [DataRow("classical_1")]
+    [DataRow("ancient_1")]
+    public async Task CarvedBands_RepeatAtPartialAndMultipleSpans(string clipName)
+    {
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Ornament", [clipName], null);
+        var clip = sprite.GetClip(clipName);
+        var frame = Assert.ContainsSingle(clip.Frames);
+        Assert.AreEqual(TileAxis.Horizontal, clip.TileAxis);
+        foreach (var span in new[] { 3, 7, 8, 11, 19 })
+        {
+            var tiled = SpriteFrameTiler.Tile(frame, clip.TileAxis, span);
+            Assert.AreEqual(span, tiled.Width);
+            Assert.AreEqual(frame.Height, tiled.Height);
+            for (var y = 0; y < tiled.Height; y++)
+            {
+                for (var x = 0; x < tiled.Width; x++)
+                {
+                    Assert.AreEqual(frame.Chars[y, x % frame.Width], tiled.Chars[y, x]);
+                    Assert.AreEqual(frame.Fore[y, x % frame.Width], tiled.Fore[y, x]);
+                    Assert.AreEqual(frame.Back[y, x % frame.Width], tiled.Back[y, x]);
+                }
+            }
         }
     }
 }

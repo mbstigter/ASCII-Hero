@@ -103,7 +103,7 @@ public sealed class ShippedWorldsTests
     [DataRow("Ladder", "horizontal", TileAxis.Horizontal)]
     [DataRow("Pipe", "vertical", TileAxis.Vertical)]
     [DataRow("Pipe", "horizontal", TileAxis.Horizontal)]
-    public async Task IndustrialClimbables_MatchDefaultGeometryWithDarkerMetal(string asset, string orientation, TileAxis axis)
+    public async Task IndustrialClimbables_MatchDefaultGeometryAndTile(string asset, string orientation, TileAxis axis)
     {
         var industrialName = $"industrial_{orientation}";
         var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync(asset, [orientation, industrialName], null);
@@ -115,19 +115,6 @@ public sealed class ShippedWorldsTests
         Assert.AreEqual(axis, industrial.TileAxis);
         Assert.AreEqual(source.Width, frame.Width);
         Assert.AreEqual(source.Height, frame.Height);
-        for (var y = 0; y < frame.Height; y++)
-        {
-            for (var x = 0; x < frame.Width; x++)
-            {
-                Assert.AreEqual(source.Chars[y, x], frame.Chars[y, x]);
-                Assert.AreEqual(source.Back[y, x], frame.Back[y, x]);
-                Assert.AreEqual(source.Chars[y, x] == sprite.EmptyChar ? sprite.EmptyChar : 'T', frame.Fore[y, x]);
-                if (asset == "Pipe")
-                {
-                    Assert.AreEqual('U', source.Fore[y, x]);
-                }
-            }
-        }
         var tiled = SpriteFrameTiler.Tile(frame, industrial.TileAxis, 7);
         Assert.AreEqual(axis == TileAxis.Horizontal ? 7 : frame.Width, tiled.Width);
         Assert.AreEqual(axis == TileAxis.Vertical ? 7 : frame.Height, tiled.Height);

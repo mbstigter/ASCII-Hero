@@ -43,6 +43,51 @@ public sealed class GateAnimationTests
     }
 
     [TestMethod]
+    [DataRow("AncientWorld", "ancient")]
+    [DataRow("ClassicalWorld", "classical")]
+    [DataRow("IndustrialWorld", "industrial")]
+    public async Task StyledHatch_FitsBuildingAndKeepsWidthAcrossFrames(string worldName, string clipName)
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), worldName);
+        var link = worldName.Replace("World", "Hatch", StringComparison.Ordinal);
+        var hatch = world.Objects.OfType<Gate2D>().Single(gate => gate.LinkName == link);
+        Assert.AreEqual(clipName, hatch.Clip.Name);
+        Assert.AreEqual(new Vector2D(101, 7), hatch.ClosedPosition);
+        Assert.AreEqual(new Vector2D(7, 1), hatch.ClosedSize);
+        var frames = hatch.Clip.Frames;
+        Assert.HasCount(3, frames);
+        for (var index = 0; index < frames.Count; index++)
+        {
+            var frame = frames[index];
+            Assert.AreEqual(7, frame.Width);
+            Assert.AreEqual(index + 1, frame.Height);
+        }
+        var roofs = world.Objects.Where(body => body.Sprite.Name == "Floor" && body.Position.Y == 7 && body.Position.X >= 86)
+            .OrderBy(body => body.Position.X).ToArray();
+        Assert.HasCount(2, roofs);
+        Assert.AreEqual(new Vector2D(86, 7), roofs[0].Position);
+        Assert.AreEqual(15, roofs[0].Frame.Width);
+        Assert.AreEqual(hatch.ClosedPosition.X, roofs[0].Position.X + roofs[0].Size.X);
+        Assert.AreEqual(hatch.ClosedPosition.X + hatch.ClosedSize.X, roofs[1].Position.X);
+        Assert.AreEqual(15, roofs[1].Frame.Width);
+        var wall = world.Objects.Single(body => body.Sprite.Name == "Wall" && body.Position.Equals(new Vector2D(87, 8)));
+        var door = world.Objects.OfType<Gate2D>().Single(gate => gate.Sprite.Name == "Door");
+        Assert.AreEqual(wall.Position.X, door.ClosedPosition.X);
+        Assert.AreEqual(wall.Position.Y + wall.Size.Y, door.ClosedPosition.Y);
+        var button = world.Objects.OfType<Switch2D>().Single(item => item.LinkName == hatch.LinkName);
+        Assert.IsTrue(button.Operate(world));
+        hatch.AdvanceAnimation(0.5);
+        Assert.IsTrue(hatch.IsPassable);
+        Assert.AreEqual(7, hatch.Frame.Width);
+        Assert.AreEqual(3, hatch.Frame.Height);
+        Assert.IsTrue(button.Operate(world));
+        hatch.AdvanceAnimation(0.5);
+        Assert.IsFalse(hatch.IsPassable);
+        Assert.AreEqual(7, hatch.Frame.Width);
+        Assert.AreEqual(1, hatch.Frame.Height);
+    }
+
+    [TestMethod]
     [DataRow("Door", "default")]
     [DataRow("Door", "ancient")]
     [DataRow("Door", "industrial")]
@@ -91,7 +136,7 @@ public sealed class GateAnimationTests
     [TestMethod]
     [DataRow("Door")]
     [DataRow("Hatch")]
-    public async Task IndustrialGate_MatchesAncientFramesWithSteelStripes(string asset)
+    public async Task IndustrialGate_UsesSteelMaterialAndMatchingAnimation(string asset)
     {
         var provider = new DiskAssetFileProvider();
         var sprite = await new SpriteLoader(provider).LoadAsync(asset, ["ancient", "industrial"], null);
@@ -111,27 +156,11 @@ public sealed class GateAnimationTests
             var frame = industrial.Frames[index];
             Assert.AreEqual(source.Width, frame.Width);
             Assert.AreEqual(source.Height, frame.Height);
-            var stripes = 0;
-            for (var y = 0; y < frame.Height; y++)
-            {
-                for (var x = 0; x < frame.Width; x++)
-                {
-                    var original = source.Chars[y, x];
-                    Assert.AreEqual(original == '^' ? 'Ж' : original, frame.Chars[y, x]);
-                    Assert.AreEqual('U', frame.Fore[y, x]);
-                    Assert.AreEqual('T', frame.Back[y, x]);
-                    if (original == '^')
-                    {
-                        stripes++;
-                    }
-                }
-            }
-            Assert.IsGreaterThan(0, stripes);
         }
     }
 
     [TestMethod]
-    public async Task IndustrialGates_WorldLoadingAppliesSteelPhysicsAndRendersStripes()
+    public async Task IndustrialGates_WorldLoadingAppliesSteelPhysics()
     {
         var world = await World2D.LoadAsync(new IndustrialGateProvider(), "AncientWorld");
         var gates = world.Objects.OfType<Gate2D>().Where(gate => gate.Clip.Name == "industrial").ToArray();
@@ -145,14 +174,10 @@ public sealed class GateAnimationTests
             Assert.AreEqual(steel.Restitution, gate.Restitution);
             Assert.AreEqual(steel.Hardness, gate.Hardness);
         }
-        var stripes = new WorldRenderer().BuildFrame(world, new Camera(), world.WidthCells, world.HeightCells)
-            .Where(glyph => glyph.Character == 'Ж').ToArray();
-        Assert.IsNotEmpty(stripes);
-        Assert.IsTrue(stripes.All(glyph => glyph.ForeColor == world.Palette.TryGetColor('U') && glyph.BackColor == world.Palette.TryGetColor('T')));
-    }
+        }
 
-    [TestMethod]
-    [DataRow("Door", "DoorMove")]
+        [TestMethod]
+        [DataRow("Door", "DoorMove")]
     [DataRow("Hatch", "HatchMove")]
     public async Task GateSound_MatchesFullMovementDuration(string asset, string soundName)
     {

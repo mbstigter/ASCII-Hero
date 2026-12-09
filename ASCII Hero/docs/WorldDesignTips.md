@@ -130,6 +130,7 @@ changes gravity or the player's walk speed changes these numbers too.
 Objects such as ropes, lasers and conveyors are built from a small unit that is repeated to fill
 `Span = N`, the total length in cells (width for horizontal clips, height for vertical ones). A span
 that is not a multiple of the unit ends with a partial unit; for a clean end, pick a multiple.
+Check the selected clip's layout and artwork: some variants are fixed-size rather than repeatable.
 
 | Object | Clips | Unit along its length | Thickness |
 |---|---|---|---|
@@ -149,12 +150,11 @@ that is not a multiple of the unit ends with a partial unit; for a clean end, pi
 | Portal (vertical) | `vertical` | 1 tall | 2 wide |
 | Fan (lying flat) | `horizontal_up_*`, `horizontal_down_*` | 7 wide (one rotor) | 3 tall |
 | Fan (upright) | `vertical_left_*`, `vertical_right_*` | 5 tall (one rotor) | 4 wide |
-| Door (gate) | `default` / `ancient` | 2 wide | 1 tall |
-| Hatch (gate) | `default` / `ancient` | 1 wide | 1 tall |
+| Door (gate) | `default` | 2 wide | 1 tall |
+| Hatch (gate) | `default` | 1 wide | 1 tall |
 | Floor | `ancient` | 8 wide | 1 tall |
 | Wall | `ancient` | 2 tall | 2 wide |
 | Column | `ancient` | 1 tall | 3 wide |
-| Ornament (frieze) | `ancient_1` | 4 wide | 2 tall |
 | Water surface (still) | `still` | 2 wide | 1 tall |
 | Water surface (flowing) | `horizontal_left`, `horizontal_right` | 3 wide | 1 tall |
 | Waterfall | `vertical_down` | 3 tall | 1 wide |

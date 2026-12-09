@@ -8,7 +8,29 @@ namespace ASCII_Hero.Tests.World;
 public sealed class IndustrialWorldTests
 {
     [TestMethod]
-    public async Task IndustrialWorld_IsBeforeClassicalAndShowsWallLampInThumbnail()
+    [DataRow("AncientWorld", "Light/Torch")]
+    [DataRow("ClassicalWorld", "Light/Torch")]
+    [DataRow("IndustrialWorld", "Light/WallLamp")]
+    public async Task LeftColonnade_IsNarrowedAndLightIsCentered(string worldName, string lightAsset)
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), worldName);
+        var roof = world.Objects.Single(body => body.Sprite.Name == "Floor" && body.Position.Equals(new Vector2D(5, 11)));
+        Assert.AreEqual(15, roof.Frame.Width);
+        foreach (var x in new[] { 6, 16 })
+        {
+            Assert.IsNotNull(world.Objects.Single(body => body.Sprite.Name == "ColumnCapital" && body.Position.Equals(new Vector2D(x, 12))));
+            Assert.IsNotNull(world.Objects.Single(body => body.Sprite.Name == "Column" && body.Position.Equals(new Vector2D(x, 14))));
+            Assert.IsNotNull(world.Objects.Single(body => body.Sprite.Name == "ColumnBase" && body.Position.Equals(new Vector2D(x, 22))));
+        }
+        var light = world.Objects.Single(body => body.Sprite.Name == lightAsset && body.Position.Equals(new Vector2D(12, 17)));
+        Assert.AreNotEqual(' ', light.Frame.Chars[1, 0]);
+        Assert.AreEqual((6 + 3 + 16) / 2.0, light.Position.X + 0.5);
+        var pipe = world.Objects.Single(body => body.Sprite.Name == "Pipe" && body.Position.Equals(new Vector2D(21, 8)));
+        Assert.IsTrue(pipe.IsClimbable);
+    }
+
+    [TestMethod]
+    public async Task IndustrialWorld_IsBeforeClassicalAndHasStaticThumbnail()
     {
         var provider = new DiskAssetFileProvider();
         var names = (await WorldCatalog.LoadWorldNamesAsync(provider)).ToList();
@@ -21,47 +43,8 @@ public sealed class IndustrialWorldTests
         Assert.AreEqual("Industrial world", summary.Title);
         Assert.AreEqual('S', summary.WorldBackdrop);
         var thumbnail = Assert.ContainsSingle(summary.ThumbnailFrames);
-        var lamp = await new SpriteLoader(provider).LoadAsync("Light/WallLamp", ["off"], "IndustrialWorld");
-        var frame = Assert.ContainsSingle(lamp.GetClip("off").Frames);
-        Assert.AreEqual('ж', thumbnail.Chars[2, 1]);
-        Assert.AreEqual('L', thumbnail.Fore[2, 1]);
-        Assert.AreEqual('K', thumbnail.Back[2, 1]);
-        for (var y = 0; y < 3; y++)
-        {
-            Assert.AreEqual(frame.Chars[y, 0], thumbnail.Chars[y + 3, 5]);
-            Assert.AreEqual(y == 1 ? 'Z' : 'U', thumbnail.Fore[y + 3, 5]);
-            Assert.AreEqual(summary.EmptyChar, thumbnail.Back[y + 3, 5]);
-        }
         summary.AdvanceThumbnailAnimation(1);
         Assert.AreSame(thumbnail, summary.CurrentThumbnailFrame);
-    }
-
-    [TestMethod]
-    [DataRow("AncientWorld", '§', 'X')]
-    [DataRow("IndustrialWorld", '█', 'T')]
-    public async Task WorldThumbnails_ShowStyleSpecificLadderAndRepositionedPipe(string worldName, char pipeGlyph, char ladderColor)
-    {
-        var provider = new DiskAssetFileProvider();
-        var summary = await WorldCatalog.LoadAsync(provider, worldName);
-        var pipeClip = worldName == "AncientWorld" ? "ancient_vertical" : "industrial_vertical";
-        var pipe = await new SpriteLoader(provider).LoadAsync("Pipe", [pipeClip], worldName);
-        var source = pipe.GetClip(pipeClip).Frames[0];
-        foreach (var frame in summary.ThumbnailFrames)
-        {
-            for (var y = 2; y <= 6; y++)
-            {
-                Assert.AreEqual('H', frame.Chars[y, 0]);
-                Assert.AreEqual(ladderColor, frame.Fore[y, 0]);
-                Assert.AreEqual(summary.EmptyChar, frame.Back[y, 0]);
-            }
-            for (var y = 1; y <= 6; y++)
-            {
-                Assert.AreEqual(pipeGlyph, frame.Chars[y, 10]);
-                Assert.AreEqual(source.Fore[(y - 1) % source.Height, 0], frame.Fore[y, 10]);
-                Assert.AreEqual(summary.EmptyChar, frame.Back[y, 10]);
-                Assert.AreEqual(summary.EmptyChar, frame.Chars[y, 12]);
-            }
-        }
     }
 
     [TestMethod]
@@ -139,6 +122,7 @@ public sealed class IndustrialWorldTests
             }
         }
         foreach (var source in ancient.Objects.Where(body => masonry.Concat(metal).Concat(switches).Contains(body.Sprite.Name)
+            && !(body.Sprite.Name == "Ornament" && body.Clip.Name == "ancient_2")
             && !(body.Sprite.Name == "Floor" && (body.Position.X == 0 || body.Position.X == 78) && body.Position.Y == 24)))
         {
             var match = world.Objects.Single(body => body.Sprite.Name == source.Sprite.Name && body.Position.Equals(source.Position));

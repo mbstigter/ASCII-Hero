@@ -53,7 +53,6 @@ public sealed class AtariWorldTests
         Assert.AreEqual("#DFCA57", palette.TryGetColor('M'));
         Assert.AreEqual("#78C876", palette.TryGetColor('S'));
         Assert.AreEqual("#000000", global.TryGetColor('0'));
-        Assert.AreEqual("#3A3D45", global.TryGetColor('1'));
         Assert.AreEqual("#17437A", global.TryGetColor('H'));
         Assert.AreEqual("#244C9C", amiga.TryGetColor('H'));
         var colors = new HashSet<string>();

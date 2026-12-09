@@ -16,7 +16,7 @@ public sealed class BatteryTests
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "IndustrialWorld");
         var battery = Assert.ContainsSingle(world.Objects.OfType<Collectable2D>().Where(item => item.Sprite.Name == "Battery"));
         var flashlight = Assert.ContainsSingle(world.Objects.OfType<Collectable2D>().Where(item => item.ContainerGearName == "Flashlight"));
-        var platform = world.Objects.Single(body => body.Position.Equals(new Vector2D(85, 7)));
+        var platform = world.Objects.Single(body => body.Position.Equals(new Vector2D(86, 7)));
         var ancient = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld");
         var oil = Assert.ContainsSingle(ancient.Objects.OfType<Collectable2D>().Where(item => item.Sprite.Name == "LampOil"));
         Assert.AreEqual(new Vector2D(92, 6), battery.Position);

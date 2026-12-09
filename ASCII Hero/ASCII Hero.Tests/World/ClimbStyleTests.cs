@@ -60,7 +60,7 @@ public sealed class ClimbStyleTests
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld");
 
-        var pipe = world.Objects.Single(body => body.Sprite.Name == "Pipe" && body.Position.Equals(new Vector2D(22, 8)));
+        var pipe = world.Objects.Single(body => body.Sprite.Name == "Pipe" && body.Position.Equals(new Vector2D(21, 8)));
         var rope = world.Objects.Single(body => body.Sprite.Name == "Rope" && body.Position.Equals(new Vector2D(61, 10)));
         var ladder = world.Objects.Single(body => body.Sprite.Name == "Ladder" && body.Position.Equals(new Vector2D(2, 8)));
 

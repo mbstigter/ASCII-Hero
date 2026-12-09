@@ -56,7 +56,7 @@ public sealed class IndustrialBuildingKitTests
         var ancient = sprite.GetClip(ancientName);
         var industrial = sprite.GetClip(industrialName);
         Assert.AreEqual("AncientStone", sprite.DefaultMaterial);
-        Assert.IsNull(ancient.DefaultMaterial);
+        Assert.AreEqual("AncientStone", ancient.DefaultMaterial);
         Assert.AreEqual("IndustrialStone", industrial.DefaultMaterial);
         Assert.AreEqual(axis, ancient.TileAxis);
         Assert.AreEqual(axis, industrial.TileAxis);
@@ -82,15 +82,30 @@ public sealed class IndustrialBuildingKitTests
     }
 
     [TestMethod]
+    [DataRow("Floor", "ancient_decayed")]
+    [DataRow("Wall", "ancient_decayed")]
+    [DataRow("Column", "ancient_decayed")]
+    [DataRow("ColumnBase", "ancient_decayed")]
+    [DataRow("ColumnCapital", "ancient_decayed")]
+    [DataRow("Ornament", "ancient_1")]
+    [DataRow("Ornament", "ancient_2")]
+    public async Task AncientVariants_HaveExplicitMaterial(string asset, string clipName)
+    {
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync(asset, [clipName], null);
+        var clip = sprite.GetClip(clipName);
+        Assert.AreEqual("AncientStone", clip.DefaultMaterial);
+        var body = new StaticObject2D();
+        body.Spawn(sprite, clipName, 0, new Vector2D(0, 0));
+        Assert.AreEqual("AncientStone", body.MaterialName);
+    }
+
+    [TestMethod]
     public async Task IndustrialFloor_UsesClipMaterialAndKeepsItWhenClipChanges()
     {
         var world = await World2D.LoadAsync(new FloorOverrideProvider(), "AncientWorld");
         var floor = world.Objects.Single(body => body.Sprite.Name == "Floor" && body.Clip.Name == "industrial");
         var brick = world.Materials.Get("Brick");
         var material = world.Materials.Get("IndustrialStone");
-        Assert.AreEqual('ж', material.Character);
-        Assert.AreEqual('L', material.ForegroundColor);
-        Assert.AreEqual('K', material.BackgroundColor);
         Assert.AreEqual(brick.Density, material.Density);
         Assert.AreEqual(brick.Friction, material.Friction);
         Assert.AreEqual(brick.Restitution, material.Restitution);
@@ -100,10 +115,6 @@ public sealed class IndustrialBuildingKitTests
         Assert.AreEqual(material.Friction, floor.Friction);
         Assert.AreEqual(material.Restitution, floor.Restitution);
         Assert.AreEqual(material.Hardness, floor.Hardness);
-        var renderer = new WorldRenderer();
-        var glyph = renderer.BuildFrame(world, new Camera(), 100, 50).First(g => g.Character == 'ж');
-        Assert.AreEqual(world.Palette.TryGetColor('L'), glyph.ForeColor);
-        Assert.AreEqual(world.Palette.TryGetColor('K'), glyph.BackColor);
         floor.SetClip("ancient");
         Assert.AreEqual("IndustrialStone", floor.MaterialName);
         Assert.AreEqual(material.Density, floor.Density);

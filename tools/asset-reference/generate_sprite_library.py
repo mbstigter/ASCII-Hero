@@ -134,7 +134,7 @@ def render_clip(path, settings, stem, name, layout, colors, empty, material_char
 		if name == 'Spike':
 			axis = 'horizontal' if source_clip.endswith(('_up', '_down')) or source_clip in {'up', 'down'} else 'vertical'
 		if name in {'Pipe', 'Door', 'Hatch', 'Spike'} and axis in {'horizontal', 'vertical'}:
-			span = 3 if name == 'Spike' else 8
+			span = 3 if name == 'Spike' else 7 if name == 'Hatch' else 8
 			if axis == 'horizontal' and width:
 				cells = [[x + offset, y, glyph, fore, back] for offset in range(0, span, width)
 					for x, y, glyph, fore, back in cells if x + offset < span]
@@ -203,10 +203,16 @@ for category, names in categories:
 					return (prefix, direction_order.index(direction) if direction in direction_order else len(direction_order), entry[0])
 				group_clips = sorted(group_clips, key=clip_order)
 			else:
+				def style_order(entry):
+					clip = entry[0]
+					for index, style in enumerate(('industrial', 'classical', 'ancient'), start=1):
+						if clip == style or clip.startswith(style + '_'):
+							return index
+					return 0
 				group_clips = sorted(group_clips, key=lambda entry: (
-					0 if entry[0] == 'default' or entry[0].startswith('default_') or (name in {'Button', 'Lever'} and entry[0] in {'off', 'on'}) or (name == 'JetPack' and entry[0] == 'inactive') else
-					2 if entry[0] == 'ancient' or entry[0].startswith('ancient_') or (name == 'JetPack' and entry[0] == 'empty') else 1,
-					name in {'Light/Torch', 'Light/Flashlight'} and entry[0] == 'empty', entry[0]))
+					style_order(entry),
+					name in {'Light/Torch', 'Light/Flashlight', 'JetPack'} and entry[0] == 'empty',
+					name == 'JetPack' and entry[0] != 'inactive', entry[0]))
 			variants = []
 			for clip, path in group_clips:
 				def render(path):

@@ -329,7 +329,7 @@ public sealed class LightingTests
         Assert.IsTrue(hatch.VerticalSmoothing);
         hatch.VerticalSmoothing = false;
         Assert.AreEqual(new Vector2D(28, 8), hatch.ClosedPosition);
-        Assert.AreEqual(new Vector2D(6, 1), hatch.ClosedSize);
+        Assert.AreEqual(new Vector2D(7, 1), hatch.ClosedSize);
         Assert.AreEqual(new Vector2D(0, -1), hatch.OpenDirection);
         Assert.AreEqual(new Vector2D(0, 1), hatch.LightDirection);
         Assert.AreEqual(15, hatch.LightAngleLeft);
@@ -346,7 +346,7 @@ public sealed class LightingTests
         Assert.IsTrue(hatch.AdvanceAnimation(0.25));
         var partial = LightingRenderer.BuildFrame(world, new Camera(), 60, 20, 1, 1);
         Assert.IsEmpty(partial.Lights);
-        Assert.HasCount(118, partial.Daylight);
+        Assert.HasCount(128, partial.Daylight);
         Assert.AreEqual(-40, partial.Daylight[0].Lighting);
         Assert.IsTrue(hatch.AdvanceAnimation(0.25));
         Assert.AreEqual(new Vector2D(28, 6), hatch.Position);
@@ -359,9 +359,9 @@ public sealed class LightingTests
             Assert.AreEqual(partial.Daylight[index] with { Lighting = partial.Daylight[index].Lighting * 2 }, full.Daylight[index]);
         }
         var lastRow = full.Daylight.Where(light => light.Y == 18).ToList();
-        Assert.HasCount(16, lastRow);
+        Assert.HasCount(17, lastRow);
         Assert.AreEqual(23, lastRow.Min(light => light.X));
-        Assert.AreEqual(39, lastRow.Max(light => light.X + light.Width));
+        Assert.AreEqual(40, lastRow.Max(light => light.X + light.Width));
         Assert.AreEqual(lastRow[0].Lighting, lastRow[^1].Lighting, 1e-9);
         Assert.IsTrue(button.Operate(world));
         hatch.AdvanceAnimation(0.5);
@@ -655,7 +655,7 @@ public sealed class LightingTests
         {
             var scale = horizontal ? 0.5 : 2;
             var start = (horizontal ? 10 : 20) + depth * firstSlope * scale;
-            var end = (horizontal ? 18 : 26) + depth * secondSlope * scale;
+            var end = (horizontal ? 18 : 27) + depth * secondSlope * scale;
             if (end <= start)
             {
                 break;
@@ -689,10 +689,10 @@ public sealed class LightingTests
         gate.SpawnTwoState(sprite, "ancient", null, initialOn: true, position: new Vector2D(20, 5), span: 6);
         world.Objects.Add(gate);
         var lights = LightingRenderer.BuildFrame(world, new Camera(), 60, 20, 1, 1).Daylight;
-        Assert.HasCount(8, lights);
+        Assert.HasCount(10, lights);
         Assert.AreEqual(6, lights.Min(rectangle => rectangle.Y));
         Assert.AreEqual(7, lights.Max(rectangle => rectangle.Y));
-        Assert.AreEqual(-620, lights.Sum(rectangle => rectangle.Lighting), 1e-9);
+        Assert.AreEqual(-770, lights.Sum(rectangle => rectangle.Lighting), 1e-9);
     }
 
     [TestMethod]

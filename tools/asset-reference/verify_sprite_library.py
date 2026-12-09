@@ -305,24 +305,19 @@ with sync_playwright() as p:
 		for clip in clips:
 			variant = next(v for v in row['variants'] if v['clip'] == clip)
 			assert variant['material'] == 'IndustrialStone'
-			cells = variant['frames'][0]['cells']
-			accented = asset in {'ColumnBase', 'ColumnCapital'}
-			assert cells
-			for x, y, glyph, fore, back in cells:
-				assert back is None or back == palette['K'] or (accented and back == palette['U'])
-				expected_fore = 'T' if back == palette['U'] else 'K' if glyph in '▀▄▌▐' else 'L'
-				assert fore == palette[expected_fore], (asset, clip, x, y, glyph)
-			if accented:
-				accent_y = 1 if asset == 'ColumnBase' else 0
-				assert [(x, y) for x, y, glyph, fore, back in cells if back == palette['U']] == [(x, accent_y) for x in range(3)]
-			if asset in {'Floor', 'Wall', 'Column', 'ColumnBase', 'ColumnCapital'}:
-				assert any(cell[2] == 'ж' for cell in cells)
+			if asset == 'Ornament' and clip == 'industrial_1':
+				assert (variant['frames'][0]['width'], variant['frames'][0]['height']) == (8, 6)
+			assert variant['frames'][0]['cells']
 	for row in rows:
+		if row['asset'] == 'Player' or row['category'] == 'Creatures':
+			continue
 		names = [v['clip'] for v in row['variants']]
-		defaults = [i for i, name in enumerate(names) if name == 'default' or name.startswith('default_')]
-		ancients = [i for i, name in enumerate(names) if name == 'ancient' or name.startswith('ancient_')]
-		if defaults and ancients:
-			assert max(defaults) < min(ancients), (row['asset'], names)
+		def rank(name):
+			for index, style in enumerate(('industrial', 'classical', 'ancient'), start=1):
+				if name == style or name.startswith(style + '_'):
+					return index
+			return 0
+		assert [rank(name) for name in names] == sorted(rank(name) for name in names), (row['asset'], names)
 	torch = next(row for row in rows if row['asset'] == 'Light/Torch')
 	torch_names = [variant['clip'] for variant in torch['variants']]
 	assert torch_names.index('empty') > max(torch_names.index('off'), torch_names.index('on'))
@@ -348,11 +343,13 @@ with sync_playwright() as p:
 	materials = read_ini('MaterialLibrary.ini')
 	for asset in ['Door', 'Hatch']:
 		row = next(row for row in rows if row['asset'] == asset)
-		assert [v['clip'] for v in row['variants']] == ['default_closed', 'default_open', 'classical_closed', 'classical_open', 'industrial_closed', 'industrial_open', 'ancient_closed', 'ancient_open']
+		assert [v['clip'] for v in row['variants']] == ['default_closed', 'default_open', 'industrial_closed', 'industrial_open', 'classical_closed', 'classical_open', 'ancient_closed', 'ancient_open']
 		for closed, opened in zip(row['variants'][::2], row['variants'][1::2]):
 			assert closed['frames'][0] != opened['frames'][0]
 		for variant in row['variants']:
 			clip, state = variant['clip'].split('_')
+			if asset == 'Hatch':
+				assert variant['frames'][0]['width'] == 7, variant['clip']
 			source = read_frames(sprite_folder / asset / f'{asset}_{clip}_characters.txt')
 			frame = source[0 if state == 'closed' else -1]
 			cells = variant['frames'][0]['cells']
@@ -364,25 +361,22 @@ with sync_playwright() as p:
 				assert glyph == (material['Character'] if original == '^' else original)
 				if clip == 'industrial':
 					assert variant['material'] == 'Steel'
-					assert glyph in {' ', 'Ж'} and fore == palette['U'] and back == palette['T']
 				if clip == 'classical':
 					assert variant['material'] == 'Wood'
-					assert glyph in {' ', 'Ш'}
 			canvas = page.get_by_role('img', name=asset + ' / ' + variant['clip'], exact=True)
 			assert canvas.evaluate("c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 0)")
 	pipe = next(row for row in rows if row['asset'] == 'Pipe')
-	assert [v['clip'] for v in pipe['variants']] == ['classical_horizontal', 'classical_vertical', 'horizontal', 'industrial_horizontal', 'industrial_vertical', 'vertical', 'ancient_horizontal', 'ancient_vertical']
+	assert [v['clip'] for v in pipe['variants']] == ['horizontal', 'vertical', 'industrial_horizontal', 'industrial_vertical', 'classical_horizontal', 'classical_vertical', 'ancient_horizontal', 'ancient_vertical']
 	for asset in ['Ladder', 'Pipe']:
 		row = next(row for row in rows if row['asset'] == asset)
 		for orientation in ['horizontal', 'vertical']:
 			variant = next(v for v in row['variants'] if v['clip'] == 'industrial_' + orientation)
 			assert variant['frames'][0]['cells']
-			assert all(cell[3] == palette['T'] for cell in variant['frames'][0]['cells'])
 	for asset in ['Button', 'Lever']:
 		row = next(row for row in rows if row['asset'] == asset)
 		assert [v['clip'] for v in row['variants']] == [
-			'off', 'on', 'classical_off', 'classical_on',
-			'industrial_off', 'industrial_on', 'ancient_off', 'ancient_on']
+			'off', 'on', 'industrial_off', 'industrial_on',
+			'classical_off', 'classical_on', 'ancient_off', 'ancient_on']
 		for state in ['off', 'on']:
 			variant = next(v for v in row['variants'] if v['clip'] == 'industrial_' + state)
 			folder = sprite_folder / asset

@@ -367,9 +367,11 @@ capture the "why" behind a decision without needing a lengthy narrative.
   for each style and any directional variants, plus one `{Style}Stone`-like material
   per style for physics and default colors. An initial clip may set its own default
   material, with a placement override taking precedence; later clip switches do not
-  change it. A world names its placements `{Style}{Component}`; swapping style
-  means changing clip, never placed geometry. Styles share placed footprints;
-  tileable repeat lengths may differ along the tiling axis when `Span` is set.
+  change it. A world names its placements `{Style}{Component}`; structural
+  pieces share placed footprints across styles, so swapping style changes the clip,
+  not the geometry. Tileable repeat lengths may differ along the tiling axis when
+  `Span` is set. Ornaments may differ in size between styles and can be positioned
+  to preserve their visual alignment.
   Column shafts use half blocks at their sides so
   capital and base read wider at the same width; walls match a door's width
   so a door fits flush under a short wall. Solid vs. background use is

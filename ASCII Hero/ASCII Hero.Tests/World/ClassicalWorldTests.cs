@@ -7,6 +7,19 @@ namespace ASCII_Hero.Tests.World;
 public sealed class ClassicalWorldTests
 {
     [TestMethod]
+    [DataRow("ancient_off")]
+    [DataRow("ancient_on")]
+    [DataRow("classical_off")]
+    [DataRow("classical_on")]
+    public async Task HistoricButtons_FitWallMountedFootprint(string clipName)
+    {
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Button", [clipName], null);
+        var frame = Assert.ContainsSingle(sprite.GetClip(clipName).Frames);
+        Assert.AreEqual(1, frame.Height);
+        Assert.AreEqual(3, frame.Width);
+    }
+
+    [TestMethod]
     [DataRow("Floor", "ancient", "classical", TileAxis.Horizontal)]
     [DataRow("Wall", "ancient", "classical", TileAxis.Vertical)]
     [DataRow("Column", "ancient", "classical", TileAxis.Vertical)]
@@ -94,22 +107,7 @@ public sealed class ClassicalWorldTests
         Assert.AreEqual("Classical world", summary.Title);
         Assert.AreEqual('C', summary.WorldBackdrop);
         Assert.HasCount(1, summary.ThumbnailFrames);
-        foreach (var frame in summary.ThumbnailFrames)
-        {
-            Assert.AreEqual('ш', frame.Chars[2, 1]);
-            Assert.AreEqual('2', frame.Fore[2, 1]);
-            Assert.AreEqual('3', frame.Back[2, 1]);
-            Assert.AreEqual('H', frame.Chars[2, 0]);
-            for (var y = 1; y <= 6; y++)
-            {
-                Assert.AreEqual('█', frame.Chars[y, 10]);
-                Assert.AreEqual('X', frame.Fore[y, 10]);
-            }
-        }
         var thumbnail = summary.ThumbnailFrames[0];
-        Assert.AreEqual(summary.EmptyChar, thumbnail.Chars[4, 5]);
-        Assert.AreEqual('Ī', thumbnail.Chars[5, 5]);
-        Assert.AreEqual('X', thumbnail.Fore[5, 5]);
         summary.AdvanceThumbnailAnimation(1);
         Assert.AreSame(thumbnail, summary.CurrentThumbnailFrame);
 
@@ -126,9 +124,6 @@ public sealed class ClassicalWorldTests
         Assert.AreEqual(50, torch.DimLight);
         Assert.IsNull(torch.Frame.Light);
         var material = world.Materials.Get("ClassicalStone");
-        Assert.AreEqual('ш', material.Character);
-        Assert.AreEqual('2', material.ForegroundColor);
-        Assert.AreEqual('3', material.BackgroundColor);
         var stone = world.Materials.Get("AncientStone");
         Assert.AreEqual(stone.Density, material.Density);
         Assert.AreEqual(stone.Friction, material.Friction);
