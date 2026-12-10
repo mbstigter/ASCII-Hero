@@ -383,8 +383,10 @@ capture the "why" behind a decision without needing a lengthy narrative.
   Column shafts use half blocks at their sides so
   capital and base read wider at the same width; walls match a door's width
   so a door fits flush under a short wall. Solid vs. background use is
-  chosen per placement via
-  `Passable`. Shared pieces (ladders, pipes, doors, hatches) use style clips
+  chosen per placement: purely visual pieces (background colonnades, ornaments)
+  use `Kind = BackgroundDecoration`; other walk-through pieces (rope anchors,
+  climbable ropes) stay a `StaticObject` with `Passable`.
+  Shared pieces (ladders, pipes, doors, hatches) use style clips
   or placement `ForegroundColor`/`Material` for their appearance and physics.
 - **Player poses and folders are conventional, other sprites opt in.** `Kind = Player`
   activates `SpriteLoader.LoadPlayerAsync` after equipment metadata loads. It supplies standard
@@ -1036,10 +1038,20 @@ capture the "why" behind a decision without needing a lengthy narrative.
   airborne one falls and rests, and a kinematic hazard becomes Static where it
   stopped: kinematic hazards are machines, which break rather than die. Without a
   persistent effect the hazard is removed after its transient effect.
-- **Draw order is two layers, `Behind` and `Normal`, not a z-order.** Behind bodies are
-  drawn first, in list order, then Normal ones. Terrain and collectables default to
-  Behind and movers to Normal, so a collectable that becomes Dynamic stays behind the
-  player. The layer is a property of the body, independent of its mode.
+- **Draw order is one pass ranked by object type, not a stored flag or z-order.** From back
+  to front: background decorations; static things (terrain, gates, switches, devices, flow
+  zones, collectables, portals, used markers, static and timed hazards); kinematic objects
+  and hazards; dynamic objects and hazards; throwables (lying or flying); the player;
+  effects; foreground decorations. Within a rank, list order is kept. The rank is derived
+  at render time, so `World2D.Objects` (whose order physics relies on) is never sorted, and
+  a body that changes mode (a dropped item, a defeated hazard) keeps its rank.
+- **Decorations are separate Kinds in a separate list.** `BackgroundDecoration` and
+  `ForegroundDecoration` placements are only drawn, animated, lit and able to give off
+  light; they live in `World2D.Decorations`, so physics, collision and links never see them
+  (unlike a `Passable` static object, which every physics loop still iterates). Their
+  Kind, not a key, decides where they are drawn. They accept only visual keys and cannot
+  be linked; an object that must switch uses an ordinary static object instead. The drawn
+  background and foreground layers stay, behind and in front of all objects.
 - **Carried equipment is drawn immediately before or after the player, per pose.**
   Each equipment asset supplies `_left`, `_right` and `_idle` carried clip variants;
   blank cells in their art align the visible item against the player's top-left corner.
@@ -1050,8 +1062,9 @@ capture the "why" behind a decision without needing a lengthy narrative.
   hazard's patrol motor, so the drift brakes within a moment and the player faces the viewer
   again; without thrust, airborne momentum is untouched. Idle or vertical facing selects
   the `_idle` carried clip.
-- **`EffectInstance2D` is only for effects that are not an object's own body:**
-  transient visuals (pickup fades, hurt sparks) and the persistent markers left by
-  collectables such as checkpoints and world ends.
+- **`EffectInstance2D` is only for transient effects that are not an object's own body:**
+  pickup fades, hurt sparks. The persistent marker left by a collectable with
+  `EffectPersists` (a reached checkpoint or world end) is a passable `StaticObject2D`
+  playing the effect clip, so it is drawn with the static things behind the player.
 
 

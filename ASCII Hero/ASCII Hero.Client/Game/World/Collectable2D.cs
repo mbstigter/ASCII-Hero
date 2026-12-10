@@ -17,9 +17,9 @@ public class Collectable2D : Body2D, ICollectableBody, IEffectTrigger, IPhysicsB
     public string? EffectClipName { get; set; }
 
     /// <summary>
-    /// Whether this collectable's pickup effect (see <see cref="EffectClipName"/>) persists as a
-    /// permanent decorative body once its clip finishes playing, instead of self-removing -
-    /// mirrors <see cref="IKillableBody.EffectPersists"/> on hazards. Used by
+    /// Whether this collectable's pickup effect (see <see cref="EffectClipName"/>) stays behind as a
+    /// permanent passable marker (a <see cref="StaticObject2D"/> playing the clip) instead of a
+    /// self-removing effect - mirrors <see cref="IKillableBody.EffectPersists"/> on hazards. Used by
     /// <see cref="CollectableType.Checkpoint"/> so its "reached" effect remains visible as a
     /// marker rather than fading away, unlike an ordinary pickup (e.g. a ring/diamond) whose effect
     /// is expected to vanish.
@@ -93,7 +93,6 @@ public class Collectable2D : Body2D, ICollectableBody, IEffectTrigger, IPhysicsB
     public Collectable2D()
     {
         MotionMode = MotionMode.Static;
-        DrawLayer = DrawLayer.Behind;
     }
 
     /// <summary>Chooses how the item moves while lying in the world (see <see cref="MotionMode"/>).</summary>

@@ -25,6 +25,14 @@ public partial class World2D
     /// </summary>
     public List<Body2D> Objects { get; } = [];
 
+    /// <summary>
+    /// Purely visual placements (<see cref="BackgroundDecoration2D"/>, <see cref="ForegroundDecoration2D"/>),
+    /// kept apart from <see cref="Objects"/> so physics and collision never iterate them. Only
+    /// <see cref="Rendering.WorldRenderer"/>, <see cref="Rendering.AnimationSystem"/> and
+    /// <see cref="Rendering.LightingRenderer"/> read this list; decorations are never removed.
+    /// </summary>
+    public List<Decoration2D> Decorations { get; } = [];
+
     private readonly List<Body2D> _pendingRemovals = [];
 
     /// <summary>
@@ -105,11 +113,11 @@ public partial class World2D
 
     /// <summary>
     /// Optional foreground layer of the world, purely visual - drawn last, on top of every game
-    /// object (see <see cref="Rendering.WorldRenderer"/>), same dimensions as
+    /// object including foreground decorations (see <see cref="Rendering.WorldRenderer"/>), same dimensions as
     /// <see cref="BackgroundChars"/>. A world with no <c>{WorldName}_foreground_characters.txt</c>
     /// file gets an all-empty grid here, which draws nothing - this layer is entirely optional
     /// (e.g. prison bars, foliage overhang, anything meant to always sit above the player and
-    /// every other object without needing a full z-order system).
+    /// every other object).
     /// </summary>
     public char[,] ForegroundChars { get; private set; } = new char[0, 0];
 

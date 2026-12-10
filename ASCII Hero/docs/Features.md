@@ -25,6 +25,12 @@ This page is a tour of what the engine lets you build. For exact syntax, see
 - **Freely sized worlds** with smooth horizontal and vertical camera scrolling.
 - **Layered world files.** A background layer is drawn in characters, foreground colors and
   background colors. A separate object layer places things in the world.
+- **Decorations.** `BackgroundDecoration` and `ForegroundDecoration` placements add purely
+  visual scenery behind or in front of everything, including the player. They can animate and
+  give off light, and never take part in physics.
+- **Draw order by kind.** Objects overlap in a fixed order of kinds: background decorations,
+  static things, kinematic, dynamic, throwables, the player, effects, then foreground
+  decorations. No per-object depth setting is needed.
 - **Simple placement codes.** Put a single-character code in the object grid, such as a digit
   (`0`-`9`) or a letter (`A`-`Z`), and map each code to an object type in the world's
   `objects.ini`. A marker is needed only at an object's anchor cell, however large the object
@@ -102,6 +108,8 @@ This page is a tour of what the engine lets you build. For exact syntax, see
 | `Device` | A machine such as a fan, lamp or pump that a switch turns on and off |
 | `FlowZone` | A moving medium, such as a river or a wind tunnel |
 | `LightingArea` | A purely visual rectangle that darkens or brightens the world, optionally switch-controlled |
+| `BackgroundDecoration` | Purely visual scenery drawn behind every other object; can animate and give off light |
+| `ForegroundDecoration` | Purely visual scenery drawn in front of every object, the player included |
 
 ### Collectables (`Type`)
 

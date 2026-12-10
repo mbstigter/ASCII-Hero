@@ -233,6 +233,29 @@ public sealed class TravelAnimationTests
     }
 
     [TestMethod]
+    [DataRow("horizontal", 0, 1)]
+    [DataRow("vertical", 1, 0)]
+    public async Task StationaryChain_ShinesWithoutConveyorMovement(string clipName, int secondRow, int secondColumn)
+    {
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Chain", [clipName], worldName: null);
+        var clip = sprite.GetClip(clipName);
+        var chain = new StaticObject2D();
+        chain.Spawn(sprite, clipName, frameIndex: 0, position: new Vector2D(0, 0));
+
+        Assert.IsNull(clip.CellsPerFrame);
+        Assert.IsNotNull(clip.FrameDurationSeconds);
+        var frameDuration = clip.FrameDurationSeconds.Value;
+        Assert.HasCount(2, clip.Frames);
+        Assert.AreEqual('U', chain.Frame.Fore[0, 0]);
+        Assert.AreEqual('V', chain.Frame.Fore[secondRow, secondColumn]);
+        chain.AdvanceAnimation(frameDuration);
+        Assert.AreEqual('V', chain.Frame.Fore[0, 0]);
+        Assert.AreEqual('U', chain.Frame.Fore[secondRow, secondColumn]);
+        chain.AdvanceAnimation(frameDuration);
+        Assert.AreSame(clip.Frames[0], chain.Frame);
+    }
+
+    [TestMethod]
     public async Task ShippedMovingClips_AreTravelDriven()
     {
         var loader = new SpriteLoader(new DiskAssetFileProvider());
@@ -241,6 +264,7 @@ public sealed class TravelAnimationTests
             ("Player", ["walk_left", "walk_right", "crawl_left", "crawl_right", "climb_up", "climb_down", "hang_left", "hang_right", "clamber_left", "clamber_right"], 2.4),
             ("Player", ["swim_left", "swim_right", "swim_up", "swim_down"], 5.4),
             ("Rope", ["horizontal_left", "horizontal_right", "vertical_up", "vertical_down"], 1.0),
+            ("Chain", ["horizontal_left", "horizontal_right", "vertical_up", "vertical_down"], 1.0),
             ("Conveyor", ["horizontal_left", "horizontal_right", "vertical_up", "vertical_down"], 1.0),
             ("WaterSurface", ["horizontal_left", "horizontal_right"], 3.0),
             ("WaterSurface", ["vertical_down"], 1.0),

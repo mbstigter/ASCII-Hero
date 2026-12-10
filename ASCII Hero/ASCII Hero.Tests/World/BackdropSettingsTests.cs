@@ -19,6 +19,19 @@ public sealed class BackdropSettingsTests
     }
 
     [TestMethod]
+    [DataRow('S')]
+    [DataRow('C')]
+    public async Task WorldBackdrop_ConfiguredValue_IsReadByWorldAndCatalog(char color)
+    {
+        var provider = new ColorsOverrideProvider($"WorldBackdrop = {color}");
+        var world = await World2D.LoadAsync(provider, "Enemies");
+        var summary = await WorldCatalog.LoadAsync(provider, "Enemies");
+
+        Assert.AreEqual(color, world.WorldBackdrop);
+        Assert.AreEqual(color, summary.WorldBackdrop);
+    }
+
+    [TestMethod]
     public async Task InterfaceBackdrop_Unset_UsesDefault()
     {
         var world = await World2D.LoadAsync(new ColorsOverrideProvider("WorldBackdrop = S"), "Enemies");
@@ -51,12 +64,5 @@ public sealed class BackdropSettingsTests
         var error = await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(
             new ColorsOverrideProvider($"InterfaceBackdrop = {value}"), "Enemies"));
         Assert.Contains("InterfaceBackdrop", error.Message);
-    }
-
-    [TestMethod]
-    public async Task MovingClimbables_UsesStrongerBackdrop()
-    {
-        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "MovingClimbables");
-        Assert.AreEqual(75, world.InterfaceBackdrop);
     }
 }

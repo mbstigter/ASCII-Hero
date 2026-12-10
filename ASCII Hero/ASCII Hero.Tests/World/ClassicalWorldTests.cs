@@ -105,7 +105,6 @@ public sealed class ClassicalWorldTests
         Assert.AreEqual(names.IndexOf("IndustrialWorld") + 1, names.IndexOf("ClassicalWorld"));
         var summary = await WorldCatalog.LoadAsync(provider, "ClassicalWorld");
         Assert.AreEqual("Classical world", summary.Title);
-        Assert.AreEqual('C', summary.WorldBackdrop);
         Assert.HasCount(1, summary.ThumbnailFrames);
         var thumbnail = summary.ThumbnailFrames[0];
         summary.AdvanceThumbnailAnimation(1);
@@ -133,7 +132,7 @@ public sealed class ClassicalWorldTests
         string[] wooden = ["Ladder", "Pipe", "Door", "Hatch"];
         foreach (var asset in masonry.Concat(wooden).Concat(["Button", "Lever"]))
         {
-            var items = world.Objects.Where(body => body.Sprite.Name == asset).ToArray();
+            var items = world.Objects.Concat(world.Decorations).Where(body => body.Sprite.Name == asset).ToArray();
             Assert.IsNotEmpty(items, asset);
             foreach (var body in items)
             {

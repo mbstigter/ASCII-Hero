@@ -403,9 +403,9 @@ public partial class World2D
     private static void ValidateComponents(ObjectSection section)
     {
         if (!HasComponents(section)) return;
-        if (section.Text("Kind") is not ("StaticObject" or "DynamicObject" or "KinematicObject"))
+        if (section.Text("Kind") is not ("StaticObject" or "DynamicObject" or "KinematicObject" or "BackgroundDecoration" or "ForegroundDecoration"))
         {
-            throw section.Error("uses sprite components but is not a StaticObject, DynamicObject or KinematicObject");
+            throw section.Error("uses sprite components but is not a StaticObject, DynamicObject, KinematicObject, BackgroundDecoration or ForegroundDecoration");
         }
         foreach (var key in new[] { "Asset", "Clip", "StartAsset", "StartClip", "EndAsset", "EndClip" })
         {
@@ -527,7 +527,8 @@ public partial class World2D
     /// <summary>
     /// Spawns one object placement: builds the body for its <c>Kind</c>, applies the settings
     /// every body shares (passability, climbing, conveyor, sound, colors, material) and adds it to
-    /// <see cref="Objects"/>. The player is configured in place instead (see <see cref="SpawnPlayer"/>).
+    /// <see cref="Objects"/>. A decoration gets only its appearance settings and goes to
+    /// <see cref="Decorations"/> instead. The player is configured in place instead (see <see cref="SpawnPlayer"/>).
     /// </summary>
     private static void SpawnPlacement(
         World2D world,
@@ -564,6 +565,19 @@ public partial class World2D
                 initialOn: string.Equals(initialState, "On", StringComparison.OrdinalIgnoreCase))
             { LinkName = section.Text("Link") });
             return;
+        }
+        var isDecoration = kind is "BackgroundDecoration" or "ForegroundDecoration";
+        if (isDecoration)
+        {
+            foreach (var key in section.Values.Keys)
+            {
+                if (key.ToUpperInvariant() is not ("KIND" or "ASSET" or "CLIP" or "SPAN" or "STARTASSET" or "STARTCLIP"
+                    or "ENDASSET" or "ENDCLIP" or "MATERIAL" or "WIDTH" or "HEIGHT" or "CHARACTER"
+                    or "FOREGROUNDCOLOR" or "BACKGROUNDCOLOR" or "DIMLIGHT" or "LIGHTCOLOR"))
+                {
+                    throw section.Error($"is a {kind} and cannot use '{key}'; a decoration is only drawn and never takes part in physics, collision or links");
+                }
+            }
         }
         foreach (var oldKey in new[] { "Sound", "TurnSound", "PickupSound" })
         {
@@ -687,6 +701,15 @@ public partial class World2D
             {
                 throw section.Error("requires 'InitialState' to be On or Off");
             }
+        }
+
+        if (isDecoration)
+        {
+            Decoration2D decoration = kind == "BackgroundDecoration" ? new BackgroundDecoration2D() : new ForegroundDecoration2D();
+            decoration.Spawn(sprite, clipName, frameIndex, position, span);
+            ApplyAppearance(world, decoration, section, dimLight, lightColor);
+            world.Decorations.Add(decoration);
+            return;
         }
 
         if (kind == "Player")
@@ -1046,17 +1069,26 @@ public partial class World2D
             body.ConveyorVelocity = conveyorVelocity;
         }
 
-        body.DimLight = dimLight;
-        body.LightColor = lightColor;
-        body.ForeColorOverride = IniValueParser.ParseColorCode(section.Values.TryGetValue("ForegroundColor", out var foreColorText) ? foreColorText : null);
-        body.BackColorOverride = ReadBackColorOverride(world, section);
-        ApplyMaterial(world, body, section);
+        ApplyAppearance(world, body, section, dimLight, lightColor);
         world.Objects.Add(body);
 
         if (body is IPhysicsBody physicsBody && section.Flag("CameraTarget"))
         {
             world.CameraTarget = physicsBody;
         }
+    }
+
+    /// <summary>
+    /// Applies a placement's appearance settings shared by every sprite-based body, decorations
+    /// included: light dimming and tint, color overrides and material.
+    /// </summary>
+    private static void ApplyAppearance(World2D world, Body2D body, ObjectSection section, double dimLight, LightColor? lightColor)
+    {
+        body.DimLight = dimLight;
+        body.LightColor = lightColor;
+        body.ForeColorOverride = IniValueParser.ParseColorCode(section.Values.TryGetValue("ForegroundColor", out var foreColorText) ? foreColorText : null);
+        body.BackColorOverride = ReadBackColorOverride(world, section);
+        ApplyMaterial(world, body, section);
     }
 
     /// <summary>

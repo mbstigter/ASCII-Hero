@@ -775,12 +775,13 @@ World1_objects.ini
   `World1_foreground_characters.txt`.
 - `World1_foreground_*` is the background layer's counterpart on the other side
   of the scene: purely visual, drawn last — on top of every game object,
-  static or otherwise (see [Structure.md](Structure.md)'s Rendering/per-frame
-  tick sections for the full render-order note, including where the HUD
-  fits) — instead of first. This is
-  for decoration meant to always read as being in front of everything else
-  (e.g. prison bars, an overhanging foliage strip, a window frame) without
-  needing a full per-object z-order system. Entirely optional — a world with
+  foreground decorations included (see section 3.6, and [Structure.md](Structure.md)'s
+  Rendering/per-frame tick sections for the full render-order note, including where
+  the HUD fits) — instead of first. This is
+  for static drawn decoration meant to always read as being in front of everything else
+  (e.g. prison bars, an overhanging foliage strip, a window frame). For animated or
+  light-giving decoration, or one reused in several places, use a `ForegroundDecoration`
+  placement instead. Entirely optional — a world with
   no `World1_foreground_characters.txt` simply has nothing drawn on this
   layer. When present, it is **not** sized independently
   from its own content — like the background layer, its dimensions are fixed
@@ -1112,8 +1113,8 @@ per-cell colors on each piece are preserved. End assets' defaults do not apply.
 Each component's empty and material placeholder characters retain their meaning.
 The selected component clips must be static and have no light masks, effects,
 section layouts, poses or capabilities. A non-animated multi-frame clip uses its
-`DefaultFrame`. Component assembly supports `StaticObject`, `DynamicObject` and
-`KinematicObject`, without effect or two-state settings. Use separate placements
+`DefaultFrame`. Component assembly supports `StaticObject`, `DynamicObject`,
+`KinematicObject`, `BackgroundDecoration` and `ForegroundDecoration`, without effect or two-state settings. Use separate placements
 when pieces need different materials or behavior.
 
 A `Kind` value of `DynamicObject` marks a placement as a body that moves
@@ -1151,7 +1152,9 @@ contact), `KinematicHazard` (a hazard that moves like a `KinematicObject`, e.g. 
 or laser), `StaticHazard` (a non-moving hazard, e.g. spikes), `Collectable` (a non-solid,
 non-moving item removed from the world when the player contacts it), and the switchable
 `Gate`, `Switch`, `Device` and `FlowZone` (see their own sections below), plus
-`LightingArea` (a purely visual signed lighting rectangle; see section 3.5).
+`LightingArea` (a purely visual signed lighting rectangle; see section 3.5) and
+`BackgroundDecoration`/`ForegroundDecoration` (purely visual artwork drawn behind or in
+front of every other object; see section 3.6).
 `DynamicObject`, `ThrowableObject` and `DynamicHazard` use ordinary dynamic
 physics. `Collectable`, kinematic and static kinds do not:
 
@@ -1997,6 +2000,53 @@ dark room with a switch, a linked negative area can compensate a permanent posit
 Lighting is drawn over the whole world, including foreground decoration, but below
 the HUD, gear ring and messages. The lighting canvas exists only in memory; there
 is no world `_light.txt` or `_darkness.txt` file.
+
+### 3.6 Decorations and draw order
+
+A `BackgroundDecoration` or `ForegroundDecoration` placement is purely visual artwork:
+scenery such as a distant building, an ornament, a hanging plant or a pillar in front
+of the scene. It is drawn, animated, darkened and lit like any other object and can give
+off light from its asset's light mask, but it never blocks, carries, hurts, switches or
+is picked up, and costs nothing in physics.
+
+```ini
+[DistantTower]
+Asset = Tower
+Clip = ruined
+Kind = BackgroundDecoration
+
+[HangingVines]
+Asset = Vines
+Kind = ForegroundDecoration
+Span = 6
+```
+
+A decoration accepts only these keys: `Kind`, `Asset`, `Clip`, `Span`, the component
+keys `StartAsset`/`StartClip`/`EndAsset`/`EndClip`, the materials-only keys
+`Material`/`Width`/`Height`/`Character`, `ForegroundColor`, `BackgroundColor`,
+`DimLight` and `LightColor`. Any other key (for example `Passable`, `Climbable`, `Link`
+or an effect clip) is a load error. Use a `StaticObject` (with `Passable = true` when it
+should not block) for scenery that needs to switch, be climbed or take part in physics.
+
+Every object is drawn in an order decided by its `Kind`, from back to front:
+
+1. the world background layer;
+2. `BackgroundDecoration`;
+3. static things: `StaticObject`, `StaticHazard`, `Gate`, `Switch`, `Device`,
+   `FlowZone`, `TimedHazard`, `Collectable` (also once dropped), `Portal`, and the
+   marker a reached checkpoint or world end leaves behind;
+4. `KinematicObject` and `KinematicHazard`;
+5. `DynamicObject` and `DynamicHazard`;
+6. `ThrowableObject`, lying or flying;
+7. the player, with carried gear just behind or in front of it;
+8. effects, such as a pickup or hurt effect;
+9. `ForegroundDecoration`;
+10. the world foreground layer.
+
+Within the same step, a later placement in the grid (further down, or further right on
+the same row) is drawn over an earlier one.
+An object keeps its place in this order when it changes how it moves, such as a dropped
+item or a defeated hazard.
 
 ## 4. Global files
 

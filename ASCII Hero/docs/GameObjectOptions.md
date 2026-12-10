@@ -21,7 +21,8 @@ P = Player
 ## 1. Common keys (every Kind except where noted)
 
 `LightingArea` is the purely visual exception to these common keys; it accepts
-only the settings listed in section 11 below.
+only the settings listed in section 11 below. `BackgroundDecoration` and
+`ForegroundDecoration` accept only the appearance keys of sections 1.1 and 1.2 (see section 12).
 
 ### 1.1 Appearance source (one of two styles is required)
 
@@ -35,7 +36,8 @@ Clip = default               ; default: "default"
 Span = 8                     ; (optional) tiles a tileable asset to this many cells
 ```
 
-For `StaticObject`, `DynamicObject` and `KinematicObject`, optional `StartAsset` /
+For `StaticObject`, `DynamicObject`, `KinematicObject`, `BackgroundDecoration` and
+`ForegroundDecoration`, optional `StartAsset` /
 `StartClip` and `EndAsset` / `EndClip` assemble fixed ends around the `Asset` / `Clip`
 repeatable middle. The total `Span` includes the ends. Component constraints and
 single-sprite fixed ends are described in [AssetFormat.md](AssetFormat.md#25-tileable-assets).
@@ -899,7 +901,29 @@ For sprite light masks and offsets, see AssetFormat
 section 2.1; for the full lighting rules, see section 3.5. A `Device` with off/on clips
 can switch a sprite light source through its existing `Link`, independently of any area.
 
-## 12. Kind summary
+## 12. BackgroundDecoration and ForegroundDecoration
+
+Purely visual scenery that is never part of physics: it does not block, carry, hurt,
+switch or get picked up. A `BackgroundDecoration` is drawn behind every other object
+(in front of the world background layer); a `ForegroundDecoration` in front of every
+object, the player included (behind the world foreground layer). Both animate, are
+darkened and lit like other objects, and can give off light from their sprite's light mask.
+
+```ini
+[DistantTower]
+Kind = BackgroundDecoration
+Asset = Tower
+Clip = default               ; default: "default"
+Span = 8                     ; (optional)
+```
+
+Accepts only the appearance source keys (section 1.1, including components and
+materials-only) and the appearance overrides (section 1.2); any other key is a load
+error. Use a `StaticObject` with `Passable = true` for scenery that must switch, be
+climbed or otherwise take part in the game. For the full draw order of all kinds, see
+AssetFormat section 3.6.
+
+## 13. Kind summary
 
 | Kind | Moves | Hurts | Special keys |
 | --- | --- | --- | --- |
@@ -910,6 +934,8 @@ can switch a sprite light source through its existing `Link`, independently of a
 | Device | No | No | Link, Conveyor*, ClipWhenOn, InitialState |
 | FlowZone | No | No | FlowDirection, FlowSpeed, Link |
 | LightingArea | No | No | Width, Height, Lighting, Link, InitialState |
+| BackgroundDecoration | No | No | Appearance keys only |
+| ForegroundDecoration | No | No | Appearance keys only |
 | DynamicObject | Physics | No | Patrol*, GravityAffected, InitialVelocity* |
 | ThrowableObject | Physics | Yes (thrown) | Gear, Damage, HitSpeed, ThrowSpeed |
 | DynamicHazard | Physics | Yes | Patrol*, hazard keys |

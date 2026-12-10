@@ -204,7 +204,8 @@ The live game state and the entity types that make it up.
 - **`World2D`** (runtime state in `World2D.cs`; `LoadAsync`, placement
   spawning and switch-link resolution in the partial `World2D.Loading.cs`)
   - holds everything that makes up the current game state: the
-  player, every other body in one generic `Objects` list, the background
+  player, every other body in one generic `Objects` list, the purely visual
+  decoration placements in a separate `Decorations` list, the background
   layer, the resolved color palette, the resolved material library
   (`Materials`), gravity, world dimensions, and which body the camera should
   follow. `World2D.LoadAsync` is the world loader: it reads a world's
@@ -251,7 +252,12 @@ The live game state and the entity types that make it up.
 	UpdateMotorForce` - see Physics below). Nothing here is player-specific -
 	all of these are ordinary capability interfaces any future body (e.g. a
 	climbing/hanging hazard) could implement the same way.
-  - `StaticObject2D` - solid, static terrain (platforms, walls, decoration).
+  - `StaticObject2D` - solid, static terrain (platforms, walls, scenery).
+  - `Decoration2D` (abstract) with `BackgroundDecoration2D` and `ForegroundDecoration2D` -
+    purely visual placements (`Kind = BackgroundDecoration`/`ForegroundDecoration`) kept in
+    `World2D.Decorations` instead of `Objects`, so physics and collision never see them.
+    `AnimationSystem` animates them, `LightingRenderer` collects their emitted light and
+    `WorldRenderer` draws them first or last among the world objects. They cannot be linked.
   - `TwoStateObject2D` - a `StaticObject2D` with an off/on state that swaps between
     two clips of its sprite (`Clip` / `ClipWhenOn`) via `SetState`; subclasses react in
     `OnStateChanged`. An optional timer (`OnSeconds`/`OffSeconds`) toggles it by itself:
@@ -331,7 +337,7 @@ The live game state and the entity types that make it up.
 	world variants alongside light-on and empty variants. Retained facing survives loose state changes.
 	Drop positioning centers the full world artwork rectangle; carried-only alignment padding is not reused.
 	`Drop` makes the item Dynamic and sets `IsAwaitingSeparation` to prevent immediate pickup.
-	Dropped items draw `DrawLayer.Behind`.
+	Dropped items keep the collectable draw rank (behind the player).
 	These world objects survive cached sub-world transitions. An equipped collectable with
 	thrust consumes resource while action is held; its use sound is queued once at activation.
 	`World2D.TryToggleLight` handles a fresh Action1 press for light-capable equipment.
@@ -350,13 +356,13 @@ The live game state and the entity types that make it up.
 	provide visual alignment, while `DrawInFront` poses determine its draw order. `AnimationSystem` animates
 	it and `WorldRenderer` draws it immediately before or after the player, without collision.
 	`Checkpoint`/`WorldEnd` typically set `EffectPersists = true` so their pickup
-	effect remains in the removed collectable's place as a permanent "already used"
-	marker, the same way a killed hazard can stay behind as remains (see
+	effect clip remains in the removed collectable's place as a permanent "already used"
+	marker: a passable `StaticObject2D` (see `InteractionHandler.SpawnEffect`), the same way a killed hazard can stay behind as remains (see
 	`IKillableBody.Defeat`: the killed hazard itself stays as harmless, passable remains; a
 	defeated kinematic hazard becomes Static and a defeated `DynamicHazard2D` keeps falling).
   - `EffectInstance2D` - a purely cosmetic, non-collidable body that plays a
-	short visual effect clip (a pickup fade, a kill "crumble") and then
-	either self-removes or persists as a permanent decorative marker. An
+	short visual effect clip (a pickup fade, a hurt flash) and then
+	self-removes. An
 	effect may follow a target body (the player's own effects always do),
 	staying at its clip's offset and optionally tinting the target.
   - **Capability interfaces** - behavior is selected by interface, never by concrete type; a
@@ -782,18 +788,20 @@ The live game state and the entity types that make it up.
   current viewport rect, so a world larger than the viewport doesn't do
   per-cell work for the off-screen portion every frame; physics, collision,
   and animation are unaffected by this and keep simulating every body
-  regardless of visibility. Game objects are drawn in two passes by `Body2D.DrawLayer`:
-  `Behind` bodies first (terrain, collectables, spent and dropped items), then `Normal` bodies
-  (movers, the player). Within each pass their `world.Objects` order is retained, so static
-  water cannot paint over a mover and a spent item cannot cover the player. The player's
+  regardless of visibility. World objects are drawn in one pass ordered by
+  `WorldRenderer.DrawRank`, derived purely from the object's type (back to front):
+  background decorations; static things (terrain, gates, switches, collectables, portals,
+  used markers, static hazards); kinematic objects and hazards; dynamic objects and hazards;
+  throwables; the player; effects; foreground decorations. Visible bodies from
+  `world.Decorations` and then `world.Objects` are sorted into per-rank buckets, so within a
+  rank list order is retained and `world.Objects` itself is never reordered. The player's
   attached equipment is drawn immediately before or after the player (`IsEquipmentInFront`).
   `Passable` only affects collision, not draw order.
   An optional per-world foreground layer (`World2D.ForegroundChars`/
   `ForegroundFore`/`ForegroundBack`, mirroring the background layer but empty
-  by default) is then drawn last, on top of every object regardless of
-  static/mover - purely visual decoration (prison bars, foliage overhang, ...)
-  meant to always read as in front of everything, without a full per-object
-  z-order system.
+  by default) is then drawn last, on top of every object including foreground
+  decorations - drawn static decoration (prison bars, foliage overhang, ...)
+  meant to always read as in front of everything.
 - **`Glyph`** - the final, fully-resolved output of the rendering pipeline: a
   single ASCII character plus its already-resolved foreground/background CSS
   colors, already positioned in pixel space (not world/cell coordinates) for
@@ -1085,10 +1093,9 @@ large jumps after e.g. a tab switch):
    adds 1 to `Player2D.Score`; `Ring` increments `Rings`, adds 5 to `Score` and, every
    `World2D.RingsPerLife` rings, resets `Rings` and adds a life; `Checkpoint`
    records `World2D.RespawnPoint`; `WorldEnd` sets `World2D.PendingTransition`
-   to `WorldEnd` for `GameLoop` to act on. Collectables (and hazards) with an
-   effect clip (e.g. a
-   collectable with `EffectPersists = true`) spawn their pickup effect as a
-   permanent marker in their place. `World2D.ApplyPendingRemovals`
+   to `WorldEnd` for `GameLoop` to act on. A collectable with `EffectPersists = true`
+   leaves its effect clip behind as a permanent passable static marker in its place;
+   other effect clips play as a self-removing effect. `World2D.ApplyPendingRemovals`
    (removes anything queued for removal - a picked-up collectable, a killed hazard, an expired
    effect - deferred from the systems above so nothing mutates the object
    list mid-iteration) likewise runs after every fixed step, not just once
@@ -1101,7 +1108,8 @@ large jumps after e.g. a tab switch):
    each `Reset()` the state they carry between frames (held-key edges,
    active hazard contacts, previous airborne state), so nothing from the
    previous world leaks into the new one.
-2. **Animation** - `AnimationSystem.Update` advances every body's animation
+2. **Animation** - `AnimationSystem.Update` advances every body's animation, decorations
+   included
    (by time, or by travel using the velocities and contacts the physics steps
    just produced) and ticks down any active effect's remaining lifetime. Runs
    once per real frame (using the frame's full elapsed time, not the fixed
@@ -1112,7 +1120,7 @@ large jumps after e.g. a tab switch):
    runs once per real frame, for the same reason as Animation above.
 4. **Render** - `WorldRenderer.BuildFrame` converts the current world and camera view into
    a flat glyph list - culled to the camera's current viewport rect (see Rendering above)
-   - in the same Behind / Normal / foreground draw order described under Rendering above.
+   - in the same background / ranked objects / foreground draw order described under Rendering above.
    `LightingRenderer.BuildFrame` collects visible area, gate-beam and sprite-light contributions.
    `GameLoop` records the world-glyph count and then appends the HUD's own glyphs (`UIRenderer.AddFrame`/`AddLabel`/`AddBar` for
    `_hudBox`/ `_hudText`/`_hudBar`) to that same list, so the HUD is always drawn last -

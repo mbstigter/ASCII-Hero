@@ -13,13 +13,17 @@ public sealed class OrnamentPlacementTests
     public async Task Colonnade_ContainsCenteredBandsAndMedallionsOnly(string worldName, string style)
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), worldName);
-        var ornaments = world.Objects.Where(body => body.Sprite.Name == "Ornament").ToArray();
+        var ornaments = world.Decorations.OfType<BackgroundDecoration2D>().Where(body => body.Sprite.Name == "Ornament").ToArray();
         Assert.HasCount(4, ornaments);
+        Assert.IsFalse(world.Objects.Any(body => body.Sprite.Name == "Ornament"));
         var ceiling = world.Objects.Single(body => body.Sprite.Name == "Floor" && body.Position.Equals(new Vector2D(29, 11)));
         var ground = world.Objects.Single(body => body.Sprite.Name == "Floor" && body.Position.Equals(new Vector2D(0, 24)));
-        var columns = world.Objects.Where(body => body.Sprite.Name == "Column" && body.IsPassable)
+        var columns = world.Decorations.OfType<BackgroundDecoration2D>().Where(body => body.Sprite.Name == "Column")
             .OrderBy(body => body.Position.X).ToArray();
         Assert.HasCount(3, columns);
+        Assert.IsFalse(world.Objects.Any(body => body.Sprite.Name is "Column" or "ColumnBase" or "ColumnCapital" && body.IsPassable));
+        Assert.HasCount(3, world.Decorations.OfType<BackgroundDecoration2D>().Where(body => body.Sprite.Name == "ColumnCapital"));
+        Assert.HasCount(3, world.Decorations.OfType<BackgroundDecoration2D>().Where(body => body.Sprite.Name == "ColumnBase"));
 
         for (var bay = 0; bay < 2; bay++)
         {

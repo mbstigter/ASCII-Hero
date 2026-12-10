@@ -138,6 +138,10 @@ public static class LightingRenderer
         var frame = new LightingContributions();
         var lightCells = new Dictionary<LightColor, Dictionary<(int X, int Y), double>>();
         var daylightCells = new Dictionary<(int X, int Y), double>();
+        foreach (var decoration in world.Decorations)
+        {
+            AddLight(decoration);
+        }
         foreach (var body in world.Objects)
         {
             if (body is LightingArea2D area)

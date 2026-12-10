@@ -455,9 +455,9 @@ public static class InteractionHandler
     /// <summary>
     /// Spawns a cosmetic <see cref="EffectInstance2D"/> at <paramref name="body"/>'s current
     /// position if it implements <see cref="IEffectTrigger"/> with a non-null clip name
-    /// configured; no-ops otherwise. When <paramref name="persists"/> is set, the effect remains as a
-    /// permanent decorative body after its clip finishes playing (used for a checkpoint's used marker)
-    /// instead of self-removing like an ordinary effect.
+    /// configured; no-ops otherwise. When <paramref name="persists"/> is set, the clip is instead
+    /// placed as a permanent passable <see cref="StaticObject2D"/> (e.g. a checkpoint's used marker),
+    /// which plays the clip like an effect would and then stays, drawn behind the player.
     /// </summary>
     private static void SpawnEffectIfConfigured(Body2D body, World2D world, bool persists = false)
     {
@@ -479,8 +479,17 @@ public static class InteractionHandler
     /// </summary>
     private static void SpawnEffect(Body2D body, string clipName, World2D world, bool persists = false, bool follow = false)
     {
+        if (persists)
+        {
+            var clip = body.Sprite.GetClip(clipName);
+            var marker = new StaticObject2D { IsPassable = true };
+            marker.Spawn(body.Sprite, clipName, clip.Reverse ? clip.DefaultFrame : 0, body.Position);
+            world.Objects.Add(marker);
+            return;
+        }
+
         var effect = new EffectInstance2D();
-        effect.Spawn(body.Sprite, clipName, body.Position, persists, followTarget: follow ? body : body as Player2D);
+        effect.Spawn(body.Sprite, clipName, body.Position, followTarget: follow ? body : body as Player2D);
         world.Objects.Add(effect);
     }
 }

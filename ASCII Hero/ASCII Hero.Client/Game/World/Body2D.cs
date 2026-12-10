@@ -48,19 +48,6 @@ public abstract class Body2D
     /// </summary>
     public MotionMode MotionMode { get; protected set; } = MotionMode.Dynamic;
 
-    private DrawLayer? _drawLayer;
-
-    /// <summary>
-    /// Which draw pass this body belongs to. Unless set explicitly, immovable (static and kinematic)
-    /// bodies are <see cref="World.DrawLayer.Behind"/> and dynamic ones <see cref="World.DrawLayer.Normal"/>,
-    /// so a body that changes mode keeps its look only if its type sets this explicitly.
-    /// </summary>
-    public DrawLayer DrawLayer
-    {
-        get => _drawLayer ?? (IsImmovable ? DrawLayer.Behind : DrawLayer.Normal);
-        set => _drawLayer = value;
-    }
-
     /// <summary>Current velocity in cells per second. Only meaningful for a body that moves (any mode but Static).</summary>
     public Vector2D Velocity { get; set; }
 

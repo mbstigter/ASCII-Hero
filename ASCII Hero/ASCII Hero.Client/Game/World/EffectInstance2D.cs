@@ -6,8 +6,9 @@ namespace ASCII_Hero.Client.Game.World;
 
 /// <summary>
 /// A purely cosmetic, non-collidable, non-physics body spawned to play a short visual effect clip
-/// (e.g. a collectable's pickup fade, a killed hazard's "crumble" clip) and then either self-remove
-/// or persist as a permanent decorative body. Implements none of <see cref="Physics.IPhysicsBody"/>,
+/// (e.g. a collectable's pickup fade, a player's hurt flash) and then self-remove. A collectable's
+/// persistent used marker is not an effect but a passable <see cref="StaticObject2D"/> (see
+/// <see cref="Physics.InteractionHandler"/>). Implements none of <see cref="Physics.IPhysicsBody"/>,
 /// <see cref="IHazardBody"/>, <see cref="ICollectableBody"/>, or <see cref="ICollectorBody"/>, which
 /// is what makes it automatically invisible to every positive-capability-filtered loop in
 /// <see cref="Physics.CollisionSystem"/> (moving bodies, hazards, collectables). It also always
@@ -58,17 +59,7 @@ public class EffectInstance2D : Body2D
         }
     }
 
-    /// <summary>
-    /// Whether this instance keeps existing/rendering (holding its clip's last frame) once its
-    /// lifetime timer reaches zero, instead of being removed from the world - used for a collectable's
-    /// permanent used marker. Defaults to false (an ordinary effect that plays once and vanishes).
-    /// </summary>
-    public bool PersistsAfterPlayback { get; set; }
-
-    /// <summary>
-    /// Whether this instance's lifetime has elapsed and, per <see cref="PersistsAfterPlayback"/>,
-    /// it should now be removed from the world.
-    /// </summary>
+    /// <summary>Whether this instance's lifetime has elapsed and it should now be removed from the world.</summary>
     public bool IsExpiredAndShouldBeRemoved { get; private set; }
 
     public EffectInstance2D()
@@ -82,12 +73,11 @@ public class EffectInstance2D : Body2D
     /// lifetime from the clip's own frame count/duration. With a <paramref name="followTarget"/>,
     /// the effect is positioned on that body (plus the clip's offset) instead, and keeps following it.
     /// </summary>
-    public void Spawn(SpriteAsset sprite, string clipName, Vector2D position, bool persistsAfterPlayback = false, Body2D? followTarget = null)
+    public void Spawn(SpriteAsset sprite, string clipName, Vector2D position, Body2D? followTarget = null)
     {
         var startClip = sprite.GetClip(clipName);
         SetFrame(sprite, clipName, startClip.Reverse ? startClip.DefaultFrame : 0);
         Position = position;
-        PersistsAfterPlayback = persistsAfterPlayback;
         FollowTarget = followTarget;
         Follow();
 
@@ -112,10 +102,8 @@ public class EffectInstance2D : Body2D
     }
 
     /// <summary>
-    /// Decrements this effect's remaining lifetime (and advances its tint blink timer). When it reaches zero: if
-    /// <see cref="PersistsAfterPlayback"/> is false, flags this instance for removal (see
-    /// <see cref="IsExpiredAndShouldBeRemoved"/>); if true, just stops decrementing and leaves the
-    /// body holding whatever frame its own animation last landed on. Does not duplicate
+    /// Decrements this effect's remaining lifetime (and advances its tint blink timer). When it reaches
+    /// zero, flags this instance for removal (see <see cref="IsExpiredAndShouldBeRemoved"/>). Does not duplicate
     /// <see cref="Body2D.AdvanceAnimation"/>'s frame-cycling, which keeps running unchanged via
     /// <see cref="AnimationSystem.Update"/>.
     /// </summary>
@@ -131,10 +119,7 @@ public class EffectInstance2D : Body2D
         if (_remainingSeconds <= 0)
         {
             _remainingSeconds = 0;
-            if (!PersistsAfterPlayback)
-            {
-                IsExpiredAndShouldBeRemoved = true;
-            }
+            IsExpiredAndShouldBeRemoved = true;
         }
     }
 }

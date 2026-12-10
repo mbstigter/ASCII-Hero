@@ -41,7 +41,6 @@ public sealed class IndustrialWorldTests
         Assert.AreEqual(industrialIndex + 3, names.IndexOf("Throwables"));
         var summary = await WorldCatalog.LoadAsync(provider, "IndustrialWorld");
         Assert.AreEqual("Industrial world", summary.Title);
-        Assert.AreEqual('S', summary.WorldBackdrop);
         var thumbnail = Assert.ContainsSingle(summary.ThumbnailFrames);
         summary.AdvanceThumbnailAnimation(1);
         Assert.AreSame(thumbnail, summary.CurrentThumbnailFrame);
@@ -85,7 +84,6 @@ public sealed class IndustrialWorldTests
         var provider = new DiskAssetFileProvider();
         var ancient = await World2D.LoadAsync(provider, "AncientWorld");
         var world = await World2D.LoadAsync(provider, "IndustrialWorld");
-        Assert.AreEqual('S', world.WorldBackdrop);
         Assert.AreEqual(ancient.WidthCells, world.WidthCells);
         Assert.AreEqual(ancient.HeightCells, world.HeightCells);
         Assert.AreEqual(ancient.Player.Position, world.Player.Position);
@@ -103,9 +101,10 @@ public sealed class IndustrialWorldTests
         string[] masonry = ["Floor", "Wall", "Column", "ColumnBase", "ColumnCapital", "AnchorVertical", "AnchorHorizontal", "Ornament"];
         string[] metal = ["Ladder", "Pipe", "Door", "Hatch"];
         string[] switches = ["Button", "Lever"];
+        var bodies = world.Objects.Concat(world.Decorations).ToArray();
         foreach (var asset in masonry.Concat(metal).Concat(switches))
         {
-            var items = world.Objects.Where(body => body.Sprite.Name == asset).ToArray();
+            var items = bodies.Where(body => body.Sprite.Name == asset).ToArray();
             Assert.IsNotEmpty(items, asset);
             foreach (var body in items)
             {
@@ -121,35 +120,37 @@ public sealed class IndustrialWorldTests
                 }
             }
         }
-        foreach (var source in ancient.Objects.Where(body => masonry.Concat(metal).Concat(switches).Contains(body.Sprite.Name)
+        foreach (var source in ancient.Objects.Concat(ancient.Decorations).Where(body => masonry.Concat(metal).Concat(switches).Contains(body.Sprite.Name)
             && !(body.Sprite.Name == "Ornament" && body.Clip.Name == "ancient_2")
             && !(body.Sprite.Name == "Floor" && (body.Position.X == 0 || body.Position.X == 78) && body.Position.Y == 24)))
         {
-            var match = world.Objects.Single(body => body.Sprite.Name == source.Sprite.Name && body.Position.Equals(source.Position));
+            var match = bodies.Single(body => body.Sprite.Name == source.Sprite.Name && body.Position.Equals(source.Position));
+            Assert.AreEqual(source.GetType(), match.GetType(), source.Sprite.Name);
             Assert.AreEqual(source.Size, match.Size, source.Sprite.Name);
             Assert.AreEqual(source.IsPassable, match.IsPassable, source.Sprite.Name);
             Assert.AreEqual(source.IsClimbable, match.IsClimbable, source.Sprite.Name);
             Assert.AreEqual(source.IsHangable, match.IsHangable, source.Sprite.Name);
         }
-        var backgroundColumns = world.Objects.Where(body => body.Sprite.Name == "Column" && body.IsPassable).ToArray();
+        var backgroundColumns = world.Decorations.OfType<BackgroundDecoration2D>().Where(body => body.Sprite.Name == "Column").ToArray();
         Assert.HasCount(3, backgroundColumns);
         Assert.IsTrue(backgroundColumns.All(body => body.Clip.Name == "industrial"));
+        Assert.IsFalse(world.Objects.Any(body => body.Sprite.Name is "Column" or "ColumnBase" or "ColumnCapital" or "Ornament" && body.IsPassable));
     }
 
     [TestMethod]
     public async Task IndustrialWorld_LinksAndKeyRemainFunctional()
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "IndustrialWorld");
-        var rope = world.Objects.OfType<Device2D>().Single(body => body.LinkName == "IndustrialRope");
-        var lever = world.Objects.OfType<Switch2D>().Single(body => body.LinkName == "IndustrialRope");
-        Assert.AreEqual(default, rope.ConveyorVelocity);
+        var chain = world.Objects.OfType<Device2D>().Single(body => body.LinkName == "IndustrialChain");
+        var lever = world.Objects.OfType<Switch2D>().Single(body => body.LinkName == "IndustrialChain");
+        Assert.AreEqual(default, chain.ConveyorVelocity);
         world.Player.Position = lever.Position;
         Assert.IsTrue(world.TryOperateSwitch());
         Assert.AreEqual("industrial_on", lever.Clip.Name);
-        Assert.AreEqual(rope.RunningConveyorVelocity, rope.ConveyorVelocity);
-        Assert.IsLessThan(0, rope.ConveyorVelocity.Y);
+        Assert.AreEqual(chain.RunningConveyorVelocity, chain.ConveyorVelocity);
+        Assert.IsLessThan(0, chain.ConveyorVelocity.Y);
         Assert.IsTrue(world.TryOperateSwitch());
-        Assert.AreEqual(default, rope.ConveyorVelocity);
+        Assert.AreEqual(default, chain.ConveyorVelocity);
 
         var button = world.Objects.OfType<Switch2D>().Single(body => body.LinkName == "IndustrialHatch");
         var hatch = Assert.ContainsSingle(button.Targets.OfType<Gate2D>());

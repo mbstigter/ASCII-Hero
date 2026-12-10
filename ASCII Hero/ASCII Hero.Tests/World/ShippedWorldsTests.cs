@@ -54,7 +54,6 @@ public sealed class ShippedWorldsTests
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), worldName);
 
         Assert.IsNotNull(world);
-        Assert.AreEqual(worldName == "MovingClimbables" ? 75 : 25, world.InterfaceBackdrop);
         foreach (var item in world.Objects.OfType<Collectable2D>())
         {
             var pickupSound = item.Type switch

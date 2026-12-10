@@ -21,7 +21,6 @@ public sealed class AmigaWorldTests
         Assert.Contains("Amiga", names);
         var summary = await WorldCatalog.LoadAsync(provider, "Amiga");
         Assert.AreEqual("Amiga", summary.Title);
-        Assert.AreEqual('H', summary.WorldBackdrop);
         var thumbnail = Assert.ContainsSingle(summary.ThumbnailFrames);
         Assert.AreEqual(16, thumbnail.Chars.GetLength(1));
         Assert.AreEqual(8, thumbnail.Chars.GetLength(0));
@@ -31,7 +30,6 @@ public sealed class AmigaWorldTests
         var world = await World2D.LoadAsync(provider, "Amiga");
         Assert.AreEqual(80, world.WidthCells);
         Assert.AreEqual(25, world.HeightCells);
-        Assert.AreEqual('H', world.WorldBackdrop);
         Assert.AreEqual("#244C9C", world.Palette.TryGetColor('H'));
         Assert.AreEqual(0.0, world.Gravity);
         Assert.AreEqual(0.0, world.Materials.Get("Air").Viscosity);

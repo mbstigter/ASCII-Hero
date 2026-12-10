@@ -21,7 +21,6 @@ public sealed class AtariWorldTests
         var world = await World2D.LoadAsync(provider, "Atari");
         Assert.AreEqual(80, world.WidthCells);
         Assert.AreEqual(25, world.HeightCells);
-        Assert.AreEqual('0', world.WorldBackdrop);
         Assert.AreEqual(0.0, world.Gravity);
         Assert.IsNull(world.Player.Sprite);
         var body = Assert.ContainsSingle(world.Objects);
@@ -161,11 +160,10 @@ public sealed class AtariWorldTests
     }
 
     [TestMethod]
-    public async Task Atari_ThumbnailIsStillSymmetricFujiWithLocalRainbowAndBackdrop()
+    public async Task Atari_ThumbnailIsStillSymmetricFujiWithLocalRainbow()
     {
         var summary = await WorldCatalog.LoadAsync(new DiskAssetFileProvider(), "Atari");
         Assert.AreEqual("Atari", summary.Title);
-        Assert.AreEqual('0', summary.WorldBackdrop);
         Assert.AreEqual("#101010", summary.Palette.TryGetColor('0'));
         var frame = Assert.ContainsSingle(summary.ThumbnailFrames);
         Assert.AreEqual(16, frame.Chars.GetLength(1));

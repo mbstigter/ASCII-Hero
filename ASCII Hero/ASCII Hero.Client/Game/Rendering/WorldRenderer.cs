@@ -17,6 +17,11 @@ public class WorldRenderer
     public double CellWidthPixels { get; set; } = RenderConstants.DefaultCellWidthPixels;
     public double CellHeightPixels { get; set; } = RenderConstants.DefaultCellHeightPixels;
 
+    private const int DrawRankCount = 8;
+
+    /// <summary>Per-frame visible bodies grouped by <see cref="DrawRank"/>, reused between frames.</summary>
+    private readonly List<Body2D>[] _rankBuckets = Enumerable.Range(0, DrawRankCount).Select(_ => new List<Body2D>()).ToArray();
+
     public List<Glyph> BuildFrame(World2D world, Camera camera, double viewportWidthCells, double viewportHeightCells)
     {
         var glyphs = new List<Glyph>();
@@ -28,61 +33,79 @@ public class WorldRenderer
         var viewRight = camera.Position.X + viewportWidthCells;
         var viewBottom = camera.Position.Y + viewportHeightCells;
 
-        // Draw every Behind body (terrain, water, platforms, collectables, spent items, ...) before any
-        // Normal one (the player, balls, hazards, ...), regardless of each one's order in world.Objects
-        // (itself just the placement grid's row-by-row scan order) - otherwise a static body
-        // placed later in the grid than a mover it overlaps (e.g. a passable body of water
-        // beneath balls dropped above it) would paint over that mover's glyphs every frame,
-        // even though Passable only ever affects collision, never draw order.
-        foreach (var body in world.Objects)
+        foreach (var bucket in _rankBuckets)
         {
-            if (body.DrawLayer != DrawLayer.Behind)
-            {
-                continue;
-            }
+            bucket.Clear();
+        }
 
-            // Skip any game object whose bounding box doesn't intersect the visible viewport at
-            // all, before touching its (possibly much larger) sprite frame grid - avoids doing
-            // per-cell work for objects that are nowhere near the camera.
-            if (body.Position.X + body.Size.X <= viewLeft || body.Position.X >= viewRight ||
-                body.Position.Y + body.Size.Y <= viewTop || body.Position.Y >= viewBottom)
-            {
-                continue;
-            }
-
-            AddGameObjectGlyphs(glyphs, body, world, camera);
+        foreach (var decoration in world.Decorations)
+        {
+            AddIfVisible(decoration);
         }
 
         foreach (var body in world.Objects)
         {
-            if (body.DrawLayer != DrawLayer.Normal)
-            {
-                continue;
-            }
+            AddIfVisible(body);
+        }
 
-            if (body.Position.X + body.Size.X <= viewLeft || body.Position.X >= viewRight ||
-                body.Position.Y + body.Size.Y <= viewTop || body.Position.Y >= viewBottom)
+        // One pass over the ranks; a later rank paints over an earlier one, and within a rank the
+        // list order (world.Decorations, then world.Objects) is kept.
+        foreach (var bucket in _rankBuckets)
+        {
+            foreach (var body in bucket)
             {
-                continue;
-            }
-
-            var attachedEquipment = (body as Player2D)?.UpdateAttachedEquipment();
-            var equipmentInFront = body is Player2D { IsEquipmentInFront: true };
-            if (attachedEquipment is not null && !equipmentInFront)
-            {
-                AddGameObjectGlyphs(glyphs, attachedEquipment, world, camera);
-            }
-            AddGameObjectGlyphs(glyphs, body, world, camera);
-            if (attachedEquipment is not null && equipmentInFront)
-            {
-                AddGameObjectGlyphs(glyphs, attachedEquipment, world, camera);
+                var attachedEquipment = (body as Player2D)?.UpdateAttachedEquipment();
+                var equipmentInFront = body is Player2D { IsEquipmentInFront: true };
+                if (attachedEquipment is not null && !equipmentInFront)
+                {
+                    AddGameObjectGlyphs(glyphs, attachedEquipment, world, camera);
+                }
+                AddGameObjectGlyphs(glyphs, body, world, camera);
+                if (attachedEquipment is not null && equipmentInFront)
+                {
+                    AddGameObjectGlyphs(glyphs, attachedEquipment, world, camera);
+                }
             }
         }
 
         AddForegroundGlyphs(glyphs, world, camera, viewportWidthCells, viewportHeightCells);
 
         return glyphs;
+
+        // Skips any object whose bounding box doesn't intersect the visible viewport at all, before
+        // touching its (possibly much larger) sprite frame grid.
+        void AddIfVisible(Body2D body)
+        {
+            if (body.Position.X + body.Size.X <= viewLeft || body.Position.X >= viewRight ||
+                body.Position.Y + body.Size.Y <= viewTop || body.Position.Y >= viewBottom)
+            {
+                return;
+            }
+
+            _rankBuckets[DrawRank(body)].Add(body);
+        }
     }
+
+    /// <summary>
+    /// The draw rank of a world object, derived purely from its type (a higher rank is drawn on top):
+    /// background decorations; static things (terrain, gates, switches, collectables, portals,
+    /// used markers, static hazards); kinematic objects and hazards; dynamic objects and hazards;
+    /// throwables (lying or flying); the player; effects; foreground decorations. A body that
+    /// changes mode (a dropped item, a defeated hazard) keeps its rank.
+    /// </summary>
+    internal static int DrawRank(Body2D body) => body switch
+    {
+        BackgroundDecoration2D => 0,
+        StaticObject2D or Collectable2D or Portal2D or LightingArea2D => 1,
+        KinematicObject2D => 2,
+        // Listed before DynamicObject2D, its base type.
+        ThrowableObject2D => 4,
+        DynamicObject2D => 3,
+        Player2D => 5,
+        EffectInstance2D => 6,
+        ForegroundDecoration2D => 7,
+        _ => throw new InvalidOperationException($"No draw rank for '{body.GetType().Name}'."),
+    };
 
     private void AddBackgroundGlyphs(List<Glyph> glyphs, World2D world, Camera camera, double viewportWidthCells, double viewportHeightCells)
     {
@@ -118,9 +141,9 @@ public class WorldRenderer
 
     /// <summary>
     /// Draws the optional foreground layer (see <see cref="World2D.ForegroundChars"/>) last, on
-    /// top of every static and non-static game object drawn above - so a world can place purely
-    /// visual decoration (prison bars, foliage overhang, ...) that always reads as being in front
-    /// of the player and everything else, without a full per-object z-order system. A world with
+    /// top of every world object including foreground decorations - drawn, static visual
+    /// decoration (prison bars, foliage overhang, ...) that always reads as being in front of the
+    /// player and everything else. A world with
     /// no foreground file simply has an all-empty grid here, so this draws nothing.
     /// </summary>
     private void AddForegroundGlyphs(List<Glyph> glyphs, World2D world, Camera camera, double viewportWidthCells, double viewportHeightCells)

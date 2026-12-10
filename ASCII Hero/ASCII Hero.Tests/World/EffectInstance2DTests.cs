@@ -28,7 +28,7 @@ public sealed class EffectInstance2DTests
     {
         var sprite = await LoadAsync("[Animation.fx]\nEffectDurationSeconds = 1.0\nOffsetX = 1\nOffsetY = -2");
         var target = new EffectInstance2D();
-        target.Spawn(sprite, "idle", new Vector2D(5, 5), persistsAfterPlayback: true);
+        target.Spawn(sprite, "idle", new Vector2D(5, 5));
         var effect = new EffectInstance2D();
 
         effect.Spawn(sprite, "fx", target.Position, followTarget: target);
