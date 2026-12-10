@@ -26,7 +26,7 @@ categories = [
 		'Insect/BlackAnt', 'Insect/FireAnt', 'Insect/Killerbee']),
 	('Plants & foliage', ['Plant', 'Flower', 'Grass', 'WallPlant']),
 	('Traps & weapons', ['Spike', 'Chainsaw', 'Laser']),
-	('Switches, gates, devices', ['Button', 'Lever', 'Door', 'Hatch', 'Portal', 'Fan', 'Conveyor', 'Light', 'Light/WallLamp']),
+	('Switches, gates, devices', ['Button', 'Lever', 'Door', 'Hatch', 'Portal', 'Fan', 'Conveyor', 'Light', 'Light/WallLamp', 'Light/CeilingLight']),
 	('Pickups & equipment', ['Diamond', 'Ring', 'Key', 'HealthPack', 'Light/Torch', 'Light/Flashlight', 'JetPack', 'JetFuel', 'LampOil', 'Battery']),
 	('Building blocks', ['Floor', 'Wall', 'Column', 'ColumnBase', 'ColumnCapital',
 		'AnchorHorizontal', 'AnchorVertical', 'Ornament']),

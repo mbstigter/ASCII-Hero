@@ -33,8 +33,9 @@ This page is a tour of what the engine lets you build. For exact syntax, see
   of times. Digits and letters provide 36 codes; additional symbols can extend this.
   Every placement shares its type's tuning. Give one instance its own code to make it
   special, for example a faster enemy.
-- **Tileable pieces.** Author one small unit and use `Span` (total length in cells) to
-  build platforms and walls of any length.
+- **Tileable pieces.** Use `Span` to repeat a small unit, optionally preserving fixed ends
+  and a matching light mask. A placement can also assemble reusable static sprite components
+  into one object; see [AssetFormat.md](AssetFormat.md#25-tileable-assets).
 - **Materials-only objects.** Declare a `Material`, `Width` and `Height` to get a solid block
   with no sprite files.
 - **Per-placement overrides.** Reuse one sprite with a different material, colors or glyph for

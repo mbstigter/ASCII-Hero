@@ -408,9 +408,8 @@ public abstract class Body2D
     /// non-animating object (a static shape variant) this is the only call needed. Animated
     /// objects can call this again later to switch frames/clips. When the sprite declares a
     /// <see cref="Assets.TileAxis"/> and <paramref name="span"/> (cells) is greater than 0, the
-    /// frame's authored unit is repeated along that axis to exactly that length first (see
-    /// <see cref="SpriteFrameTiler"/>), letting one small tileable unit build up an
-    /// arbitrary-length platform/wall.
+    /// frame is repeated along that axis to exactly that length, preserving optional fixed ends
+    /// (see <see cref="SpriteFrameTiler"/>).
     /// </summary>
     protected void SetFrame(SpriteAsset sprite, string clipName, int frameIndex = 0, int span = 0, bool? reverse = null)
     {
@@ -447,7 +446,7 @@ public abstract class Body2D
     {
         if (!string.Equals(Clip.Name, clipName, StringComparison.OrdinalIgnoreCase))
         {
-            SetFrame(Sprite, clipName, Sprite.GetClip(clipName).DefaultFrame);
+            SetFrame(Sprite, clipName, Sprite.GetClip(clipName).DefaultFrame, _span);
         }
     }
 
@@ -706,7 +705,7 @@ public abstract class Body2D
     /// </summary>
     private void ApplyFrame(SpriteFrame sourceFrame)
     {
-        Frame = SpriteFrameTiler.Tile(sourceFrame, Clip.TileAxis, _span);
+        Frame = SpriteFrameTiler.Tile(sourceFrame, Clip.TileAxis, _span, Clip.SectionLayout, Sprite.LightOffsetX, Sprite.LightOffsetY);
         CollisionFrame = GetCollisionFrame(Frame);
         Size = new Vector2D(Math.Max(Frame.Width, CollisionFrame.Width), Math.Max(Frame.Height, CollisionFrame.Height));
         var previousRects = _localCollisionRects;

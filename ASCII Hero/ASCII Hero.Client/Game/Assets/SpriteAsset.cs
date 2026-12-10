@@ -1,11 +1,9 @@
 namespace ASCII_Hero.Client.Game.Assets;
 
 /// <summary>
-/// Whether a sprite asset's art represents a single tileable unit that placements can repeat to
-/// build up an arbitrary-length platform/wall, instead of a single fixed shape. A
-/// <see cref="Horizontal"/> asset's unit (any width and height) repeats column-wise; a
-/// <see cref="Vertical"/> asset's unit repeats row-wise. A placement's <c>Span</c> sets the
-/// total length in cells.
+/// Whether a sprite clip repeats horizontally or vertically. Optional section lengths preserve
+/// fixed ends; otherwise the whole frame repeats. A placement's <c>Span</c> sets its total length
+/// in cells.
 /// </summary>
 public enum TileAxis
 {
@@ -13,6 +11,9 @@ public enum TileAxis
     Horizontal,
     Vertical,
 }
+
+/// <summary>Fixed artwork and optional light-mask end lengths along a clip's tile axis.</summary>
+public sealed record SpriteSectionLayout(int StartLength, int EndLength, int? LightStartLength = null, int? LightEndLength = null);
 
 /// <summary>
 /// How multi-frame clips advance through their frames over time. <see cref="Loop"/> cycles
@@ -144,6 +145,9 @@ public class SpriteClip
     /// variant that tile along different axes.
     /// </summary>
     public TileAxis TileAxis { get; init; } = TileAxis.None;
+
+    /// <summary>Optional fixed ends surrounding the repeatable part of this clip.</summary>
+    public SpriteSectionLayout? SectionLayout { get; init; }
 }
 
 /// <summary>

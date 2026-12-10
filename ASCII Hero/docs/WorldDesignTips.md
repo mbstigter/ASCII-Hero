@@ -131,6 +131,8 @@ Objects such as ropes, lasers and conveyors are built from a small unit that is 
 `Span = N`, the total length in cells (width for horizontal clips, height for vertical ones). A span
 that is not a multiple of the unit ends with a partial unit; for a clean end, pick a multiple.
 Check the selected clip's layout and artwork: some variants are fixed-size rather than repeatable.
+Sprites with fixed ends repeat only their middle; `Span` includes both ends. Reusable static
+components can also form one object with optional ends; see [AssetFormat.md](AssetFormat.md#25-tileable-assets).
 
 | Object | Clips | Unit along its length | Thickness |
 |---|---|---|---|

@@ -1,78 +1,100 @@
 namespace ASCII_Hero.Client.Game.Assets;
 
-/// <summary>
-/// Repeats a tileable sprite frame's grids along its declared <see cref="TileAxis"/> to build up
-/// an arbitrary-length platform/wall/beam from one small authored unit (any number of cells
-/// long). A <see cref="TileAxis.Horizontal"/> unit is repeated column-wise; a
-/// <see cref="TileAxis.Vertical"/> unit is repeated row-wise. The result is exactly the requested
-/// span in cells, so a span that isn't a whole multiple of the unit ends with a partial unit.
-/// </summary>
+/// <summary>Repeats a frame along its tile axis, optionally preserving fixed ends.</summary>
 public static class SpriteFrameTiler
 {
-    /// <summary>
-    /// Returns a new frame whose length along <paramref name="axis"/> is exactly
-    /// <paramref name="span"/> cells, filled by repeating the source frame's unit (cell
-    /// <c>i</c> copies unit cell <c>i % unitLength</c>). Returns the original frame unchanged when
-    /// the axis is <see cref="TileAxis.None"/> or span is 0 or less (no span set).
-    /// </summary>
-    public static SpriteFrame Tile(SpriteFrame frame, TileAxis axis, int span)
+    /// <summary>Builds a frame of the requested total span; zero leaves its authored length.</summary>
+    public static SpriteFrame Tile(SpriteFrame frame, TileAxis axis, int span,
+        SpriteSectionLayout? sections = null, int lightOffsetX = 0, int lightOffsetY = 0)
     {
-        if (axis == TileAxis.None || span <= 0)
+        if (axis is not (TileAxis.Horizontal or TileAxis.Vertical))
+        {
+            if (sections is not null)
+            {
+                throw new FormatException("Section lengths require a horizontal or vertical tile axis.");
+            }
+            return frame;
+        }
+
+        var horizontal = axis == TileAxis.Horizontal;
+        var sourceLength = horizontal ? frame.Width : frame.Height;
+        var targetLength = span > 0 ? span : sourceLength;
+        var start = sections?.StartLength ?? 0;
+        var end = sections?.EndLength ?? 0;
+        if (sections is not null || span > 0)
+        {
+            ValidateLengths(sourceLength, targetLength, start, end, "Artwork");
+        }
+
+        byte[,]? light = frame.Light;
+        if (sections is not null && light is not null && light.Length > 0)
+        {
+            var maskLength = light.GetLength(horizontal ? 1 : 0);
+            var offset = horizontal ? lightOffsetX : lightOffsetY;
+            var maskStart = (long?)sections.LightStartLength ?? (long)start - offset;
+            var maskEnd = (long?)sections.LightEndLength ?? (long)maskLength - (sourceLength - (long)end - offset);
+            var maskTarget = (long)maskLength + targetLength - sourceLength;
+            if (maskStart < 0 || maskEnd < 0 || maskStart > int.MaxValue || maskEnd > int.MaxValue ||
+                maskTarget < 0 || maskTarget > int.MaxValue)
+            {
+                throw new FormatException("Light section boundaries are outside the mask; specify valid [Light] StartLength and EndLength.");
+            }
+            ValidateLengths(maskLength, (int)maskTarget, (int)maskStart, (int)maskEnd, "Light mask");
+            if (targetLength != sourceLength)
+            {
+                light = Repeat(light, horizontal, (int)maskTarget, (int)maskStart, (int)maskEnd);
+            }
+        }
+
+        if (span <= 0)
         {
             return frame;
         }
 
-        return axis switch
+        return new SpriteFrame
         {
-            TileAxis.Horizontal => TileHorizontal(frame, span),
-            TileAxis.Vertical => TileVertical(frame, span),
-            _ => frame,
+            Chars = Repeat(frame.Chars, horizontal, targetLength, start, end),
+            Fore = Repeat(frame.Fore, horizontal, targetLength, start, end),
+            Back = Repeat(frame.Back, horizontal, targetLength, start, end),
+            Light = light,
         };
     }
 
-    private static SpriteFrame TileHorizontal(SpriteFrame frame, int width)
+    private static void ValidateLengths(int sourceLength, int targetLength, int start, int end, string layer)
     {
-        var unitWidth = frame.Width;
-        var height = frame.Height;
-
-        var chars = new char[height, width];
-        var fore = new char[height, width];
-        var back = new char[height, width];
-
-        for (var row = 0; row < height; row++)
+        if (start < 0 || end < 0 || (long)start + end >= sourceLength)
         {
-            for (var col = 0; col < width; col++)
-            {
-                var unitCol = col % unitWidth;
-                chars[row, col] = frame.Chars[row, unitCol];
-                fore[row, col] = frame.Fore[row, unitCol];
-                back[row, col] = frame.Back[row, unitCol];
-            }
+            throw new FormatException($"{layer} section lengths must leave at least one source middle cell.");
         }
-
-        return new SpriteFrame { Chars = chars, Fore = fore, Back = back, Light = frame.Light };
+        if ((long)start + end >= targetLength)
+        {
+            throw new FormatException($"{layer} span must leave at least one middle cell after its fixed ends.");
+        }
     }
 
-    private static SpriteFrame TileVertical(SpriteFrame frame, int height)
+    private static T[,] Repeat<T>(T[,] source, bool horizontal, int targetLength, int start, int end)
     {
-        var unitHeight = frame.Height;
-        var width = frame.Width;
-
-        var chars = new char[height, width];
-        var fore = new char[height, width];
-        var back = new char[height, width];
-
-        for (var row = 0; row < height; row++)
+        var sourceLength = source.GetLength(horizontal ? 1 : 0);
+        var crossLength = source.GetLength(horizontal ? 0 : 1);
+        var result = horizontal ? new T[crossLength, targetLength] : new T[targetLength, crossLength];
+        var middleLength = sourceLength - start - end;
+        for (var position = 0; position < targetLength; position++)
         {
-            var unitRow = row % unitHeight;
-            for (var col = 0; col < width; col++)
+            var sourcePosition = position < start ? position
+                : position >= targetLength - end ? sourceLength - (targetLength - position)
+                : start + (position - start) % middleLength;
+            for (var cross = 0; cross < crossLength; cross++)
             {
-                chars[row, col] = frame.Chars[unitRow, col];
-                fore[row, col] = frame.Fore[unitRow, col];
-                back[row, col] = frame.Back[unitRow, col];
+                if (horizontal)
+                {
+                    result[cross, position] = source[cross, sourcePosition];
+                }
+                else
+                {
+                    result[position, cross] = source[sourcePosition, cross];
+                }
             }
         }
-
-        return new SpriteFrame { Chars = chars, Fore = fore, Back = back, Light = frame.Light };
+        return result;
     }
 }

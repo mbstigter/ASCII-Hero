@@ -171,9 +171,16 @@ palettes, materials) from disk/HTTP into in-memory game objects.
   holds a reference to its `SpriteAsset` plus its currently-active clip/frame
   index rather than copying frame data, so many placements of the same asset
   (e.g. many identical platform tiles) share the one loaded `SpriteAsset`.
-- **`SpriteFrameTiler`** - repeats a tileable frame's authored unit along its
-  declared axis (horizontal or vertical) to fill a placement's `Span` (cells)
-  exactly, cutting the last unit short when needed, at spawn time.
+- **`SpriteFrameTiler`** - repeats a tileable frame along its declared axis to
+  fill a placement's `Span` exactly. Optional section lengths preserve fixed
+  ends and repeat the middle of the artwork and independently sized light mask;
+  ordinary tiling leaves the mask anchored. The same rules apply at spawn, on
+  animation frame changes, and to gate closed-collision frames.
+- **`SpriteComponentComposer`** - combines a static middle clip and optional
+  start/end clips into one sectioned sprite, normalizing each source's empty and
+  material markers. `World2D.LoadAsync` collects all component clips in its asset
+  cache and shares the composed asset among placements of the same section; the
+  tiler then sizes the result and normal body/render/collision rules apply.
 - **`SyntheticSpriteFactory`** - builds a one-clip, one-frame `SpriteAsset` in
   memory from a material name/glyph/width/height, for "materials-only" world
   objects (see docs/AssetFormat.md §3.4) that name a `Material`+`Width`+

@@ -259,6 +259,7 @@ public partial class World2D
         // Materials-only sections get a synthesized asset, shared between placements with the
         // same material, glyph and size.
         var syntheticSpriteCache = new Dictionary<(string Material, char Glyph, int Width, int Height), SpriteAsset>();
+        var componentSpriteCache = new Dictionary<string, SpriteAsset>(StringComparer.OrdinalIgnoreCase);
 
         for (var row = 0; row < height; row++)
         {
@@ -279,7 +280,7 @@ public partial class World2D
                 }
 
                 var section = new ObjectSection(objectsIni.Section(sectionName), sectionName, displayName);
-                SpawnPlacement(world, section, new Vector2D(col, row), spriteCache, syntheticSpriteCache);
+                SpawnPlacement(world, section, new Vector2D(col, row), spriteCache, syntheticSpriteCache, componentSpriteCache);
             }
         }
 
@@ -344,9 +345,20 @@ public partial class World2D
     {
         var clipNamesByAsset = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
 
+        void AddClip(string asset, string clip)
+        {
+            if (!clipNamesByAsset.TryGetValue(asset, out var clips))
+            {
+                clips = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                clipNamesByAsset[asset] = clips;
+            }
+            clips.Add(clip);
+        }
+
         foreach (var sectionName in objectsIni.Section("ObjectCodes").Values.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var section = new ObjectSection(objectsIni.Section(sectionName), sectionName, worldName);
+            ValidateComponents(section);
             if (section.Text("Kind") == "LightingArea")
             {
                 continue;
@@ -362,22 +374,66 @@ public partial class World2D
                 continue;
             }
 
-            if (!clipNamesByAsset.TryGetValue(assetName, out var clipNames))
-            {
-                clipNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                clipNamesByAsset[assetName] = clipNames;
-            }
-
-            clipNames.Add(section.Text("Clip") ?? (OffIsHidden(section) ? section.Text("ClipWhenOn")! : DefaultClipName));
+            AddClip(assetName, section.Text("Clip") ?? (OffIsHidden(section) ? section.Text("ClipWhenOn")! : DefaultClipName));
             if (section.Text("ClipWhenOn") is { } onClipName)
             {
-                clipNames.Add(onClipName);
+                AddClip(assetName, onClipName);
             }
 
-            clipNames.UnionWith(EffectClips.Read(section).Names);
+            foreach (var effectClip in EffectClips.Read(section).Names)
+            {
+                AddClip(assetName, effectClip);
+            }
+            foreach (var prefix in new[] { "Start", "End" })
+            {
+                if (section.Text(prefix + "Asset") is { } componentAsset)
+                {
+                    AddClip(componentAsset, section.Text(prefix + "Clip") ?? DefaultClipName);
+                }
+            }
         }
 
         return clipNamesByAsset;
+    }
+
+    private static bool HasComponents(ObjectSection section) =>
+        section.Values.ContainsKey("StartAsset") || section.Values.ContainsKey("StartClip") ||
+        section.Values.ContainsKey("EndAsset") || section.Values.ContainsKey("EndClip");
+
+    private static void ValidateComponents(ObjectSection section)
+    {
+        if (!HasComponents(section)) return;
+        if (section.Text("Kind") is not ("StaticObject" or "DynamicObject" or "KinematicObject"))
+        {
+            throw section.Error("uses sprite components but is not a StaticObject, DynamicObject or KinematicObject");
+        }
+        foreach (var key in new[] { "Asset", "Clip", "StartAsset", "StartClip", "EndAsset", "EndClip" })
+        {
+            if (section.Values.ContainsKey(key) && section.Text(key) is null)
+            {
+                throw section.Error($"has an empty '{key}'");
+            }
+        }
+        if (section.Text("Asset") is null)
+        {
+            throw section.Error("requires 'Asset' as the middle sprite when using components");
+        }
+        foreach (var prefix in new[] { "Start", "End" })
+        {
+            if (section.Text(prefix + "Clip") is not null && section.Text(prefix + "Asset") is null)
+            {
+                throw section.Error($"requires '{prefix}Asset' with '{prefix}Clip'");
+            }
+        }
+        foreach (var key in new[] { "ClipWhenOn", "InitialState", "OnSeconds", "OffSeconds", "EffectPersists",
+            "EffectClip", "HurtEffectClip", "CheckpointReachedEffectClip", "WorldEndReachedEffectClip",
+            "DiedEffectClip", "HealedEffectClip", "PortalEnteredEffectClip", "PortalArrivedEffectClip" })
+        {
+            if (section.Values.ContainsKey(key))
+            {
+                throw section.Error($"cannot combine sprite components with '{key}'");
+            }
+        }
     }
 
     /// <summary>
@@ -390,12 +446,33 @@ public partial class World2D
         World2D world,
         ObjectSection section,
         Dictionary<string, SpriteAsset> spriteCache,
-        Dictionary<(string Material, char Glyph, int Width, int Height), SpriteAsset> syntheticSpriteCache)
+        Dictionary<(string Material, char Glyph, int Width, int Height), SpriteAsset> syntheticSpriteCache,
+        Dictionary<string, SpriteAsset> componentSpriteCache)
     {
         if (section.Text("Asset") is { } assetName)
         {
             var sprite = spriteCache[assetName];
             var clipName = section.Text("Clip") ?? (OffIsHidden(section) ? section.Text("ClipWhenOn")! : DefaultClipName);
+            if (HasComponents(section))
+            {
+                if (!componentSpriteCache.TryGetValue(section.Name, out var composite))
+                {
+                    (SpriteAsset Asset, string ClipName)? Component(string prefix) =>
+                        section.Text(prefix + "Asset") is { } name
+                            ? (spriteCache[name], section.Text(prefix + "Clip") ?? DefaultClipName)
+                            : null;
+                    try
+                    {
+                        composite = SpriteComponentComposer.Compose(sprite, clipName, Component("Start"), Component("End"));
+                    }
+                    catch (FormatException error)
+                    {
+                        throw section.Error(error.Message);
+                    }
+                    componentSpriteCache[section.Name] = composite;
+                }
+                return (composite, clipName, 0, EffectClips.None);
+            }
             return (sprite, clipName, sprite.GetClip(clipName).DefaultFrame, EffectClips.Read(section));
         }
 
@@ -426,6 +503,27 @@ public partial class World2D
         return (syntheticSprite, DefaultClipName, 0, EffectClips.None);
     }
 
+    private static void ValidateSectionedClips(ObjectSection section, SpriteAsset sprite, string clipName, int span)
+    {
+        var names = new[] { clipName, section.Text("ClipWhenOn") }.OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (var clip in names.Select(sprite.GetClip).Where(clip => clip.SectionLayout is not null))
+        {
+            foreach (var frame in clip.Frames)
+            {
+                try
+                {
+                    SpriteFrameTiler.Tile(frame, clip.TileAxis, span, clip.SectionLayout,
+                        lightOffsetX: sprite.LightOffsetX, lightOffsetY: sprite.LightOffsetY);
+                }
+                catch (FormatException error)
+                {
+                    throw section.Error($"has invalid sectioned clip '{clip.Name}': {error.Message}");
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// Spawns one object placement: builds the body for its <c>Kind</c>, applies the settings
     /// every body shares (passability, climbing, conveyor, sound, colors, material) and adds it to
@@ -436,7 +534,8 @@ public partial class World2D
         ObjectSection section,
         Vector2D position,
         Dictionary<string, SpriteAsset> spriteCache,
-        Dictionary<(string Material, char Glyph, int Width, int Height), SpriteAsset> syntheticSpriteCache)
+        Dictionary<(string Material, char Glyph, int Width, int Height), SpriteAsset> syntheticSpriteCache,
+        Dictionary<string, SpriteAsset> componentSpriteCache)
     {
         var kind = section.Required("Kind");
         if (kind == "LightingArea")
@@ -553,7 +652,8 @@ public partial class World2D
             lightColor = parsedColor;
         }
         var span = section.PositiveInt("Span") ?? 0;
-        var (sprite, clipName, frameIndex, effects) = ResolveSprite(world, section, spriteCache, syntheticSpriteCache);
+        var (sprite, clipName, frameIndex, effects) = ResolveSprite(world, section, spriteCache, syntheticSpriteCache, componentSpriteCache);
+        ValidateSectionedClips(section, sprite, clipName, span);
         var collectableTypeText = section.Text("Type");
         RequireSoundKind("UseSound", kind == "ThrowableObject" ||
             (kind == "Collectable" && (sprite.Thrust is not null || sprite.Healing is not null || sprite.LightSource is not null

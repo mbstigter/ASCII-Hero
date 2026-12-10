@@ -355,6 +355,14 @@ capture the "why" behind a decision without needing a lengthy narrative.
 - **Tileable placements set their length with `Span` (cells), not a repeat
   count.** The authored unit may be any number of cells long; the unit is
   repeated to fill the span exactly, cutting the last unit short when needed.
+  Optional fixed ends preserve their artwork and repeat only the middle; their
+  independently sized light masks can have their own fixed ends. Ordinary
+  tileable sprites retain their single anchored light mask.
+- **A placement may assemble reusable static sprite components into one body.**
+  The middle supplies its tile axis, material and color defaults; optional ends
+  supply artwork and per-cell colors. Sources keep their own empty/material
+  character meanings. Components must match across the axis and have no animation,
+  light masks, capabilities or effects; use separate bodies for distinct physics.
 - **The color palette is 36 codes** (`0`-`9`, `A`-`Z`).
 - **Variants of one kind of sprite may be grouped in a shared subfolder**
   (`Asset = Group/Variant` reads `Sprites/Group/Variant/`). Each variant stays
@@ -847,8 +855,10 @@ capture the "why" behind a decision without needing a lengthy narrative.
   positions all masks; there are no per-clip offsets. Placement `DimLight` removes a
   finite percentage (0-100, default 0) from every mask cell at rendering time, preserving
   shared assets and fractional strengths; 100 disables sprite light. It follows carried
-  equipment but does not scale generated gate beams or areas. Span repeats artwork, not the mask. Fixed and moving lights share the same path; devices reuse existing
-  switch links and state clips. Lights brighten beyond daylight and deliberately ignore walls.
+  equipment but does not scale generated gate beams or areas. Ordinary tiling leaves masks
+  anchored; fixed-end tiling repeats their middle. Fixed and moving lights share the same
+  path; devices reuse existing switch links and state clips. Lights brighten beyond daylight
+  and deliberately ignore walls.
 
 - **Interface colors live in `Global/InterfaceColors.ini`, separate from the
   world/sprite `ColorPalette.ini`.** Named tint sections (green/amber/red/blue/white,

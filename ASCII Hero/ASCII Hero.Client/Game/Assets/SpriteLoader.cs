@@ -43,6 +43,10 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         var emptyChar = IniValueParser.ParseEmptyChar(settings.TryGetValue("Layout", "EmptyChar"));
         var materialChar = IniValueParser.ParseOptionalChar(settings.TryGetValue("Layout", "MaterialChar"));
         var tileAxis = ParseTileAxis(settings.TryGetValue("Layout", "TileAxis"));
+        var lightOffsetX = ParseLightOffset(settings, assetName, "OffsetX");
+        var lightOffsetY = ParseLightOffset(settings, assetName, "OffsetY");
+        var lightStart = ParseSectionLength(settings, assetName, "Light", "StartLength");
+        var lightEnd = ParseSectionLength(settings, assetName, "Light", "EndLength");
         var defaultForeColor = IniValueParser.ParseColorCode(settings.TryGetValue("Colors", "DefaultForegroundColor"));
         var defaultBackColor = IniValueParser.ParseBackColorCode(settings.TryGetValue("Colors", "DefaultBackgroundColor"));
         var defaultMaterial = settings.TryGetValue("Physics", "DefaultMaterial");
@@ -235,6 +239,21 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
             var clipTileAxis = settings.Section($"Layout.{clipName}").TryGetValue("TileAxis", out var clipTileAxisText)
                 ? ParseTileAxis(clipTileAxisText)
                 : tileAxis;
+            var start = ParseSectionLength(settings, assetName, $"Layout.{clipName}", "StartLength")
+                ?? ParseSectionLength(settings, assetName, "Layout", "StartLength");
+            var end = ParseSectionLength(settings, assetName, $"Layout.{clipName}", "EndLength")
+                ?? ParseSectionLength(settings, assetName, "Layout", "EndLength");
+            var sections = start is not null || end is not null
+                ? new SpriteSectionLayout(start ?? 0, end ?? 0, lightStart, lightEnd)
+                : null;
+            if (sections is not null && clipTileAxis is not (TileAxis.Horizontal or TileAxis.Vertical))
+            {
+                throw new FormatException($"Sprite '{assetName}/{clipName}' section lengths require a horizontal or vertical TileAxis.");
+            }
+            if (sections is null && (lightStart is not null || lightEnd is not null))
+            {
+                throw new FormatException($"Sprite '{assetName}/{clipName}' light section lengths require artwork section lengths.");
+            }
 
             var clipFolder = ResolveClipFolder(folder, clipName, clipFolders);
             var clipMaterial = settings.TryGetValue($"Physics.{clipName}", "DefaultMaterial");
@@ -245,8 +264,22 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
 
             clips[clipName] = await LoadClipAsync(
                 clipFolder, assetName, clipName, emptyChar,
-                frameDurationSeconds, animationMode, clipDefaultFrame, effectDurationSeconds, clipTileAxis, effectSettings, clipMaterial,
+                frameDurationSeconds, animationMode, clipDefaultFrame, effectDurationSeconds, clipTileAxis, sections, effectSettings, clipMaterial,
                 requireCharacters: requiredPlayerArtwork.Contains(clipName));
+            if (sections is not null)
+            {
+                foreach (var frame in clips[clipName].Frames)
+                {
+                    try
+                    {
+                        SpriteFrameTiler.Tile(frame, clipTileAxis, 0, sections, lightOffsetX, lightOffsetY);
+                    }
+                    catch (FormatException error)
+                    {
+                        throw new FormatException($"Sprite '{assetName}/{clipName}': {error.Message}", error);
+                    }
+                }
+            }
         }
 
         return new SpriteAsset
@@ -260,8 +293,8 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
             Healing = healing,
             Thrust = thrust,
             LightSource = lightSource,
-            LightOffsetX = ParseLightOffset(settings, assetName, "OffsetX"),
-            LightOffsetY = ParseLightOffset(settings, assetName, "OffsetY"),
+            LightOffsetX = lightOffsetX,
+            LightOffsetY = lightOffsetY,
             Poses = poses,
             DefaultPose = defaultPose,
             PoseSounds = new Dictionary<string, string>(
@@ -314,6 +347,18 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         return facings;
     }
 
+    private static int? ParseSectionLength(IniDocument settings, string assetName, string section, string key)
+    {
+        var text = settings.TryGetValue(section, key);
+        if (text is null)
+        {
+            return null;
+        }
+        return IniValueParser.TryParseInt(text, out var value) && value >= 0
+            ? value
+            : throw new FormatException($"Sprite '{assetName}' [{section}] {key} must be a non-negative whole number, not '{text}'.");
+    }
+
     private static int ParseLightOffset(IniDocument settings, string assetName, string key)
     {
         var text = settings.TryGetValue("Light", key);
@@ -336,6 +381,7 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         int? defaultFrame,
         double? effectDurationSeconds,
         TileAxis tileAxis,
+        SpriteSectionLayout? sections,
         SpriteClip effectSettings,
         string? defaultMaterial,
         bool requireCharacters)
@@ -393,6 +439,7 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
             DefaultFrame = defaultFrame ?? (effectSettings.Reverse ? frames.Count - 1 : 0),
             EffectDurationSeconds = effectDurationSeconds,
             TileAxis = tileAxis,
+            SectionLayout = sections,
             EffectOffsetX = effectSettings.EffectOffsetX,
             EffectOffsetY = effectSettings.EffectOffsetY,
             TintColor = effectSettings.TintColor,

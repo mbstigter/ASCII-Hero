@@ -35,6 +35,11 @@ Clip = default               ; default: "default"
 Span = 8                     ; (optional) tiles a tileable asset to this many cells
 ```
 
+For `StaticObject`, `DynamicObject` and `KinematicObject`, optional `StartAsset` /
+`StartClip` and `EndAsset` / `EndClip` assemble fixed ends around the `Asset` / `Clip`
+repeatable middle. The total `Span` includes the ends. Component constraints and
+single-sprite fixed ends are described in [AssetFormat.md](AssetFormat.md#25-tileable-assets).
+
 Materials-only: a solid block with no sprite files.
 
 ```ini

@@ -214,8 +214,9 @@ OffsetY = -2
 ```
 
 Both offsets are whole world cells, defaulting to zero, relative to the artwork's
-anchor. There are no per-clip or placement overrides. `Span` repeats artwork only;
-a light mask stays anchored once to the object rather than repeating with the tiles.
+anchor. There are no per-clip or placement overrides. For ordinary tiling, `Span`
+repeats artwork only and the light mask stays anchored once. A sprite with fixed
+ends can instead repeat its light mask's middle together with its artwork (see §2.5).
 Light masks work on fixed, moving and attached sprites, but not UI icons or thumbnails.
 Their strength proportionally removes local area darkness and adds a restrained glow, white by default:
 full strength removes all darkness and adds 50% white brightening, including in daylight.
@@ -503,14 +504,40 @@ TileAxis = Horizontal
 TileAxis = Vertical
 ```
 
-Tiling happens once, in memory, at spawn time — it repeats the authored unit's
-characters/foregroundcolors/backgroundcolors grids (and the resolved material
-grid) to produce a
-normal, full-size frame that is otherwise indistinguishable from one that had
-been hand-authored at that exact size. Collision shape derivation, rendering,
-and every other consumer of a loaded frame
-work identically either way; only the small authored asset files on disk and
-the loading step differ.
+Tiling assembles each displayed frame in memory, at spawn and when animation advances.
+It repeats the authored character and color grids to produce a normal full-size frame.
+Collision shape derivation, rendering, and other frame consumers work identically
+whether that frame was assembled or hand-authored.
+
+#### Fixed ends
+
+Optionally declare fixed ends around a repeatable middle in the same sprite:
+
+```ini
+[Layout]
+TileAxis = Horizontal
+StartLength = 1
+EndLength = 1
+```
+
+For artwork `[abc]`, the ends are `[` and `]` and the repeating unit is `abc`.
+With `Span = 9` the result is `[abcabca]`. For vertical tiling, start and end
+mean top and bottom, measured in rows instead of columns. Either length can be
+omitted (zero); specifying either key enables fixed-end assembly. Lengths must be
+non-negative whole numbers, a tile axis must be declared, and every frame must
+leave at least one middle cell. `Span` is the finished total size, including ends;
+it must leave at least one middle cell. Omitting it uses the authored frame as is.
+The keys can also be overridden per clip in `[Layout.{clipName}]`.
+
+For fixed-end sprites, the light mask grows or shrinks by the same number of
+cells as the artwork, preserving its own ends and repeating its own middle.
+By default, the artwork's section boundaries are mapped onto the mask using the
+axis offset. If the light's boundaries differ, specify either or both lengths in
+`[Light] StartLength` and `EndLength`; they count mask cells, including overhang.
+These settings apply to all clips of the asset. A mask's source and resulting
+length must each leave at least one middle cell, and derived boundaries must lie
+within the mask; invalid layouts fail loading. A blank light frame remains unlit.
+Existing sprites without fixed-end keys keep the ordinary anchored-mask behavior.
 
 For example, a platform asset would use `TileAxis = Horizontal` and a wall
 asset `TileAxis = Vertical`.
@@ -1005,7 +1032,7 @@ The table below summarizes what each style supports:
 | Glyph source | Sprite's authored characters | Material's `Character` |
 | Color source | Sprite defaults, then `Material` override, then world default | Material's `ForegroundColor`/`BackgroundColor` |
 | `Material` key's role | Optional override of the spawned material | Required - names the object's only material |
-| Best for | Animated/detailed/multi-material objects | Simple solid slabs (platforms, blocks) of one material |
+| Best for | Animated or visually detailed objects | Simple solid slabs (platforms, blocks) of one material |
 
 Each `[ObjectCodes]` entry maps a placement code to a section name, which in turn
 specifies which sprite asset/clip to spawn and any additional per-type properties.
@@ -1034,11 +1061,11 @@ asset-level concern rather than something every placement needs to repeat.
 An optional `Span` key sets the total length, in cells, of a tileable asset
 (see §2.5, `TileAxis`) along its declared axis for this placed instance: width
 for a horizontal asset, height for a vertical one. The authored unit is repeated
-to fill it; when the span is not a whole multiple of the unit, the last unit is
-cut off. Omitting `Span` uses the unit exactly as authored. It has no effect on
-non-tileable assets. This lets one small authored unit produce
-platforms/walls of whatever length each placement actually needs, without
-hand-authoring a separate asset per length:
+to fill it; for fixed-end sprites, only the middle repeats. When the span is not
+a whole multiple of the unit, the last repetition is cut off. Omitting `Span`
+uses the authored length. It has no effect on non-tileable assets. This lets one
+small authored unit produce platforms/walls of whatever length each placement
+actually needs, without hand-authoring a separate asset per length:
 
 ```ini
 [Platform]
@@ -1053,6 +1080,41 @@ Clip = default
 Kind = StaticObject
 Span = 6
 ```
+
+#### Assembling reusable sprite components
+
+A placement can instead surround a tileable middle asset with one or two
+separately authored fixed ends:
+
+```ini
+[Support]
+Kind = StaticObject
+Asset = Shaft
+Clip = decorative
+StartAsset = Capital
+StartClip = decorative
+EndAsset = Base
+EndClip = decorative
+Span = 12
+```
+
+`Asset`/`Clip` select the middle and its `TileAxis`; `StartAsset` and `EndAsset`
+are optional. Their corresponding clip keys default to `default`. Start means
+left or top, end means right or bottom. All pieces must have the same height
+for horizontal tiling, or the same width for vertical tiling. The placement
+anchor is the top-left of the finished object. `Span` includes the ends and must
+leave at least one middle cell; when omitted, the middle appears once. Individual
+pieces can still be placed separately.
+
+The result is one body. Its material is the placement's `Material`, or the middle
+clip's or asset's default, in that order. The middle asset supplies default colors;
+per-cell colors on each piece are preserved. End assets' defaults do not apply.
+Each component's empty and material placeholder characters retain their meaning.
+The selected component clips must be static and have no light masks, effects,
+section layouts, poses or capabilities. A non-animated multi-frame clip uses its
+`DefaultFrame`. Component assembly supports `StaticObject`, `DynamicObject` and
+`KinematicObject`, without effect or two-state settings. Use separate placements
+when pieces need different materials or behavior.
 
 A `Kind` value of `DynamicObject` marks a placement as a body that moves
 under its own velocity and forces (a `DynamicObject2D`, e.g. a bouncing ball).

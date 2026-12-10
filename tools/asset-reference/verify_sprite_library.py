@@ -58,7 +58,7 @@ def verify_mask_validation():
 
 def verify_authored_lights(page, rows, sprite_folder):
 	palette = read_ini('ColorPalette.ini')['Colors']
-	for asset in ['Light', 'Light/Torch', 'Light/WallLamp', 'Light/Flashlight']:
+	for asset in ['Light', 'Light/Torch', 'Light/WallLamp', 'Light/Flashlight', 'Light/CeilingLight']:
 		row = next(row for row in rows if row['asset'] == asset)
 		folder = sprite_folder / Path(asset)
 		stem = folder.name
