@@ -174,10 +174,10 @@ public sealed class GateAnimationTests
             Assert.AreEqual(steel.Restitution, gate.Restitution);
             Assert.AreEqual(steel.Hardness, gate.Hardness);
         }
-        }
+    }
 
-        [TestMethod]
-        [DataRow("Door", "DoorMove")]
+    [TestMethod]
+    [DataRow("Door", "DoorMove")]
     [DataRow("Hatch", "HatchMove")]
     public async Task GateSound_MatchesFullMovementDuration(string asset, string soundName)
     {

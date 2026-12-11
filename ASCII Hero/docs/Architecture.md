@@ -210,7 +210,8 @@ core's own force/collision/medium math.
   designate a different body (e.g. a dynamic object) as the camera target;
   see [AssetFormat.md](AssetFormat.md).
 - Camera scrolling uses a "dead zone": the camera only moves once its target
-  approaches within a margin of the current viewport's edge, rather than
+  approaches within a margin of the current viewport's edge (separate horizontal and
+  vertical margins, set game-wide in `Global/Settings.ini`), rather than
   re-centering on every frame of target movement.
 - The camera's position is always clamped to the world's own bounds, so it
   never reveals space beyond the world and a target near a world edge can

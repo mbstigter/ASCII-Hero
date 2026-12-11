@@ -149,6 +149,9 @@ public partial class World2D
     /// <summary>See <see cref="BackgroundForeColors"/>, for <see cref="ForegroundChars"/> instead.</summary>
     public string?[,] ForegroundBackColors { get; private set; } = new string?[0, 0];
 
+    /// <summary>The optional far-away scenery strip behind the background layer; null when the world has none.</summary>
+    public ParallaxLayer? Parallax { get; private set; }
+
     /// <summary>"No cell here" marker used by this world's background/object grids.</summary>
     public char EmptyChar { get; private set; } = ' ';
 

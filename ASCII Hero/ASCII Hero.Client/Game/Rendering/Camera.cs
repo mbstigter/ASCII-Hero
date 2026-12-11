@@ -1,3 +1,4 @@
+using ASCII_Hero.Client.Game.Assets;
 using ASCII_Hero.Client.Game.Constants;
 using ASCII_Hero.Client.Game.World;
 
@@ -5,7 +6,8 @@ namespace ASCII_Hero.Client.Game.Rendering;
 
 /// <summary>
 /// A camera that follows a target's bounding box using a "dead zone": it only scrolls once the
-/// target gets within <see cref="EdgeMarginCells"/> of the current view's edge, and never
+/// target gets within <see cref="HorizontalEdgeMarginCells"/>/<see cref="VerticalEdgeMarginCells"/>
+/// of the current view's edge, and never
 /// scrolls past the world's own edges. As a result, a target moving well within the dead zone
 /// doesn't move the camera at all, and a target near a world edge (where there's no more world
 /// left to reveal) can walk right up to the edge of the screen instead of the camera trying
@@ -20,10 +22,38 @@ public class Camera
     public double FollowSpeed { get; set; } = GameDefaults.CameraFollowSpeed;
 
     /// <summary>
-    /// How close (in world cells) the target's bounding box may get to the edge of the current
-    /// view before the camera starts scrolling to keep up with it.
+    /// How close (in world cells) the target's bounding box may get to the left or right edge of the
+    /// current view before the camera starts scrolling to keep up with it.
     /// </summary>
-    public double EdgeMarginCells { get; set; } = GameDefaults.CameraEdgeMarginCells;
+    public double HorizontalEdgeMarginCells { get; set; } = GameDefaults.CameraHorizontalEdgeMarginCells;
+
+    /// <summary>The top/bottom counterpart of <see cref="HorizontalEdgeMarginCells"/>.</summary>
+    public double VerticalEdgeMarginCells { get; set; } = GameDefaults.CameraVerticalEdgeMarginCells;
+
+    /// <summary>
+    /// Applies <c>Global/Settings.ini</c>'s optional <c>[Camera] HorizontalEdgeMargin</c>/
+    /// <c>VerticalEdgeMargin</c>, falling back to the <see cref="GameDefaults"/> values. Each margin
+    /// must be a number of at least 0 and less than half the viewport on its axis, so the two
+    /// opposite margins never overlap; otherwise this throws.
+    /// </summary>
+    public void ApplySettings(IniDocument globalSettings, int viewportColumns, int viewportRows)
+    {
+        HorizontalEdgeMarginCells = ReadEdgeMargin(globalSettings, "HorizontalEdgeMargin", GameDefaults.CameraHorizontalEdgeMarginCells, viewportColumns, "ViewportColumns");
+        VerticalEdgeMarginCells = ReadEdgeMargin(globalSettings, "VerticalEdgeMargin", GameDefaults.CameraVerticalEdgeMarginCells, viewportRows, "ViewportRows");
+    }
+
+    private static double ReadEdgeMargin(IniDocument globalSettings, string key, double defaultCells, int viewportCells, string viewportKey)
+    {
+        var text = globalSettings.TryGetValue("Camera", key);
+        var cells = defaultCells;
+        if ((text is not null && !IniValueParser.TryParseDouble(text, out cells))
+            || !double.IsFinite(cells) || cells < 0 || cells * 2 >= viewportCells)
+        {
+            throw new InvalidOperationException(
+                $"Global/Settings.ini [Camera] {key} ({text ?? cells.ToString(System.Globalization.CultureInfo.InvariantCulture)}) must be a number of at least 0 and less than half of [Render] {viewportKey} ({viewportCells}).");
+        }
+        return cells;
+    }
 
     /// <summary>
     /// Immediately centers the camera on a target's bounding box (no smoothing), clamped to the
@@ -70,26 +100,26 @@ public class Camera
 
         var desired = Position;
 
-        var leftDeadZone = Position.X + EdgeMarginCells;
-        var rightDeadZone = Position.X + viewportWidthCells - EdgeMarginCells;
+        var leftDeadZone = Position.X + HorizontalEdgeMarginCells;
+        var rightDeadZone = Position.X + viewportWidthCells - HorizontalEdgeMarginCells;
         if (targetLeft < leftDeadZone)
         {
-            desired = new Vector2D(targetLeft - EdgeMarginCells, desired.Y);
+            desired = new Vector2D(targetLeft - HorizontalEdgeMarginCells, desired.Y);
         }
         else if (targetRight > rightDeadZone)
         {
-            desired = new Vector2D(targetRight - viewportWidthCells + EdgeMarginCells, desired.Y);
+            desired = new Vector2D(targetRight - viewportWidthCells + HorizontalEdgeMarginCells, desired.Y);
         }
 
-        var topDeadZone = Position.Y + EdgeMarginCells;
-        var bottomDeadZone = Position.Y + viewportHeightCells - EdgeMarginCells;
+        var topDeadZone = Position.Y + VerticalEdgeMarginCells;
+        var bottomDeadZone = Position.Y + viewportHeightCells - VerticalEdgeMarginCells;
         if (targetTop < topDeadZone)
         {
-            desired = new Vector2D(desired.X, targetTop - EdgeMarginCells);
+            desired = new Vector2D(desired.X, targetTop - VerticalEdgeMarginCells);
         }
         else if (targetBottom > bottomDeadZone)
         {
-            desired = new Vector2D(desired.X, targetBottom - viewportHeightCells + EdgeMarginCells);
+            desired = new Vector2D(desired.X, targetBottom - viewportHeightCells + VerticalEdgeMarginCells);
         }
 
         desired = new Vector2D(

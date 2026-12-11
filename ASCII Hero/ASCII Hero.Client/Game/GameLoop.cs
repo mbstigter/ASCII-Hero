@@ -204,6 +204,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         var viewportRows = IniValueParser.TryParseInt(globalSettings.TryGetValue("Render", "ViewportRows"), out var parsedRows)
             ? parsedRows
             : RenderConstants.DefaultViewportRows;
+        _camera.ApplySettings(globalSettings, viewportColumns, viewportRows);
 
         // The font's native pixel size has no default and must be supplied explicitly. These are
         // the final on-screen cell size (already scaled), so a non-uniform value stretches the font.

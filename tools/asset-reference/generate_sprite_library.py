@@ -30,7 +30,7 @@ categories = [
 	('Pickups & equipment', ['Diamond', 'Ring', 'Key', 'HealthPack', 'Light/Torch', 'Light/Flashlight', 'JetPack', 'JetFuel', 'LampOil', 'Battery']),
 	('Building blocks', ['Floor', 'Wall', 'Column', 'ColumnBase', 'ColumnCapital',
 		'AnchorHorizontal', 'AnchorVertical', 'Ornament']),
-	('Climbables & movables', ['Ladder', 'Pipe', 'Rope', 'Vine', 'Crate', 'Ball', 'Rock']),
+	('Climbables & movables', ['Ladder', 'Pipe', 'Rope', 'Chain', 'Vine', 'Crate', 'Ball', 'Rock']),
 	('Scenery & markers', ['WaterSurface', 'Checkpoint', 'WorldEnd']),
 ]
 

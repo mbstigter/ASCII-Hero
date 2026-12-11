@@ -17,7 +17,7 @@ public sealed class SpriteSectionTilingTests
         return new SpriteFrame { Chars = Grid(characters), Fore = Grid(foreground), Back = Grid(background), Light = light };
     }
 
-    private static string Row(char[,] grid) => new(Enumerable.Range(0, grid.GetLength(1)).Select(x => grid[0, x]).ToArray());
+    private static string Row(char[,] grid) => new([.. Enumerable.Range(0, grid.GetLength(1)).Select(x => grid[0, x])]);
 
     [TestMethod]
     public void HorizontalSections_RepeatMiddleAndPreserveBothEndsAndColors()
@@ -39,8 +39,8 @@ public sealed class SpriteSectionTilingTests
             Back = new char[,] { { 'A' }, { 'B' }, { 'C' }, { 'D' } },
         };
         var result = SpriteFrameTiler.Tile(frame, TileAxis.Vertical, 7, new(1, 1));
-        Assert.AreEqual("TababaB", new string(Enumerable.Range(0, 7).Select(y => result.Chars[y, 0]).ToArray()));
-        Assert.AreEqual("1232324", new string(Enumerable.Range(0, 7).Select(y => result.Fore[y, 0]).ToArray()));
+        Assert.AreEqual("TababaB", new string([.. Enumerable.Range(0, 7).Select(y => result.Chars[y, 0])]));
+        Assert.AreEqual("1232324", new string([.. Enumerable.Range(0, 7).Select(y => result.Fore[y, 0])]));
     }
 
     [TestMethod]

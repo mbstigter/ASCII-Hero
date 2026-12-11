@@ -241,11 +241,25 @@ public static class GameDefaults
     public const double CameraFollowSpeed = 8.0;
 
     /// <summary>
-    /// How close (in world cells) the camera's follow target's bounding box may get to the edge of
-    /// the current view before the camera starts scrolling to keep up with it - see
-    /// <see cref="Rendering.Camera.EdgeMarginCells"/>. Not overridable via any ini file.
+    /// How close (in world cells) the camera's follow target's bounding box may get to the left or
+    /// right edge of the current view before the camera starts scrolling to keep up with it - see
+    /// <see cref="Rendering.Camera.HorizontalEdgeMarginCells"/>. Used when <c>Global/Settings.ini</c>
+    /// <c>[Camera] HorizontalEdgeMargin</c> is not set.
     /// </summary>
-    public const double CameraEdgeMarginCells = 6.0;
+    public const double CameraHorizontalEdgeMarginCells = 12.0;
+
+    /// <summary>
+    /// The top/bottom counterpart of <see cref="CameraHorizontalEdgeMarginCells"/> - see
+    /// <see cref="Rendering.Camera.VerticalEdgeMarginCells"/>. Smaller, since the view is much less
+    /// tall than wide. Used when <c>Global/Settings.ini</c> <c>[Camera] VerticalEdgeMargin</c> is not set.
+    /// </summary>
+    public const double CameraVerticalEdgeMarginCells = 6.0;
+
+    /// <summary>
+    /// Horizontal scroll speed of a world's parallax layer relative to the world when its
+    /// <c>[Parallax] Speed</c> is not set - see <see cref="World.ParallaxLayer.Speed"/>.
+    /// </summary>
+    public const double ParallaxSpeed = 0.2;
 
     // --- Frame timing and transitions ---
 

@@ -337,11 +337,8 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         foreach (var part in text.Split(','))
         {
             var name = part.Trim();
-            var match = Enum.GetNames<Facing>().FirstOrDefault(candidate => candidate.Equals(name, StringComparison.OrdinalIgnoreCase));
-            if (match is null)
-            {
-                throw new FormatException($"Sprite '{assetName}' [Light] VerticalSmoothing must be a comma-separated list of Idle, Left, Right, Up or Down, not '{text}'.");
-            }
+            var match = Enum.GetNames<Facing>().FirstOrDefault(candidate => candidate.Equals(name, StringComparison.OrdinalIgnoreCase))
+                ?? throw new FormatException($"Sprite '{assetName}' [Light] VerticalSmoothing must be a comma-separated list of Idle, Left, Right, Up or Down, not '{text}'.");
             facings.Add(Enum.Parse<Facing>(match));
         }
         return facings;

@@ -103,7 +103,7 @@ public sealed class GearRingRendererTests
         }, backdrop.Rectangles.ToArray());
         Assert.IsTrue(glyphs.All(glyph => glyph.BackColor is null));
         var disabled = new LightingFrame();
-        renderer.AddRing(new List<Glyph>(), ring, 40, 12, "dark", "normal", "light", "normal", "background", null,
+        renderer.AddRing([], ring, 40, 12, "dark", "normal", "light", "normal", "background", null,
             80, 25, 8, 16, disabled, 0);
         Assert.IsEmpty(disabled.Rectangles);
     }
@@ -129,7 +129,7 @@ public sealed class GearRingRendererTests
             new LightingRectangle(280, 208, 88, 16, 60),
             new LightingRectangle(280, 224, 88, 16, 60)
         }, backdrop.Rectangles.ToArray());
-        Assert.AreEqual(" x1 (100%) ", new string(glyphs.TakeLast(11).Select(glyph => glyph.Character).ToArray()));
+        Assert.AreEqual(" x1 (100%) ", new string([.. glyphs.TakeLast(11).Select(glyph => glyph.Character)]));
     }
 
     private static Gear2D MakeContainer(ResourceDisplay display, double consumed)

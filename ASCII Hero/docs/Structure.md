@@ -206,7 +206,9 @@ The live game state and the entity types that make it up.
   - holds everything that makes up the current game state: the
   player, every other body in one generic `Objects` list, the purely visual
   decoration placements in a separate `Decorations` list, the background
-  layer, the resolved color palette, the resolved material library
+  layer, the optional parallax layer (`Parallax`, a `ParallaxLayer`: one repeating tile
+  with precomputed colors, its own backdrop color and scroll `Speed`, built by
+  `LoadParallaxLayer`; sub-worlds never have one), the resolved color palette, the resolved material library
   (`Materials`), gravity, world dimensions, and which body the camera should
   follow. `World2D.LoadAsync` is the world loader: it reads a world's
   settings, background, and object-placement files, resolves each
@@ -760,7 +762,9 @@ The live game state and the entity types that make it up.
 
 - **`Camera`** - follows a target's bounding box using a "dead zone": it
   only scrolls once the target nears the edge of the current view, and never
-  scrolls past the world's own bounds. `SnapTo` immediately centers on a
+  scrolls past the world's own bounds. The horizontal and vertical edge margins are
+  separate (`HorizontalEdgeMarginCells`/`VerticalEdgeMarginCells`), set at startup by
+  `ApplySettings` from `Global/Settings.ini` `[Camera]`. `SnapTo` immediately centers on a
   target with no smoothing (used once at world load); `Follow` smoothly
   catches up each frame afterward.
 - **`WorldRenderer`** - turns the visible part of the world into a flat
@@ -781,7 +785,11 @@ The live game state and the entity types that make it up.
   `BackgroundBackColors`/`ForegroundForeColors`/`ForegroundBackColors`
   (see `World2D.LoadAsync`'s `PrecomputeLayerColors`), and `WorldRenderer`
   just reads the precomputed color for each visible cell every frame instead
-  of re-resolving it. The world itself is never
+  of re-resolving it. Before the background layer, `AddParallaxGlyphs` draws the optional
+  parallax layer on the world's top rows: one empty glyph per visible cell carrying the
+  layer's backdrop as its fill (limited to the world's columns), then the tile repeated
+  sideways from origin `camera.X * (1 - Speed)`, skipping characters that would stick out
+  past a visible world edge. Vertically it moves with the world. The world itself is never
   restricted to a grid; this mapping exists
   purely for the visual output. `BuildFrame` only builds glyphs for the
   background rows/columns and objects that actually intersect the camera's
@@ -1120,7 +1128,7 @@ large jumps after e.g. a tab switch):
    runs once per real frame, for the same reason as Animation above.
 4. **Render** - `WorldRenderer.BuildFrame` converts the current world and camera view into
    a flat glyph list - culled to the camera's current viewport rect (see Rendering above)
-   - in the same background / ranked objects / foreground draw order described under Rendering above.
+   - in the same parallax / background / ranked objects / foreground draw order described under Rendering above.
    `LightingRenderer.BuildFrame` collects visible area, gate-beam and sprite-light contributions.
    `GameLoop` records the world-glyph count and then appends the HUD's own glyphs (`UIRenderer.AddFrame`/`AddLabel`/`AddBar` for
    `_hudBox`/ `_hudText`/`_hudBar`) to that same list, so the HUD is always drawn last -

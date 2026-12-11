@@ -13,6 +13,10 @@ namespace ASCII_Hero.Tests.World;
 [TestClass]
 public sealed class AmigaWorldTests
 {
+    private static readonly char[] BallGlyphs = ['▀', '▄'];
+    private static readonly char[] BallColors = ['L', 'K', '3', '2'];
+    private static readonly string[] AllBorders = ["left", "right", "top", "bottom"];
+
     [TestMethod]
     public async Task Amiga_IsSelectablePlayerlessAndViewportSized()
     {
@@ -50,7 +54,7 @@ public sealed class AmigaWorldTests
     {
         var summary = await WorldCatalog.LoadAsync(new DiskAssetFileProvider(), "Amiga");
         var thumbnail = Assert.ContainsSingle(summary.ThumbnailFrames);
-        char Pixel(int x, int y)
+        static char Pixel(int x, int y)
         {
             if (x < 0 || x >= 10 || y < 0 || y >= 10 ||
                 Math.Pow(x + 0.5 - 5, 2) + Math.Pow(y + 0.5 - 5, 2) > 25)
@@ -121,9 +125,9 @@ public sealed class AmigaWorldTests
                     }
                 }
             }
-            CollectionAssert.AreEquivalent(new[] { '▀', '▄' }, glyphs.ToArray());
-            CollectionAssert.AreEquivalent(new[] { 'L', 'K', '3', '2' }, colors.ToArray());
-            patterns.Add(new string(frame.Fore.Cast<char>().Concat(frame.Back.Cast<char>()).ToArray()));
+            CollectionAssert.AreEquivalent(BallGlyphs, glyphs.ToArray());
+            CollectionAssert.AreEquivalent(BallColors, colors.ToArray());
+            patterns.Add(new string([.. frame.Fore.Cast<char>(), .. frame.Back.Cast<char>()]));
             animation.Update(world, 0.08);
         }
         Assert.HasCount(12, patterns);
@@ -171,7 +175,7 @@ public sealed class AmigaWorldTests
                 Assert.AreEqual(ball.Velocity.Y > 0 ? 0.0 : 11.0, ball.Position.Y);
             }
         }
-        CollectionAssert.AreEquivalent(new[] { "left", "right", "top", "bottom" }, borders.ToArray());
+        CollectionAssert.AreEquivalent(AllBorders, borders.ToArray());
         Assert.AreSame(ball, Assert.ContainsSingle(world.Objects));
         Assert.AreEqual(PendingTransition.None, world.PendingTransition);
         Assert.IsEmpty(world.DrainPendingSounds());
@@ -275,7 +279,7 @@ public sealed class AmigaWorldTests
         var camera = (Camera)typeof(GameLoop).GetField("_camera", flags)!.GetValue(loop)!;
         var renderer = (WorldRenderer)typeof(GameLoop).GetField("_renderer", flags)!.GetValue(loop)!;
         var expected = renderer.BuildFrame(world, camera, 80, 25);
-        Assert.AreEqual(new string(expected.Select(glyph => glyph.Character).ToArray()), canvas.Arguments[5]);
+        Assert.AreEqual(new string([.. expected.Select(glyph => glyph.Character)]), canvas.Arguments[5]);
         CollectionAssert.AreEqual(expected.Select(glyph => glyph.ForeColor).ToArray(), (string[])canvas.Arguments[8]!);
         CollectionAssert.AreEqual(expected.Select(glyph => glyph.BackColor).ToArray(), (string?[])canvas.Arguments[9]!);
         Assert.AreEqual(expected.Count, canvas.Arguments[11]);

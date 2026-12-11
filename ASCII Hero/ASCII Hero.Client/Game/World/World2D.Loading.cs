@@ -182,6 +182,12 @@ public partial class World2D
         world.BackgroundBackColors = PrecomputeLayerColors(world.BackgroundBack, world.Palette, emptyChar, null, world.DefaultBackColor);
         world.ForegroundForeColors = PrecomputeLayerColors(world.ForegroundFore, world.Palette, emptyChar, GlyphBuilder.DefaultForeColor, world.DefaultForeColor);
         world.ForegroundBackColors = PrecomputeLayerColors(world.ForegroundBack, world.Palette, emptyChar, null, world.DefaultBackColor);
+        world.Parallax = LoadParallaxLayer(
+            world,
+            settings,
+            charsContent: await ReadArtLayerAsync("parallax_characters.txt"),
+            foreContent: await ReadArtLayerAsync("parallax_foregroundcolors.txt"),
+            backContent: await ReadArtLayerAsync("parallax_backgroundcolors.txt"));
         progress?.Report(3);
 
         var objectsIniContent = await fileProvider.TryReadTextAsync($"{objectsPath}.ini")
@@ -1342,6 +1348,73 @@ public partial class World2D
     {
         var separator = clipName.LastIndexOf('_');
         return separator < 0 ? null : ParseDirection(clipName[(separator + 1)..]);
+    }
+
+    /// <summary>
+    /// Builds the optional parallax layer from its art files and <c>[Parallax]</c> settings, or
+    /// returns null when the world has no <c>_parallax_characters.txt</c>. Its tile is sized by
+    /// its own content, at most as tall as the world. A sub-world has no art layers, so it never
+    /// has one, even though it inherits the main world's settings.
+    /// </summary>
+    private static ParallaxLayer? LoadParallaxLayer(World2D world, IniDocument settings, string? charsContent, string? foreContent, string? backContent)
+    {
+        var worldName = world.WorldName;
+        var parallaxSettings = settings.Section("Parallax");
+        if (charsContent is null)
+        {
+            if (world.SubWorld == 0 && parallaxSettings.Count > 0)
+            {
+                throw new FormatException($"World '{worldName}' has [Parallax] settings but no {worldName}_parallax_characters.txt.");
+            }
+            return null;
+        }
+
+        foreach (var key in parallaxSettings.Keys)
+        {
+            if (key.ToUpperInvariant() is not ("SPEED" or "BACKDROP"))
+            {
+                throw new FormatException($"World '{worldName}' [Parallax] has unknown key '{key}'; use Speed or Backdrop.");
+            }
+        }
+
+        var frames = AssetTextReader.ParseCharsLayer(charsContent, world.EmptyChar);
+        if (frames.Count != 1 || frames[0].Length == 0)
+        {
+            throw new FormatException($"World '{worldName}' {worldName}_parallax_characters.txt must hold exactly one non-empty frame.");
+        }
+        var chars = frames[0];
+        if (chars.GetLength(0) > world.HeightCells)
+        {
+            throw new FormatException($"World '{worldName}' {worldName}_parallax_characters.txt is {chars.GetLength(0)} rows high, taller than the world's {world.HeightCells} rows.");
+        }
+
+        var speed = GameDefaults.ParallaxSpeed;
+        var speedText = settings.TryGetValue("Parallax", "Speed");
+        if (speedText is not null
+            && (!IniValueParser.TryParseDouble(speedText, out speed) || !double.IsFinite(speed) || speed < 0 || speed > 1))
+        {
+            throw new FormatException($"World '{worldName}' [Parallax] Speed '{speedText}' must be a number from 0 to 1.");
+        }
+
+        string? backdropColor = null;
+        var backdropText = settings.TryGetValue("Parallax", "Backdrop");
+        if (backdropText is not null)
+        {
+            backdropColor = (backdropText.Length == 1 ? world.Palette.TryGetColor(backdropText[0]) : null)
+                ?? throw new FormatException($"World '{worldName}' [Parallax] Backdrop '{backdropText}' is not a color code from the color palette.");
+        }
+
+        var foreCodes = AssetTextReader.ParseSecondaryLayer(foreContent, frames, world.EmptyChar)[0];
+        var backCodes = AssetTextReader.ParseSecondaryLayer(backContent, frames, world.EmptyChar)[0];
+        return new ParallaxLayer
+        {
+            Chars = chars,
+            ForeColors = PrecomputeLayerColors(foreCodes, world.Palette, world.EmptyChar, GlyphBuilder.DefaultForeColor, world.DefaultForeColor),
+            // No world default fill: a character without a fill of its own shows the layer's backdrop.
+            BackColors = PrecomputeLayerColors(backCodes, world.Palette, world.EmptyChar, hardcodedFallback: null, worldDefault: null),
+            BackdropColor = backdropColor,
+            Speed = speed,
+        };
     }
 
     /// <summary>

@@ -20,12 +20,13 @@ public class WorldRenderer
     private const int DrawRankCount = 8;
 
     /// <summary>Per-frame visible bodies grouped by <see cref="DrawRank"/>, reused between frames.</summary>
-    private readonly List<Body2D>[] _rankBuckets = Enumerable.Range(0, DrawRankCount).Select(_ => new List<Body2D>()).ToArray();
+    private readonly List<Body2D>[] _rankBuckets = [.. Enumerable.Range(0, DrawRankCount).Select(_ => new List<Body2D>())];
 
     public List<Glyph> BuildFrame(World2D world, Camera camera, double viewportWidthCells, double viewportHeightCells)
     {
         var glyphs = new List<Glyph>();
 
+        AddParallaxGlyphs(glyphs, world, camera, viewportWidthCells, viewportHeightCells);
         AddBackgroundGlyphs(glyphs, world, camera, viewportWidthCells, viewportHeightCells);
 
         var viewLeft = camera.Position.X;
@@ -106,6 +107,66 @@ public class WorldRenderer
         ForegroundDecoration2D => 7,
         _ => throw new InvalidOperationException($"No draw rank for '{body.GetType().Name}'."),
     };
+
+    /// <summary>
+    /// Draws the optional parallax layer (see <see cref="World2D.Parallax"/>) first, behind the
+    /// background layer: its backdrop fills the layer's rows across the world, then its tile
+    /// repeats horizontally. On screen the tile moves <see cref="ParallaxLayer.Speed"/> times as
+    /// far as the world does; vertically it stays on the world's top rows. Nothing is drawn past
+    /// a world edge that is on screen.
+    /// </summary>
+    private void AddParallaxGlyphs(List<Glyph> glyphs, World2D world, Camera camera, double viewportWidthCells, double viewportHeightCells)
+    {
+        if (world.Parallax is not { } layer)
+        {
+            return;
+        }
+
+        var startRow = Math.Max(0, (int)Math.Floor(camera.Position.Y));
+        var endRow = Math.Min(layer.Height, (int)Math.Ceiling(camera.Position.Y + viewportHeightCells));
+        var viewLeft = Math.Max(0, camera.Position.X);
+        var viewRight = Math.Min(world.WidthCells, camera.Position.X + viewportWidthCells);
+
+        if (layer.BackdropColor is { } backdropColor)
+        {
+            for (var row = startRow; row < endRow; row++)
+            {
+                for (var col = (int)Math.Floor(viewLeft); col < (int)Math.Ceiling(viewRight); col++)
+                {
+                    glyphs.Add(ToGlyph(new Vector2D(col, row), ' ', null, backdropColor, camera));
+                }
+            }
+        }
+
+        // World X where tile column 0 of tile 0 sits. Shifting it by (1 - Speed) of the camera's
+        // position leaves the tile moving Speed times as far as the world on screen.
+        var origin = camera.Position.X * (1 - layer.Speed);
+        var firstCell = (int)Math.Floor(viewLeft - origin) - 1;
+        var lastCell = (int)Math.Ceiling(viewRight - origin);
+        for (var row = startRow; row < endRow; row++)
+        {
+            for (var cell = firstCell; cell <= lastCell; cell++)
+            {
+                var x = origin + cell;
+                var offScreen = x + 1 <= viewLeft || x >= viewRight;
+                var pastVisibleWorldEdge = (x < 0 && camera.Position.X < 0)
+                    || (x + 1 > world.WidthCells && camera.Position.X + viewportWidthCells > world.WidthCells);
+                if (offScreen || pastVisibleWorldEdge)
+                {
+                    continue;
+                }
+
+                var col = (cell % layer.Width + layer.Width) % layer.Width;
+                var character = layer.Chars[row, col];
+                if (character == world.EmptyChar)
+                {
+                    continue;
+                }
+
+                glyphs.Add(ToGlyph(new Vector2D(x, row), character, layer.ForeColors[row, col], layer.BackColors[row, col], camera));
+            }
+        }
+    }
 
     private void AddBackgroundGlyphs(List<Glyph> glyphs, World2D world, Camera camera, double viewportWidthCells, double viewportHeightCells)
     {

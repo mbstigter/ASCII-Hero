@@ -915,7 +915,11 @@ capture the "why" behind a decision without needing a lengthy narrative.
   simulating every body regardless of visibility.
 - **The camera follows its target with a dead zone** (only scrolls once the
   target nears the viewport edge) and is always clamped to the world's own
-  bounds. On an axis where the world is smaller than the viewport the camera cannot
+  bounds. The horizontal and vertical margins are separate game-wide settings
+  (`Global/Settings.ini` `[Camera]`, defaults 12 and 6 cells): the view is much
+  wider than tall, and a large vertical margin would leave too little room for the
+  player between the top and bottom margins. Each must be less than half the
+  viewport on its axis. On an axis where the world is smaller than the viewport the camera cannot
   scroll, so the world is centered on that axis instead (negative view origin).
 - **An FPS overlay is a dev/testing toggle, off by default** (`GameLoop._showFpsOverlay`,
   `InputState.IsFpsToggleKeyDown` bound to `F`), showing a smoothed
@@ -943,8 +947,20 @@ capture the "why" behind a decision without needing a lengthy narrative.
   already-dead player can't retrigger it). There is no debug respawn key.
 - **Background/foreground layer colors are precomputed once at world load**
   (`World2D.BackgroundForeColors`/`BackgroundBackColors`/`ForegroundForeColors`/
-  `ForegroundBackColors`), since these layers are static world data;
-  `WorldRenderer` just reads the precomputed color directly.
+  `ForegroundBackColors`, and the parallax layer's own colors), since these layers are
+  static world data; `WorldRenderer` just reads the precomputed color directly.
+- **Optional parallax layer (`_parallax_*` files, `[Parallax]` settings), drawn first.**
+  A single tile, sized by its own content (at most the world's height), anchored to the
+  world's top rows and always repeated sideways across the world's columns, so a
+  panorama is just a tile as wide as the world. Horizontal parallax only: it scrolls
+  sideways at `Speed` (0 = fixed on screen, 1 = with the world; default
+  `GameDefaults.ParallaxSpeed` = 0.2, slow because the layer is meant to be far away) but moves 1:1 vertically, so the
+  sky never slides down into the play area. It has its own `Backdrop` color filling its
+  rows (separate from `WorldBackdrop`), so the art only needs the details; cells without
+  their own fill show it and the world's `DefaultBackgroundColor` is not applied.
+  Lighting darkens it like any world cell. Sub-worlds never have one. `[Parallax]` keys
+  without the characters file, unknown keys, more than one frame or a tile taller than
+  the world are load errors. Time-of-day variants are deferred.
 
 ## World/game flow
 

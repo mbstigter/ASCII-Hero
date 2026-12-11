@@ -30,6 +30,6 @@ public sealed class InterfaceBackdropTests
             80, 25, 8, 16, backdrop, 60);
         Assert.AreEqual(new LightingRectangle(264, 176, 112, 48, 60), Assert.ContainsSingle(backdrop.Rectangles));
         Assert.IsTrue(glyphs.All(glyph => glyph.BackColor is null));
-        Assert.AreEqual(" Exit Game? ", new string(glyphs.TakeLast(12).Select(glyph => glyph.Character).ToArray()));
+        Assert.AreEqual(" Exit Game? ", new string([.. glyphs.TakeLast(12).Select(glyph => glyph.Character)]));
     }
 }

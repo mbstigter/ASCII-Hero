@@ -35,8 +35,8 @@ public sealed class SpriteComponentComposerTests
             Clips = new Dictionary<string, SpriteClip>(StringComparer.OrdinalIgnoreCase) { ["default"] = clip } };
     }
 
-    private static string Row(char[,] grid, int row = 0) => new(Enumerable.Range(0, grid.GetLength(1)).Select(x => grid[row, x]).ToArray());
-    private static string Column(char[,] grid, int col = 0) => new(Enumerable.Range(0, grid.GetLength(0)).Select(y => grid[y, col]).ToArray());
+    private static string Row(char[,] grid, int row = 0) => new([.. Enumerable.Range(0, grid.GetLength(1)).Select(x => grid[row, x])]);
+    private static string Column(char[,] grid, int col = 0) => new([.. Enumerable.Range(0, grid.GetLength(0)).Select(y => grid[y, col])]);
     private static SpriteFrame Tile(SpriteAsset asset, int span)
     {
         var clip = asset.GetClip("default");

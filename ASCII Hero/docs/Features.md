@@ -25,6 +25,9 @@ This page is a tour of what the engine lets you build. For exact syntax, see
 - **Freely sized worlds** with smooth horizontal and vertical camera scrolling.
 - **Layered world files.** A background layer is drawn in characters, foreground colors and
   background colors. A separate object layer places things in the world.
+- **Parallax sky.** An optional strip along the top of a world, such as a starry night sky,
+  repeats sideways and scrolls slower than the world for a sense of depth. It has its own
+  backdrop color.
 - **Decorations.** `BackgroundDecoration` and `ForegroundDecoration` placements add purely
   visual scenery behind or in front of everything, including the player. They can animate and
   give off light, and never take part in physics.

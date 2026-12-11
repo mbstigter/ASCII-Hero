@@ -12,7 +12,7 @@ public sealed class PlayerArtworkConventionTests
 
     private sealed class Provider : IAssetFileProvider
     {
-        public Dictionary<string, string> Files { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string> Files { get; } = [with(StringComparer.Ordinal)];
         public List<string> Requests { get; } = [];
 
         public Task<string?> TryReadTextAsync(string relativePath)

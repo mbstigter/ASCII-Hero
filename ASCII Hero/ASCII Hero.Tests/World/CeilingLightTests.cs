@@ -10,7 +10,7 @@ public sealed class CeilingLightTests
     [TestMethod]
     public async Task Throwables_CeilingLightRepeatsBarAndEmitsAcrossBothEnds()
     {
-        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "Throwables");
+        var world = await World2D.LoadAsync(new PlacedCeilingLightProvider(), "Throwables");
         Assert.IsEmpty(world.Objects.Where(body => body.Sprite.Name is "Column" or "ColumnCapital" or "ColumnBase"));
         var light = world.Objects.Single(body => body.Sprite.Name == "Light/CeilingLight");
         Assert.AreEqual(new Vector2D(30, 5), light.Position);
@@ -40,31 +40,45 @@ public sealed class CeilingLightTests
     [TestMethod]
     public async Task PlacementsSharingAsset_ValidateOnlyTheirOwnClipSpans()
     {
-        var world = await World2D.LoadAsync(new DifferentClipsProvider(), "Throwables");
+        var world = await World2D.LoadAsync(new PlacedCeilingLightProvider(addWideLight: true), "Throwables");
         var lights = world.Objects.Where(body => body.Sprite.Name == "Light/CeilingLight").ToArray();
         Assert.HasCount(2, lights);
         Assert.AreEqual(18, lights.Single(body => body.Clip.Name == "default").Frame.Width);
         Assert.AreEqual(25, lights.Single(body => body.Clip.Name == "wide").Frame.Width);
     }
 
-    private sealed class DifferentClipsProvider : IAssetFileProvider
+    // Places the shipped CeilingLight placement at its usual spot, so these tests don't depend on
+    // whether the world currently has it in its object grid.
+    private sealed class PlacedCeilingLightProvider(bool addWideLight = false) : IAssetFileProvider
     {
         private readonly DiskAssetFileProvider _disk = new();
 
         public async Task<string?> TryReadTextAsync(string relativePath)
         {
-            if (relativePath.EndsWith("CeilingLight_wide_characters.txt", StringComparison.Ordinal))
+            if (addWideLight && relativePath.EndsWith("CeilingLight_wide_characters.txt", StringComparison.Ordinal))
                 return new string('x', 22);
             var text = await _disk.TryReadTextAsync(relativePath);
             if (text is null) return null;
-            if (relativePath.EndsWith("CeilingLight_settings.ini", StringComparison.Ordinal))
+            if (addWideLight && relativePath.EndsWith("CeilingLight_settings.ini", StringComparison.Ordinal))
                 return text + "\n[Layout.wide]\nStartLength = 20\n";
-            if (relativePath.EndsWith("Throwables_objects.ini", StringComparison.Ordinal))
+            if (addWideLight && relativePath.EndsWith("Throwables_objects.ini", StringComparison.Ordinal))
                 return text.Replace("C = CeilingLight", "C = CeilingLight\nZ = WideCeilingLight", StringComparison.Ordinal)
                     + "\n[WideCeilingLight]\nAsset = Light/CeilingLight\nClip = wide\nKind = StaticObject\nSpan = 25\n";
             if (relativePath.EndsWith("Throwables_objects.txt", StringComparison.Ordinal))
-                return "Z" + text[1..];
+            {
+                text = PlaceCeilingLight(text);
+                return addWideLight ? "Z" + text[1..] : text;
+            }
             return text;
+        }
+
+        private static string PlaceCeilingLight(string objects)
+        {
+            var lines = objects.Split('\n');
+            var row = lines[5].ToCharArray();
+            row[30] = 'C';
+            lines[5] = new string(row);
+            return string.Join('\n', lines);
         }
     }
 }

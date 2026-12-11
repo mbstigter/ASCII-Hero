@@ -44,6 +44,9 @@ Assets/
 			World1_background_characters.txt
 			World1_background_foregroundcolors.txt
 			World1_background_backgroundcolors.txt
+			World1_parallax_characters.txt        (optional, far-background strip at the top)
+			World1_parallax_foregroundcolors.txt  (optional)
+			World1_parallax_backgroundcolors.txt  (optional)
 			World1_objects.txt
 			World1_objects.ini
 			World1_thumb_characters.txt        (optional, world-selection screen preview)
@@ -743,11 +746,14 @@ Sprites/
 ## 3. World files
 
 Structurally, a world is a mandatory object-placement layer (the world's sole
-authoritative layout definition) plus optional purely-visual background/
+authoritative layout definition) plus optional purely-visual parallax/background/
 foreground art layers.
 
 ```
 World1_settings.ini
+World1_parallax_characters.txt          (optional)
+World1_parallax_foregroundcolors.txt    (optional)
+World1_parallax_backgroundcolors.txt    (optional)
 World1_background_characters.txt        (optional)
 World1_background_foregroundcolors.txt  (optional)
 World1_background_backgroundcolors.txt  (optional)
@@ -788,6 +794,19 @@ World1_objects.ini
   to the world's own width/height (from `World1_objects.txt`), with any missing
   rows/columns padded with `EmptyChar`. This layer is always purely visual, never physically
   solid.
+- `World1_parallax_*` is a far-away strip (sky, stars, distant hills) along the top rows
+  of the world, drawn behind everything else, the background layer included. Unlike the
+  other layers it is sized by its own content: it holds a single frame (no `//end`) that
+  is repeated sideways across the whole width of the world, so a narrow piece makes a
+  repeating pattern and a piece as wide as the world makes one panorama. It may be at
+  most as tall as the world, but keep it to the sky above the playing area (a handful of
+  rows) - it only scrolls sideways at its own pace (`[Parallax] Speed`), while going up
+  or down moves it along with the world. Its rows are filled with the `[Parallax]
+  Backdrop` color across the world's width, so the characters file only needs to draw
+  the details (e.g. stars on a night sky). Characters without a fill of their own show
+  that backdrop; the world's `DefaultBackgroundColor` does not apply here. It is purely
+  visual, never physically solid, and is darkened by lighting like any other part of the
+  world. Entirely optional; a sub-world never has one.
 
 
 `World1_settings.ini` mirrors an asset's `settings.ini` (§2.4), but at world
@@ -829,6 +848,23 @@ applied to this world's own background/object-placement grids.
   dimming the interface. Use a finite number from `0` (no backdrop) to `100` (solid black); fractional values are allowed.
   The default is `25`; set `0` to disable it or use a higher value for a stronger backdrop.
   Overlapping panels do not darken twice.
+
+**`[Parallax]`** (optional) — settings for the parallax layer above. Only allowed when
+the world has a `World1_parallax_characters.txt`; any key other than these two is a load
+error.
+
+```ini
+[Parallax]
+Speed = 0.2
+Backdrop = B
+```
+
+- `Speed` — how fast the layer scrolls sideways compared to the world: `0` keeps it fixed
+  on screen (infinitely far away), `1` moves it along with the world, and values in
+  between make it lag behind. A number from `0` to `1`; the default is `0.2`. The farther
+  away the scenery is meant to be, the lower the value.
+- `Backdrop` — a single color code that fills the layer's rows across the world's width
+  behind its characters. Without it, the world's `WorldBackdrop` shows through.
 
 **`[Physics]`** (optional) — `Gravity`, this world's gravity acceleration in
 world cells per second squared; falls back to `Global/Settings.ini` (§4.4).
@@ -2030,18 +2066,19 @@ should not block) for scenery that needs to switch, be climbed or take part in p
 
 Every object is drawn in an order decided by its `Kind`, from back to front:
 
-1. the world background layer;
-2. `BackgroundDecoration`;
-3. static things: `StaticObject`, `StaticHazard`, `Gate`, `Switch`, `Device`,
+1. the world parallax layer;
+2. the world background layer;
+3. `BackgroundDecoration`;
+4. static things: `StaticObject`, `StaticHazard`, `Gate`, `Switch`, `Device`,
    `FlowZone`, `TimedHazard`, `Collectable` (also once dropped), `Portal`, and the
    marker a reached checkpoint or world end leaves behind;
-4. `KinematicObject` and `KinematicHazard`;
-5. `DynamicObject` and `DynamicHazard`;
-6. `ThrowableObject`, lying or flying;
-7. the player, with carried gear just behind or in front of it;
-8. effects, such as a pickup or hurt effect;
-9. `ForegroundDecoration`;
-10. the world foreground layer.
+5. `KinematicObject` and `KinematicHazard`;
+6. `DynamicObject` and `DynamicHazard`;
+7. `ThrowableObject`, lying or flying;
+8. the player, with carried gear just behind or in front of it;
+9. effects, such as a pickup or hurt effect;
+10. `ForegroundDecoration`;
+11. the world foreground layer.
 
 Within the same step, a later placement in the grid (further down, or further right on
 the same row) is drawn over an earlier one.
@@ -2254,6 +2291,22 @@ FontHeightPixels = 32
   `columns * cellWidthPixels` by `rows * cellHeightPixels` — never a fixed
   pixel constant — so it adapts automatically to whichever font size is
   configured.
+
+The optional `[Camera]` section sets when the view starts scrolling:
+
+```ini
+[Camera]
+HorizontalEdgeMargin = 12
+VerticalEdgeMargin = 6
+```
+
+- **`HorizontalEdgeMargin`/`VerticalEdgeMargin`** — how close, in cells, the
+  followed body (normally the player) may get to the left/right or top/bottom
+  edge of the view before the view scrolls along; larger values scroll earlier.
+  Defaults are `12` and `6`. Each must be a number of at least `0` and less than
+  half of `ViewportColumns`/`ViewportRows`, otherwise the game does not start.
+  Leave room between the two vertical margins for the player's height, or the
+  view keeps shifting.
 
 The required `[KeyBindingsPresets]` section lists control presets in selection
 order; the first is the default. Each identifier names a `[KeyBindings.<identifier>]`

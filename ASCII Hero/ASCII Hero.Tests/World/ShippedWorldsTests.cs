@@ -313,7 +313,7 @@ public sealed class ShippedWorldsTests
         world.Objects.RemoveAll(body => body != lamp);
         var renderer = new WorldRenderer();
         var camera = new Camera();
-        var on = Assert.ContainsSingle(renderer.BuildFrame(world, camera, 100, 25));
+        var on = Assert.ContainsSingle(renderer.BuildFrame(world, camera, 100, 25).Where(glyph => glyph.Character == '●'));
         Assert.AreEqual(world.Palette.TryGetColor('L'), on.ForeColor);
         Assert.IsNotEmpty(LightingRenderer.BuildFrame(world, camera, 100, 25, 16, 32).Lights);
 
@@ -321,11 +321,11 @@ public sealed class ShippedWorldsTests
         Assert.IsFalse(lamp.IsOn);
         Assert.AreEqual('●', lamp.Frame.Chars[0, 0]);
         Assert.IsNull(lamp.Frame.Light);
-        var off = Assert.ContainsSingle(renderer.BuildFrame(world, camera, 100, 25));
+        var off = Assert.ContainsSingle(renderer.BuildFrame(world, camera, 100, 25).Where(glyph => glyph.Character == '●'));
         Assert.AreEqual(world.Palette.TryGetColor('L'), off.ForeColor);
         Assert.IsEmpty(LightingRenderer.BuildFrame(world, camera, 100, 25, 16, 32).Lights);
         lamp.ForeColorOverride = null;
-        Assert.AreEqual(world.Palette.TryGetColor('Z'), Assert.ContainsSingle(renderer.BuildFrame(world, camera, 100, 25)).ForeColor);
+        Assert.AreEqual(world.Palette.TryGetColor('Z'), Assert.ContainsSingle(renderer.BuildFrame(world, camera, 100, 25).Where(glyph => glyph.Character == '●')).ForeColor);
 
         lamp.Tick(1);
         Assert.IsTrue(lamp.IsOn);
