@@ -261,6 +261,20 @@ public static class GameDefaults
     /// </summary>
     public const double ParallaxSpeed = 0.2;
 
+    // --- Time of day (Global/Settings.ini [TimeOfDay], see World.TimeOfDaySchedule) ---
+
+    /// <summary>Local hour at which dawn starts when <c>[TimeOfDay] DawnStart</c> is not set.</summary>
+    public const int DawnStartHour = 6;
+
+    /// <summary>Local hour at which day starts when <c>[TimeOfDay] DayStart</c> is not set.</summary>
+    public const int DayStartHour = 8;
+
+    /// <summary>Local hour at which dusk starts when <c>[TimeOfDay] DuskStart</c> is not set.</summary>
+    public const int DuskStartHour = 18;
+
+    /// <summary>Local hour at which night starts when <c>[TimeOfDay] NightStart</c> is not set; night lasts until dawn.</summary>
+    public const int NightStartHour = 20;
+
     // --- Frame timing and transitions ---
 
     /// <summary>Maximum elapsed time advanced by one animation frame, in seconds, across all game modes.</summary>

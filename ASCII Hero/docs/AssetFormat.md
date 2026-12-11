@@ -47,6 +47,7 @@ Assets/
 			World1_parallax_characters.txt        (optional, far-background strip at the top)
 			World1_parallax_foregroundcolors.txt  (optional)
 			World1_parallax_backgroundcolors.txt  (optional)
+			World1_parallax_day_characters.txt    (optional time-of-day variant; also _dusk_, _dawn_, _night_)
 			World1_objects.txt
 			World1_objects.ini
 			World1_thumb_characters.txt        (optional, world-selection screen preview)
@@ -754,6 +755,7 @@ World1_settings.ini
 World1_parallax_characters.txt          (optional)
 World1_parallax_foregroundcolors.txt    (optional)
 World1_parallax_backgroundcolors.txt    (optional)
+World1_parallax_day_*.txt               (optional, likewise _dusk_, _dawn_ and _night_)
 World1_background_characters.txt        (optional)
 World1_background_foregroundcolors.txt  (optional)
 World1_background_backgroundcolors.txt  (optional)
@@ -796,17 +798,27 @@ World1_objects.ini
   solid.
 - `World1_parallax_*` is a far-away strip (sky, stars, distant hills) along the top rows
   of the world, drawn behind everything else, the background layer included. Unlike the
-  other layers it is sized by its own content: it holds a single frame (no `//end`) that
-  is repeated sideways across the whole width of the world, so a narrow piece makes a
-  repeating pattern and a piece as wide as the world makes one panorama. It may be at
-  most as tall as the world, but keep it to the sky above the playing area (a handful of
-  rows) - it only scrolls sideways at its own pace (`[Parallax] Speed`), while going up
-  or down moves it along with the world. Its rows are filled with the `[Parallax]
-  Backdrop` color across the world's width, so the characters file only needs to draw
-  the details (e.g. stars on a night sky). Characters without a fill of their own show
-  that backdrop; the world's `DefaultBackgroundColor` does not apply here. It is purely
-  visual, never physically solid, and is darkened by lighting like any other part of the
-  world. Entirely optional; a sub-world never has one.
+  other layers it is sized by its own content, and it is repeated sideways across the
+  whole width of the world, so a narrow piece makes a repeating pattern and a piece as
+  wide as the world makes one panorama. It may be at most as tall as the world, but keep
+  it to the sky above the playing area (a handful of rows) - it only scrolls sideways at
+  its own pace (`[Parallax] Speed`), while going up or down moves it along with the world.
+  Like a sprite clip it may hold several `//end`-separated frames, all the same size, that
+  animate with the `[Parallax]` animation keys (e.g. twinkling stars); each frame needs
+  its own block in the color files too. Color it like any sprite: to fill a sky, draw
+  spaces with a background color (e.g. one color per row for a gradient), or set one
+  `[Parallax] Backdrop` color behind the whole strip; otherwise empty cells stay
+  transparent and show the world's `WorldBackdrop`. It is purely visual, never
+  physically solid, and is darkened by lighting like any other part of the world.
+  Entirely optional; a sub-world never has one.
+- `World1_parallax_day_*`, `World1_parallax_dusk_*`, `World1_parallax_dawn_*` and
+  `World1_parallax_night_*` are optional time-of-day versions of the parallax strip, each
+  with the same three files and rules (they may differ in size). A world has either the
+  plain `World1_parallax_*` strip, or versions for exactly day and night, or versions for
+  all four of dawn, day, dusk and night; any other set of versions is a load error, and
+  a plain strip next to time-of-day versions is ignored. The world shows the version for
+  the player's local time when it starts (the hours are set in `Global/Settings.ini`
+  `[TimeOfDay]`, §4.4). Every version is checked at load, whatever the time.
 
 
 `World1_settings.ini` mirrors an asset's `settings.ini` (§2.4), but at world
@@ -850,21 +862,47 @@ applied to this world's own background/object-placement grids.
   Overlapping panels do not darken twice.
 
 **`[Parallax]`** (optional) — settings for the parallax layer above. Only allowed when
-the world has a `World1_parallax_characters.txt`; any key other than these two is a load
-error.
+the world has a `World1_parallax_characters.txt` or time-of-day versions; an unknown key
+or section is a load error.
 
 ```ini
 [Parallax]
+Clip = Auto
 Speed = 0.2
-Backdrop = B
+FrameDurationSeconds = 0.5
+
+[Parallax.Day]
+Backdrop = C
+Drift = 0.5
+FrameDurationSeconds = 1
 ```
 
+- `Clip` — which version of the strip to show: `Auto` (the default) shows the plain strip,
+  or follows the local time of day; `Default`, `Dawn`, `Day`, `Dusk` or `Night` always
+  shows that version, which the world must be using. Handy for previewing a version.
+  Only allowed in `[Parallax]` itself.
 - `Speed` — how fast the layer scrolls sideways compared to the world: `0` keeps it fixed
   on screen (infinitely far away), `1` moves it along with the world, and values in
   between make it lag behind. A number from `0` to `1`; the default is `0.2`. The farther
   away the scenery is meant to be, the lower the value.
-- `Backdrop` — a single color code that fills the layer's rows across the world's width
-  behind its characters. Without it, the world's `WorldBackdrop` shows through.
+- `Drift` — makes the strip move sideways by itself, in cells per second (e.g. passing
+  clouds); positive moves right, negative left. The default is `0`.
+- `Backdrop` — one color code filling the strip's rows across the world's width behind
+  its characters, a quick alternative to a background colors file for a plain-colored
+  sky. Cells without a fill of their own show it. Without it, the world's `WorldBackdrop`
+  shows through. It is also the simplest way to give the top rows of a world a different
+  background color: make `World1_parallax_characters.txt` one column wide, with one line
+  per row to color, each holding just the world's `EmptyChar`, and set `Backdrop`.
+- `FrameDurationSeconds`, `Mode`, `DefaultFrame` and `Reverse` — animate a strip with
+  several frames exactly like a sprite clip's `[Animation]` keys (§2.4), but checked
+  strictly: `FrameDurationSeconds` must be above `0`, `Mode` one of `Loop`, `PingPong`,
+  `Once` or `Off`, `DefaultFrame` an existing frame number and `Reverse` `true` or
+  `false`. Without `FrameDurationSeconds` the strip stays on `DefaultFrame` (default `0`).
+
+`[Parallax.Dawn]`, `[Parallax.Day]`, `[Parallax.Dusk]` and `[Parallax.Night]` give a
+time-of-day version its own values for any of these keys except `Clip`; a key a version
+does not set falls back to `[Parallax]`, then to the default. Such a section requires
+that version's `World1_parallax_<version>_characters.txt`.
 
 **`[Physics]`** (optional) — `Gravity`, this world's gravity acceleration in
 world cells per second squared; falls back to `Global/Settings.ini` (§4.4).
@@ -2307,6 +2345,25 @@ VerticalEdgeMargin = 6
   half of `ViewportColumns`/`ViewportRows`, otherwise the game does not start.
   Leave room between the two vertical margins for the player's height, or the
   view keeps shifting.
+
+The optional `[TimeOfDay]` section sets the local hours at which each part of the
+day starts, used to pick a world's parallax version (§3):
+
+```ini
+[TimeOfDay]
+DawnStart = 6
+DayStart = 8
+DuskStart = 18
+NightStart = 20
+```
+
+- Each is a whole hour from `0` to `23` (defaults as shown), on the player's own
+  clock, and they must be in this ascending order. Night lasts past midnight until
+  dawn. A world with only day and night versions switches to day halfway through dawn
+  and to night halfway through dusk (rounded down to the whole hour; `7` and `19` with
+  the defaults). The version is chosen when a world starts and stays for the rest of that
+  visit. Any other key, or an invalid hour, stops a world with a parallax strip from
+  loading.
 
 The required `[KeyBindingsPresets]` section lists control presets in selection
 order; the first is the default. Each identifier names a `[KeyBindings.<identifier>]`

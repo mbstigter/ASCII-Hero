@@ -15,9 +15,7 @@ namespace ASCII_Hero.Client.Game.World;
 public abstract class Body2D
 {
     private IReadOnlyList<Rect> _localCollisionRects = [];
-    private double _animationProgress;
-    private int _animationFrameIndex;
-    private int _animationDirection = 1;
+    private readonly FrameAnimator _animation = new();
     private int _span;
     private bool _initialMaterialSelected;
 
@@ -407,26 +405,12 @@ public abstract class Body2D
             MaterialName ??= Clip.DefaultMaterial ?? sprite.DefaultMaterial;
             _initialMaterialSelected = true;
         }
-        _animationFrameIndex = frameIndex;
         _span = span;
-        _animationProgress = 0;
-        _animationDirection = (reverse ?? Clip.Reverse) ? -1 : 1;
-        if (Clip.AnimationMode == AnimationMode.PingPong)
-        {
-            if (_animationFrameIndex == 0)
-            {
-                _animationDirection = 1;
-            }
-            else if (_animationFrameIndex == Clip.Frames.Count - 1)
-            {
-                _animationDirection = -1;
-            }
-        }
-
-        ApplyFrame(Clip.Frames[_animationFrameIndex]);
+        _animation.Start(frameIndex, Clip.Frames.Count, Clip.AnimationMode, reverse ?? Clip.Reverse);
+        ApplyFrame(Clip.Frames[_animation.FrameIndex]);
     }
 
-    protected int AnimationFrameIndex => _animationFrameIndex;
+    protected int AnimationFrameIndex => _animation.FrameIndex;
 
     /// <summary>Changes the displayed clip without restarting an unchanged animation.</summary>
     public void SetClip(string clipName)
@@ -480,12 +464,12 @@ public abstract class Body2D
         double progressPerFrame;
         if (Clip.CellsPerFrame is { } cellsPerFrame && GetAnimationTravelVelocity() is { } travelVelocity)
         {
-            _animationProgress += GetTravelSpeedAlongClip(travelVelocity) * deltaSeconds;
+            _animation.AddProgress(GetTravelSpeedAlongClip(travelVelocity) * deltaSeconds);
             progressPerFrame = cellsPerFrame;
         }
         else if (Clip.FrameDurationSeconds is { } frameDurationSeconds && frameDurationSeconds > 0)
         {
-            _animationProgress += deltaSeconds;
+            _animation.AddProgress(deltaSeconds);
             progressPerFrame = frameDurationSeconds;
         }
         else
@@ -494,37 +478,10 @@ public abstract class Body2D
         }
 
         var advanced = false;
-        while (_animationProgress >= progressPerFrame)
+        while (_animation.TryStep(progressPerFrame, Clip.Frames.Count, Clip.AnimationMode))
         {
-            _animationProgress -= progressPerFrame;
             advanced = true;
-
-            if (Clip.AnimationMode == AnimationMode.Loop)
-            {
-                _animationFrameIndex = (_animationFrameIndex + _animationDirection + Clip.Frames.Count) % Clip.Frames.Count;
-            }
-            else if (Clip.AnimationMode == AnimationMode.Once)
-            {
-                _animationFrameIndex = Math.Clamp(_animationFrameIndex + _animationDirection, 0, Clip.Frames.Count - 1);
-            }
-            else // PingPong (Off already returned above)
-            {
-                _animationFrameIndex += _animationDirection;
-
-                // Bounce at the ends.
-                if (_animationFrameIndex >= Clip.Frames.Count - 1)
-                {
-                    _animationFrameIndex = Clip.Frames.Count - 1;
-                    _animationDirection = -1;
-                }
-                else if (_animationFrameIndex <= 0)
-                {
-                    _animationFrameIndex = 0;
-                    _animationDirection = 1;
-                }
-            }
-
-            ApplyFrame(Clip.Frames[_animationFrameIndex]);
+            ApplyFrame(Clip.Frames[_animation.FrameIndex]);
         }
 
         return advanced;

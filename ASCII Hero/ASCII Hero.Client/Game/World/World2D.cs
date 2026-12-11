@@ -152,6 +152,24 @@ public partial class World2D
     /// <summary>The optional far-away scenery strip behind the background layer; null when the world has none.</summary>
     public ParallaxLayer? Parallax { get; private set; }
 
+    /// <summary>
+    /// Every parallax variant loaded for this world: just Default, or the time-of-day ones in Dawn, Day, Dusk, Night order;
+    /// temporary, for the debug key that cycles through them (<see cref="CycleParallax"/>).
+    /// </summary>
+    public IReadOnlyList<ParallaxLayer> ParallaxVariants { get; private set; } = [];
+
+    /// <summary>Temporary debug aid: shows the next of <see cref="ParallaxVariants"/>, wrapping around.</summary>
+    public void CycleParallax()
+    {
+        if (Parallax is null || ParallaxVariants.Count < 2)
+        {
+            return;
+        }
+
+        var index = ParallaxVariants.TakeWhile(variant => variant != Parallax).Count();
+        Parallax = ParallaxVariants[(index + 1) % ParallaxVariants.Count];
+    }
+
     /// <summary>"No cell here" marker used by this world's background/object grids.</summary>
     public char EmptyChar { get; private set; } = ' ';
 

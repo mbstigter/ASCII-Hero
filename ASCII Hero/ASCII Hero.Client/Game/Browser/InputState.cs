@@ -53,4 +53,8 @@ public class InputState
     /// <summary>Dev/testing shortcut - toggles the world object-count debug overlay (see
     /// <see cref="GameLoop.OnFrame"/>). "O" is otherwise unused by any gameplay input.</summary>
     public bool IsObjectCounterToggleKeyDown => IsKeyDown("KeyO");
+
+    /// <summary>Temporary dev/testing shortcut - shows the world's next parallax variant (see
+    /// <see cref="GameLoop.OnFrame"/>). "P" is otherwise unused by any gameplay input.</summary>
+    public bool IsParallaxCycleKeyDown => IsKeyDown("KeyP");
 }

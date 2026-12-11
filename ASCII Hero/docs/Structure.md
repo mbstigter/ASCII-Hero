@@ -196,6 +196,12 @@ palettes, materials) from disk/HTTP into in-memory game objects.
   has no way to list `wwwroot`'s directory contents at runtime, so (like
   `[Stances]`) this is an authored list rather than one inferred from the
   filesystem.
+- **`FrameAnimator`** - the single frame-stepping rule for multi-frame clips
+  (`Loop` wraps, `Once` holds on the end frame, `PingPong` bounces, `Off` and single
+  frames never step; `Reverse` and a PingPong start on an end frame set the initial
+  direction). Its owner adds progress (seconds, or cells travelled) and calls `TryStep`
+  while enough has built up. Shared by `Body2D` sprite animation, the `WorldSummary`
+  thumbnail and the `ParallaxLayer`, so all three animate identically.
 
 ### World
 
@@ -207,8 +213,16 @@ The live game state and the entity types that make it up.
   player, every other body in one generic `Objects` list, the purely visual
   decoration placements in a separate `Decorations` list, the background
   layer, the optional parallax layer (`Parallax`, a `ParallaxLayer`: one repeating tile
-  with precomputed colors, its own backdrop color and scroll `Speed`, built by
-  `LoadParallaxLayer`; sub-worlds never have one), the resolved color palette, the resolved material library
+  of one or more `ParallaxFrame`s with precomputed colors, an optional backdrop color, a
+  scroll `Speed`, a steady `Drift` and sprite-style animation settings; its `Advance`
+  moves the drift and steps the animation through a `FrameAnimator`). `LoadParallaxLayer`
+  loads and validates either the default tile or the world's time-of-day variants -
+  exactly day and night, or all of dawn/day/dusk/night (`_parallax_{variant}_*`,
+  `[Parallax.{Variant}]` overriding `[Parallax]` key by key; a default tile next to them
+  is ignored) - but keeps only the one picked by `[Parallax] Clip` - for `Auto`, the
+  default tile or the `TimeOfDaySchedule` (`Global/Settings.ini` `[TimeOfDay]`) period of
+  the local hour from `LoadAsync`'s optional `TimeProvider` (the system clock by
+  default); sub-worlds never have one), the resolved color palette, the resolved material library
   (`Materials`), gravity, world dimensions, and which body the camera should
   follow. `World2D.LoadAsync` is the world loader: it reads a world's
   settings, background, and object-placement files, resolves each
@@ -786,9 +800,10 @@ The live game state and the entity types that make it up.
   (see `World2D.LoadAsync`'s `PrecomputeLayerColors`), and `WorldRenderer`
   just reads the precomputed color for each visible cell every frame instead
   of re-resolving it. Before the background layer, `AddParallaxGlyphs` draws the optional
-  parallax layer on the world's top rows: one empty glyph per visible cell carrying the
-  layer's backdrop as its fill (limited to the world's columns), then the tile repeated
-  sideways from origin `camera.X * (1 - Speed)`, skipping characters that would stick out
+  parallax layer on the world's top rows: if it has a backdrop color, one empty glyph per
+  visible cell of its rows carrying that color as its fill (limited to the world's columns), then the current
+  frame of the tile repeated sideways from origin `camera.X * (1 - Speed) + DriftOffset`,
+  skipping characters that would stick out
   past a visible world edge. Vertically it moves with the world. The world itself is never
   restricted to a grid; this mapping exists
   purely for the visual output. `BuildFrame` only builds glyphs for the
@@ -900,7 +915,8 @@ The live game state and the entity types that make it up.
 
 - **`AnimationSystem`** - advances every body's animation once per
   frame (bodies with no animation configured, or a single frame, no-op
-  internally). A time-driven clip advances by elapsed time; a travel-driven
+  internally), and calls `World2D.Parallax?.Advance` for the parallax layer's drift and
+  animation. A time-driven clip advances by elapsed time; a travel-driven
   clip (`CellsPerFrame`) by the distance `Body2D.GetAnimationTravelVelocity`
   reports - the body's velocity relative to its ground/grip/medium
   (`Player2D` overrides the reference for climbing, hanging and swimming;
@@ -1117,7 +1133,7 @@ large jumps after e.g. a tab switch):
    active hazard contacts, previous airborne state), so nothing from the
    previous world leaks into the new one.
 2. **Animation** - `AnimationSystem.Update` advances every body's animation, decorations
-   included
+   included, and the parallax layer's drift and animation
    (by time, or by travel using the velocities and contacts the physics steps
    just produced) and ticks down any active effect's remaining lifetime. Runs
    once per real frame (using the frame's full elapsed time, not the fixed
@@ -1162,7 +1178,11 @@ large jumps after e.g. a tab switch):
    regardless of digit count; off by default so it never appears for an ordinary player. A
    second dev/testing overlay (`InputState.IsObjectCounterToggleKeyDown`, bound to `O`)
    stacks directly under the FPS overlay, showing `World2D.Objects`'s live count (e.g. "42
-   Obj") - same right-aligned-by-rendered-length approach, also off by default.
+   Obj") - same right-aligned-by-rendered-length approach, also off by default. A temporary
+   dev/testing key (`InputState.IsParallaxCycleKeyDown`, bound to `P`, only while playing)
+   calls `World2D.CycleParallax` to show the next of the world's loaded parallax variants
+   (`World2D.ParallaxVariants`) and from then on names the shown one (e.g. "Dusk")
+   under the object-count overlay.
 
    Portals: `CollisionSystem.ResolvePortals` (after hazards/collectables) fires a `Portal2D`
    the player has just started overlapping through `InteractionHandler.OnPortalEntered`

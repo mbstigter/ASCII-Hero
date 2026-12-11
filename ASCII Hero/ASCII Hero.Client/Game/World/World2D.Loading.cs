@@ -70,9 +70,10 @@ public partial class World2D
     /// then fractionally through 4-5 per sprite asset loaded and 5-6 per placement-grid row
     /// spawned. Purely a UI hook; it does not affect loading itself. A <paramref name="subWorld"/>
     /// above 0 loads that sub-world's own object files from the main world's folder (no art layers;
-    /// everything else is inherited from the main world).
+    /// everything else is inherited from the main world). The optional <paramref name="clock"/>
+    /// (default: the system clock) supplies the local hour that picks the parallax time-of-day variant.
     /// </summary>
-    public static async Task<World2D> LoadAsync(IAssetFileProvider fileProvider, string worldName, IProgress<double>? progress = null, int subWorld = 0)
+    public static async Task<World2D> LoadAsync(IAssetFileProvider fileProvider, string worldName, IProgress<double>? progress = null, int subWorld = 0, TimeProvider? clock = null)
     {
         if (subWorld < 0)
         {
@@ -182,12 +183,21 @@ public partial class World2D
         world.BackgroundBackColors = PrecomputeLayerColors(world.BackgroundBack, world.Palette, emptyChar, null, world.DefaultBackColor);
         world.ForegroundForeColors = PrecomputeLayerColors(world.ForegroundFore, world.Palette, emptyChar, GlyphBuilder.DefaultForeColor, world.DefaultForeColor);
         world.ForegroundBackColors = PrecomputeLayerColors(world.ForegroundBack, world.Palette, emptyChar, null, world.DefaultBackColor);
-        world.Parallax = LoadParallaxLayer(
-            world,
-            settings,
-            charsContent: await ReadArtLayerAsync("parallax_characters.txt"),
-            foreContent: await ReadArtLayerAsync("parallax_foregroundcolors.txt"),
-            backContent: await ReadArtLayerAsync("parallax_backgroundcolors.txt"));
+        if (subWorld == 0)
+        {
+            var parallaxFiles = new Dictionary<string, ParallaxFiles>(StringComparer.OrdinalIgnoreCase);
+            foreach (var clip in ParallaxClips)
+            {
+                var filePrefix = clip == "Default" ? $"{worldName}_parallax" : $"{worldName}_parallax_{clip.ToLowerInvariant()}";
+                parallaxFiles[clip] = new ParallaxFiles(
+                    filePrefix,
+                    Chars: await fileProvider.TryReadTextAsync($"{worldFolder}/{filePrefix}_characters.txt"),
+                    Fore: await fileProvider.TryReadTextAsync($"{worldFolder}/{filePrefix}_foregroundcolors.txt"),
+                    Back: await fileProvider.TryReadTextAsync($"{worldFolder}/{filePrefix}_backgroundcolors.txt"));
+            }
+
+            world.Parallax = LoadParallaxLayer(world, settings, globalSettings, parallaxFiles, clock ?? TimeProvider.System);
+        }
         progress?.Report(3);
 
         var objectsIniContent = await fileProvider.TryReadTextAsync($"{objectsPath}.ini")
@@ -1351,69 +1361,220 @@ public partial class World2D
     }
 
     /// <summary>
-    /// Builds the optional parallax layer from its art files and <c>[Parallax]</c> settings, or
-    /// returns null when the world has no <c>_parallax_characters.txt</c>. Its tile is sized by
-    /// its own content, at most as tall as the world. A sub-world has no art layers, so it never
-    /// has one, even though it inherits the main world's settings.
+    /// The parallax variants: the plain one, then the time-of-day ones in their daily order
+    /// (<see cref="TimeOfDaySchedule.Periods"/>).
     /// </summary>
-    private static ParallaxLayer? LoadParallaxLayer(World2D world, IniDocument settings, string? charsContent, string? foreContent, string? backContent)
+    private static readonly string[] ParallaxClips = ["Default", .. TimeOfDaySchedule.Periods];
+
+    /// <summary>The time-of-day variant sets a world may have: just day and night, or all four.</summary>
+    private static readonly string[] DayAndNightClips = ["Day", "Night"];
+
+    /// <summary>Keys allowed in <c>[Parallax]</c> and, as per-variant overrides, in <c>[Parallax.{Variant}]</c>.</summary>
+    private static readonly string[] ParallaxKeys = ["Speed", "Drift", "Backdrop", "FrameDurationSeconds", "Mode", "DefaultFrame", "Reverse"];
+
+    /// <summary>One parallax variant's art files (null = missing), named after <see cref="FilePrefix"/>.</summary>
+    private sealed record ParallaxFiles(string FilePrefix, string? Chars, string? Fore, string? Back);
+
+    /// <summary>
+    /// Builds the optional parallax layer from its art files and <c>[Parallax]</c> settings, or
+    /// returns null when the world has no parallax files or settings. A world has either the plain
+    /// variant (<c>_parallax_*</c>), or time-of-day variants (<c>_parallax_night_*</c> etc.) for
+    /// exactly day and night or for all four periods, in which case a plain variant is ignored;
+    /// any other set of time-of-day variants is an error. Every used variant is loaded and
+    /// validated, so a mistake doesn't depend on the time of day, but only the one picked by
+    /// <c>[Parallax] Clip</c> is kept: <c>Auto</c> (the default) picks the plain variant, or else
+    /// the variant for the local hour of <paramref name="clock"/> per
+    /// <see cref="TimeOfDaySchedule"/>; naming a variant the world doesn't use is an error.
+    /// </summary>
+    private static ParallaxLayer? LoadParallaxLayer(
+        World2D world, IniDocument settings, IniDocument globalSettings, IReadOnlyDictionary<string, ParallaxFiles> files, TimeProvider clock)
     {
         var worldName = world.WorldName;
-        var parallaxSettings = settings.Section("Parallax");
-        if (charsContent is null)
+        var variantSections = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var sectionName in settings.SectionNames)
         {
-            if (world.SubWorld == 0 && parallaxSettings.Count > 0)
+            if (!sectionName.StartsWith("Parallax.", StringComparison.OrdinalIgnoreCase))
             {
-                throw new FormatException($"World '{worldName}' has [Parallax] settings but no {worldName}_parallax_characters.txt.");
+                continue;
+            }
+
+            var clip = TimeOfDaySchedule.Periods.FirstOrDefault(name => name.Equals(sectionName["Parallax.".Length..], StringComparison.OrdinalIgnoreCase))
+                ?? throw new FormatException(
+                    $"World '{worldName}' has unknown section [{sectionName}]; use {string.Join(", ", TimeOfDaySchedule.Periods.Select(period => $"[Parallax.{period}]"))}.");
+            variantSections[clip] = sectionName;
+        }
+
+        foreach (var period in TimeOfDaySchedule.Periods)
+        {
+            var periodFiles = files[period];
+            if (periodFiles.Chars is null && ((periodFiles.Fore ?? periodFiles.Back) is not null || variantSections.ContainsKey(period)))
+            {
+                throw new FormatException(
+                    $"World '{worldName}' has {periodFiles.FilePrefix} colors or [Parallax.{period}] settings but no {periodFiles.FilePrefix}_characters.txt.");
+            }
+        }
+
+        var timeOfDayClips = TimeOfDaySchedule.Periods.Where(period => files[period].Chars is not null).ToList();
+        var isDayAndNight = timeOfDayClips.SequenceEqual(DayAndNightClips);
+        if (timeOfDayClips.Count is not 0 && !isDayAndNight && timeOfDayClips.Count != TimeOfDaySchedule.Periods.Count)
+        {
+            throw new FormatException(
+                $"World '{worldName}' has parallax versions for {string.Join(", ", timeOfDayClips)} only; "
+                + $"give it versions for both Day and Night, or for all of {string.Join(", ", TimeOfDaySchedule.Periods)}.");
+        }
+
+        // Time-of-day variants take over from a plain one, which is then ignored.
+        List<string> usedClips = timeOfDayClips.Count > 0 ? timeOfDayClips : files["Default"].Chars is not null ? ["Default"] : [];
+        if (usedClips.Count == 0)
+        {
+            var hasSettings = settings.SectionNames.Contains("Parallax", StringComparer.OrdinalIgnoreCase);
+            if (hasSettings || (files["Default"].Fore ?? files["Default"].Back) is not null)
+            {
+                throw new FormatException(
+                    $"World '{worldName}' has parallax settings or color files but no parallax characters file: add {worldName}_parallax_characters.txt, "
+                    + $"or day and night versions such as {worldName}_parallax_night_characters.txt.");
             }
             return null;
         }
 
-        foreach (var key in parallaxSettings.Keys)
+        ValidateParallaxKeys(worldName, settings, "Parallax", allowClip: true);
+        foreach (var sectionName in variantSections.Values)
         {
-            if (key.ToUpperInvariant() is not ("SPEED" or "BACKDROP"))
-            {
-                throw new FormatException($"World '{worldName}' [Parallax] has unknown key '{key}'; use Speed or Backdrop.");
-            }
+            ValidateParallaxKeys(worldName, settings, sectionName, allowClip: false);
         }
 
-        var frames = AssetTextReader.ParseCharsLayer(charsContent, world.EmptyChar);
-        if (frames.Count != 1 || frames[0].Length == 0)
+        var variants = usedClips.ToDictionary(
+            clip => clip,
+            clip => BuildParallaxVariant(world, settings, clip, files[clip], variantSections.GetValueOrDefault(clip)),
+            StringComparer.OrdinalIgnoreCase);
+        world.ParallaxVariants = [.. usedClips.Select(clip => variants[clip])];
+
+        // Read even when the world has no time-of-day variant, so a broken schedule shows up in any parallax world.
+        var schedule = TimeOfDaySchedule.Parse(globalSettings);
+        var clipText = settings.TryGetValue("Parallax", "Clip")?.Trim();
+        if (clipText is null || clipText.Equals("Auto", StringComparison.OrdinalIgnoreCase))
         {
-            throw new FormatException($"World '{worldName}' {worldName}_parallax_characters.txt must hold exactly one non-empty frame.");
+            var hour = clock.GetLocalNow().Hour;
+            return timeOfDayClips.Count == 0 ? variants["Default"]
+                : isDayAndNight ? variants[schedule.DayOrNightForHour(hour)]
+                : variants[schedule.PeriodForHour(hour)];
         }
-        var chars = frames[0];
-        if (chars.GetLength(0) > world.HeightCells)
+
+        return variants.GetValueOrDefault(clipText)
+            ?? throw new FormatException(
+                $"World '{worldName}' [Parallax] Clip '{clipText}' must be Auto or one of the parallax versions this world has: {string.Join(", ", usedClips)}.");
+    }
+
+    private static void ValidateParallaxKeys(string worldName, IniDocument settings, string sectionName, bool allowClip)
+    {
+        foreach (var key in settings.Section(sectionName).Keys)
         {
-            throw new FormatException($"World '{worldName}' {worldName}_parallax_characters.txt is {chars.GetLength(0)} rows high, taller than the world's {world.HeightCells} rows.");
+            if (!ParallaxKeys.Contains(key, StringComparer.OrdinalIgnoreCase)
+                && !(allowClip && key.Equals("Clip", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new FormatException(
+                    $"World '{worldName}' [{sectionName}] has unknown key '{key}'; use {(allowClip ? "Clip, " : string.Empty)}{string.Join(", ", ParallaxKeys)}.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Builds one parallax variant. Its settings come from <paramref name="variantSection"/>
+    /// (e.g. <c>[Parallax.Night]</c>), falling back key by key to <c>[Parallax]</c> and then the defaults.
+    /// </summary>
+    private static ParallaxLayer BuildParallaxVariant(World2D world, IniDocument settings, string clip, ParallaxFiles files, string? variantSection)
+    {
+        var worldName = world.WorldName;
+        string? Value(string key) =>
+            (variantSection is null ? null : settings.TryGetValue(variantSection, key)) ?? settings.TryGetValue("Parallax", key);
+        FormatException Invalid(string key, string text, string requirement) =>
+            new($"World '{worldName}' parallax {clip} {key} '{text}' {requirement}.");
+
+        var charFrames = AssetTextReader.ParseCharsLayer(files.Chars!, world.EmptyChar);
+        if (charFrames.Count == 0 || charFrames[0].Length == 0)
+        {
+            throw new FormatException($"World '{worldName}' {files.FilePrefix}_characters.txt is empty.");
+        }
+        var height = charFrames[0].GetLength(0);
+        var width = charFrames[0].GetLength(1);
+        if (charFrames.Any(frame => frame.GetLength(0) != height || frame.GetLength(1) != width))
+        {
+            throw new FormatException($"World '{worldName}' {files.FilePrefix}_characters.txt frames must all be the same size.");
+        }
+        if (height > world.HeightCells)
+        {
+            throw new FormatException($"World '{worldName}' {files.FilePrefix}_characters.txt is {height} rows high, taller than the world's {world.HeightCells} rows.");
         }
 
         var speed = GameDefaults.ParallaxSpeed;
-        var speedText = settings.TryGetValue("Parallax", "Speed");
-        if (speedText is not null
+        if (Value("Speed") is { } speedText
             && (!IniValueParser.TryParseDouble(speedText, out speed) || !double.IsFinite(speed) || speed < 0 || speed > 1))
         {
-            throw new FormatException($"World '{worldName}' [Parallax] Speed '{speedText}' must be a number from 0 to 1.");
+            throw Invalid("Speed", speedText, "must be a number from 0 to 1");
+        }
+
+        var drift = 0.0;
+        if (Value("Drift") is { } driftText && (!IniValueParser.TryParseDouble(driftText, out drift) || !double.IsFinite(drift)))
+        {
+            throw Invalid("Drift", driftText, "must be a number of cells per second");
         }
 
         string? backdropColor = null;
-        var backdropText = settings.TryGetValue("Parallax", "Backdrop");
-        if (backdropText is not null)
+        if (Value("Backdrop") is { } backdropText)
         {
-            backdropColor = (backdropText.Length == 1 ? world.Palette.TryGetColor(backdropText[0]) : null)
-                ?? throw new FormatException($"World '{worldName}' [Parallax] Backdrop '{backdropText}' is not a color code from the color palette.");
+            var code = backdropText.Trim();
+            backdropColor = (code.Length == 1 ? world.Palette.TryGetColor(code[0]) : null)
+                ?? throw Invalid("Backdrop", backdropText, "must be one color code from the color palette");
         }
 
-        var foreCodes = AssetTextReader.ParseSecondaryLayer(foreContent, frames, world.EmptyChar)[0];
-        var backCodes = AssetTextReader.ParseSecondaryLayer(backContent, frames, world.EmptyChar)[0];
+        double? frameDurationSeconds = null;
+        if (Value("FrameDurationSeconds") is { } durationText)
+        {
+            if (!IniValueParser.TryParseDouble(durationText, out var duration) || !double.IsFinite(duration) || duration <= 0)
+            {
+                throw Invalid("FrameDurationSeconds", durationText, "must be a number of seconds above 0");
+            }
+            frameDurationSeconds = duration;
+        }
+
+        var mode = AnimationMode.Loop;
+        if (Value("Mode") is { } modeText
+            && (!Enum.TryParse(modeText, ignoreCase: true, out mode) || !Enum.IsDefined(mode) || int.TryParse(modeText, out _)))
+        {
+            throw Invalid("Mode", modeText, $"must be {string.Join(", ", Enum.GetNames<AnimationMode>())}");
+        }
+
+        var defaultFrame = 0;
+        if (Value("DefaultFrame") is { } defaultFrameText
+            && (!IniValueParser.TryParseInt(defaultFrameText, out defaultFrame) || defaultFrame < 0 || defaultFrame >= charFrames.Count))
+        {
+            throw Invalid("DefaultFrame", defaultFrameText, $"must be a frame number from 0 to {charFrames.Count - 1}");
+        }
+
+        var reverse = false;
+        if (Value("Reverse") is { } reverseText && !bool.TryParse(reverseText, out reverse))
+        {
+            throw Invalid("Reverse", reverseText, "must be true or false");
+        }
+
+        var foreFrames = AssetTextReader.ParseSecondaryLayer(files.Fore, charFrames, world.EmptyChar);
+        var backFrames = AssetTextReader.ParseSecondaryLayer(files.Back, charFrames, world.EmptyChar);
         return new ParallaxLayer
         {
-            Chars = chars,
-            ForeColors = PrecomputeLayerColors(foreCodes, world.Palette, world.EmptyChar, GlyphBuilder.DefaultForeColor, world.DefaultForeColor),
-            // No world default fill: a character without a fill of its own shows the layer's backdrop.
-            BackColors = PrecomputeLayerColors(backCodes, world.Palette, world.EmptyChar, hardcodedFallback: null, worldDefault: null),
+            Clip = clip,
+            Frames = [.. charFrames.Select((chars, index) => new ParallaxFrame
+            {
+                Chars = chars,
+                ForeColors = PrecomputeLayerColors(foreFrames[index], world.Palette, world.EmptyChar, GlyphBuilder.DefaultForeColor, world.DefaultForeColor),
+                BackColors = PrecomputeLayerColors(backFrames[index], world.Palette, world.EmptyChar, hardcodedFallback: null, world.DefaultBackColor),
+            })],
             BackdropColor = backdropColor,
             Speed = speed,
+            Drift = drift,
+            FrameDurationSeconds = frameDurationSeconds,
+            AnimationMode = mode,
+            DefaultFrame = defaultFrame,
+            Reverse = reverse,
         };
     }
 

@@ -110,10 +110,10 @@ public class WorldRenderer
 
     /// <summary>
     /// Draws the optional parallax layer (see <see cref="World2D.Parallax"/>) first, behind the
-    /// background layer: its backdrop fills the layer's rows across the world, then its tile
-    /// repeats horizontally. On screen the tile moves <see cref="ParallaxLayer.Speed"/> times as
-    /// far as the world does; vertically it stays on the world's top rows. Nothing is drawn past
-    /// a world edge that is on screen.
+    /// background layer: its backdrop color fills its rows across the world, then the current
+    /// frame of its tile repeats horizontally. On screen the tile moves <see cref="ParallaxLayer.Speed"/>
+    /// times as far as the world does, shifted by its <see cref="ParallaxLayer.DriftOffset"/>;
+    /// vertically it stays on the world's top rows. Nothing is drawn past a world edge that is on screen.
     /// </summary>
     private void AddParallaxGlyphs(List<Glyph> glyphs, World2D world, Camera camera, double viewportWidthCells, double viewportHeightCells)
     {
@@ -140,7 +140,8 @@ public class WorldRenderer
 
         // World X where tile column 0 of tile 0 sits. Shifting it by (1 - Speed) of the camera's
         // position leaves the tile moving Speed times as far as the world on screen.
-        var origin = camera.Position.X * (1 - layer.Speed);
+        var origin = camera.Position.X * (1 - layer.Speed) + layer.DriftOffset;
+        var frame = layer.CurrentFrame;
         var firstCell = (int)Math.Floor(viewLeft - origin) - 1;
         var lastCell = (int)Math.Ceiling(viewRight - origin);
         for (var row = startRow; row < endRow; row++)
@@ -157,13 +158,13 @@ public class WorldRenderer
                 }
 
                 var col = (cell % layer.Width + layer.Width) % layer.Width;
-                var character = layer.Chars[row, col];
+                var character = frame.Chars[row, col];
                 if (character == world.EmptyChar)
                 {
                     continue;
                 }
 
-                glyphs.Add(ToGlyph(new Vector2D(x, row), character, layer.ForeColors[row, col], layer.BackColors[row, col], camera));
+                glyphs.Add(ToGlyph(new Vector2D(x, row), character, frame.ForeColors[row, col], frame.BackColors[row, col], camera));
             }
         }
     }

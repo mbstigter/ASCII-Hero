@@ -166,8 +166,12 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     /// <summary>World object-count overlay, toggled by <see cref="InputState.IsObjectCounterToggleKeyDown"/>; sits under the FPS overlay.</summary>
     private readonly UILabel _objectCounterLabel = new(col: 0, row: 1, width: 12, height: 1);
 
+    /// <summary>Temporary: names the parallax variant shown once <see cref="InputState.IsParallaxCycleKeyDown"/> was pressed; sits under the object-count overlay.</summary>
+    private readonly UILabel _parallaxLabel = new(col: 0, row: 2, width: 12, height: 1);
+
     private bool _showFpsOverlay;
     private bool _showObjectCounterOverlay;
+    private bool _showParallaxOverlay;
 
     /// <summary>Smoothed frames per second, based on the raw (unclamped) frame time.</summary>
     private double _smoothedFps;
@@ -178,6 +182,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
 
     private bool _wasFpsToggleKeyDown;
     private bool _wasObjectCounterToggleKeyDown;
+    private bool _wasParallaxCycleKeyDown;
     private bool _wasAction1KeyDown;
     private bool _wasAction2KeyDown;
     private bool _suppressEquipmentAction;
@@ -276,6 +281,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         _hudGearLabel.HighlightColor = colors.Interface.Dark;
         _fpsLabel.ForeColor = colors.Interface.Normal;
         _objectCounterLabel.ForeColor = colors.Interface.Normal;
+        _parallaxLabel.ForeColor = colors.Interface.Normal;
     }
 
     private void ApplyCellMetrics(CellMetrics cellMetrics, int viewportColumns, int viewportRows)
@@ -389,6 +395,14 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             _showObjectCounterOverlay = !_showObjectCounterOverlay;
         }
         _wasObjectCounterToggleKeyDown = objectCounterToggleKeyDown;
+
+        var parallaxCycleKeyDown = _input.IsParallaxCycleKeyDown;
+        if (parallaxCycleKeyDown && !_wasParallaxCycleKeyDown && _mode == GameMode.Playing)
+        {
+            _world.CycleParallax();
+            _showParallaxOverlay = true;
+        }
+        _wasParallaxCycleKeyDown = parallaxCycleKeyDown;
     }
 
     private void UpdateSmoothedFps(double rawDeltaSeconds)
@@ -824,7 +838,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     /// <summary>Pads <paramref name="text"/> on both sides to <paramref name="width"/>, centered (an odd spare cell goes right).</summary>
     private static string CenterIn(string text, int width) => text.PadLeft((width + text.Length) / 2).PadRight(width);
 
-    /// <summary>Adds the FPS and object-count overlays, right-aligned to the top-right corner.</summary>
+    /// <summary>Adds the FPS, object-count and parallax-variant overlays, right-aligned to the top-right corner.</summary>
     private void AddDebugOverlays(List<Glyph> glyphs, LightingFrame backdrop)
     {
         if (_showFpsOverlay)
@@ -847,6 +861,17 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             _objectCounterLabel.Lines.Clear();
             _objectCounterLabel.Lines.Add(objectCountText);
             UIRenderer.AddLabel(glyphs, _objectCounterLabel, _renderer.CellWidthPixels, _renderer.CellHeightPixels);
+        }
+
+        if (_showParallaxOverlay && _world.Parallax is { } parallax)
+        {
+            var parallaxText = parallax.Clip;
+            _parallaxLabel.Col = _viewportWidthCells - parallaxText.Length;
+            UIRenderer.AddBackdrop(backdrop, _parallaxLabel.Col, _parallaxLabel.Row, parallaxText.Length, 1,
+                _world.InterfaceBackdrop, _renderer.CellWidthPixels, _renderer.CellHeightPixels);
+            _parallaxLabel.Lines.Clear();
+            _parallaxLabel.Lines.Add(parallaxText);
+            UIRenderer.AddLabel(glyphs, _parallaxLabel, _renderer.CellWidthPixels, _renderer.CellHeightPixels);
         }
     }
 

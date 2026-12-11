@@ -40,9 +40,7 @@ public class WorldSummary
 
     private readonly double? _frameDurationSeconds;
     private readonly AnimationMode _animationMode;
-    private double _elapsedSeconds;
-    private int _frameIndex;
-    private int _direction;
+    private readonly FrameAnimator _animation = new();
 
     public WorldSummary(
         string worldName,
@@ -66,59 +64,27 @@ public class WorldSummary
         _frameDurationSeconds = frameDurationSeconds;
         _animationMode = animationMode;
 
-        _frameIndex = Math.Clamp(defaultFrameIndex, 0, thumbnailFrames.Count - 1);
-        // Starting already at the last frame means the next PingPong tick should move backward -
-        // same reasoning as Body2D.SetFrame.
-        _direction = _frameIndex >= thumbnailFrames.Count - 1 ? -1 : 1;
+        _animation.Start(Math.Clamp(defaultFrameIndex, 0, thumbnailFrames.Count - 1), thumbnailFrames.Count, animationMode, reverse: false);
     }
 
     /// <summary>The thumbnail frame currently on display; changes over time if animated (see <see cref="AdvanceThumbnailAnimation"/>).</summary>
-    public ThumbnailFrame CurrentThumbnailFrame => ThumbnailFrames[_frameIndex];
+    public ThumbnailFrame CurrentThumbnailFrame => ThumbnailFrames[_animation.FrameIndex];
 
     /// <summary>
-    /// Advances this world's own thumbnail animation timer, exactly like <see cref="World.Body2D.AdvanceAnimation"/>
-    /// does for a sprite clip. No-ops if no <c>[Animation]</c> timing was configured, there's only
-    /// one frame, or the mode is <see cref="AnimationMode.Off"/>.
+    /// Advances this world's own thumbnail animation timer with the same frame stepping as a sprite
+    /// clip (<see cref="FrameAnimator"/>). No-ops if no positive <c>[Animation.Thumbnail]</c> timing
+    /// was configured, there's only one frame, or the mode is <see cref="AnimationMode.Off"/>.
     /// </summary>
     public void AdvanceThumbnailAnimation(double deltaSeconds)
     {
-        if (_frameDurationSeconds is null || ThumbnailFrames.Count <= 1 || _animationMode == AnimationMode.Off)
+        if (_frameDurationSeconds is not > 0 || ThumbnailFrames.Count <= 1 || _animationMode == AnimationMode.Off)
         {
             return;
         }
 
-        _elapsedSeconds += deltaSeconds;
-
-        while (_elapsedSeconds >= _frameDurationSeconds.Value)
+        _animation.AddProgress(deltaSeconds);
+        while (_animation.TryStep(_frameDurationSeconds.Value, ThumbnailFrames.Count, _animationMode))
         {
-            _elapsedSeconds -= _frameDurationSeconds.Value;
-
-            if (_animationMode == AnimationMode.Loop)
-            {
-                _frameIndex = (_frameIndex + 1) % ThumbnailFrames.Count;
-            }
-            else if (_animationMode == AnimationMode.Once)
-            {
-                if (_frameIndex < ThumbnailFrames.Count - 1)
-                {
-                    _frameIndex++;
-                }
-            }
-            else // PingPong (Off already returned above)
-            {
-                _frameIndex += _direction;
-
-                if (_frameIndex >= ThumbnailFrames.Count - 1)
-                {
-                    _frameIndex = ThumbnailFrames.Count - 1;
-                    _direction = -1;
-                }
-                else if (_frameIndex <= 0)
-                {
-                    _frameIndex = 0;
-                    _direction = 1;
-                }
-            }
         }
     }
 }

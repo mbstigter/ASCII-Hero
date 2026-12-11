@@ -955,12 +955,33 @@ capture the "why" behind a decision without needing a lengthy narrative.
   panorama is just a tile as wide as the world. Horizontal parallax only: it scrolls
   sideways at `Speed` (0 = fixed on screen, 1 = with the world; default
   `GameDefaults.ParallaxSpeed` = 0.2, slow because the layer is meant to be far away) but moves 1:1 vertically, so the
-  sky never slides down into the play area. It has its own `Backdrop` color filling its
-  rows (separate from `WorldBackdrop`), so the art only needs the details; cells without
-  their own fill show it and the world's `DefaultBackgroundColor` is not applied.
-  Lighting darkens it like any world cell. Sub-worlds never have one. `[Parallax]` keys
-  without the characters file, unknown keys, more than one frame or a tile taller than
-  the world are load errors. Time-of-day variants are deferred.
+  sky never slides down into the play area. It is colored through its color files like
+  sprites and the world layers (a sky gradient is a background colors file); the only
+  shortcut is an optional single-color `Backdrop` (separate from `WorldBackdrop`) filling
+  its rows behind the tile for a plain sky. Cells without a fill show the backdrop, or
+  `WorldBackdrop` without one. Its fills fall back to the world's
+  `DefaultBackgroundColor` like the background layer's. Lighting darkens it like any
+  world cell.
+  Sub-worlds never have one. `[Parallax]` keys without the characters file, unknown keys
+  or sections, frames of different sizes or a tile taller than the world are load errors.
+- **Parallax animation reuses sprite animation.** The tile may have `//end` frames and
+  the sprite `[Animation]` keys (`FrameDurationSeconds`, `Mode`, `DefaultFrame`,
+  `Reverse`), validated strictly, and steps through the same `FrameAnimator` as
+  `Body2D` and the world thumbnail, so there is one stepping rule. `Drift` (cells per
+  second, positive = right) moves the whole tile, not parts of it; for independently
+  moving objects use decorations.
+- **Time-of-day parallax variants are chosen once, at world load.** A world has either a
+  default tile, or `day` and `night` variant files, or all four of `dawn`, `day`, `dusk`
+  and `night`, with `[Parallax.{Variant}]` sections overriding `[Parallax]` key by key.
+  Other variant sets are load errors (so every hour maps to a variant without fallback
+  rules); a default tile next to valid variants is ignored. `[Parallax] Clip = Auto`
+  (default) picks the default tile, or the variant for the local hour using the global
+  `[TimeOfDay]` start hours (defaults 6/8/18/20 in `GameDefaults`); a day/night world
+  switches halfway through dawn and dusk (rounded down). Naming a variant the world
+  doesn't use is an error. Every used variant is validated at load so mistakes don't
+  depend on the clock. The clock is an optional `TimeProvider` parameter of
+  `World2D.LoadAsync` so tests can fix the hour. For previewing, a temporary debug key
+  `P` cycles through every loaded variant in daily order (`World2D.ParallaxVariants`).
 
 ## World/game flow
 

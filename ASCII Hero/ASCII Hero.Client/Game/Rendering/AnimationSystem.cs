@@ -47,7 +47,8 @@ public class AnimationSystem
     }
 
     /// <summary>
-    /// Advances animation timers for all bodies in the world, decorations included. Bodies without animation settings
+    /// Advances animation timers for all bodies in the world, decorations included, and the
+    /// parallax layer's animation and drift (see <see cref="ParallaxLayer.Advance"/>). Bodies without animation settings
     /// or with single-frame clips no-op internally (see <see cref="Body2D.AdvanceAnimation"/>).
     /// Also ticks the lifetime of any <see cref="EffectInstance2D"/>, queuing it for removal once
     /// its effect has finished playing. A following effect is
@@ -78,6 +79,8 @@ public class AnimationSystem
         {
             decoration.AdvanceAnimation(deltaSeconds);
         }
+
+        world.Parallax?.Advance(deltaSeconds);
 
         if (!transitionPending)
         {
