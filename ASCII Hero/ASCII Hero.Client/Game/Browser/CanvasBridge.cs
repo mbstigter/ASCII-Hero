@@ -15,6 +15,18 @@ public readonly record struct CellMetrics(double CellWidthPixels, double CellHei
 /// </summary>
 public class CanvasBridge(IJSRuntime jsRuntime) : IAsyncDisposable
 {
+    /// <summary>
+    /// A <see cref="Rendering.LightingFrame"/>'s rectangles flattened into parallel primitive arrays
+    /// (one array per field) for the JS interop call, mirroring how glyphs already cross as parallel
+    /// arrays rather than a list of per-glyph objects. Serializing an object made only of flat number
+    /// arrays is far cheaper than serializing one JSON object (with a nested, optional color object)
+    /// per rectangle, and there can be hundreds to low thousands of rectangles in a single frame.
+    /// Red/Green/Blue/Opacity use -1 to mean "no color" (the resolver only ever sets Color and
+    /// Opacity together), which <c>lighting.js</c>'s <c>fill</c> treats the same as a null color.
+    /// </summary>
+    private readonly record struct LightingArrays(double[] Xs, double[] Ys, double[] Widths, double[] Heights,
+        double[] Lightings, int[] Reds, int[] Greens, int[] Blues, double[] Opacities);
+
     private const string ModulePath = "./js/game-interop.js";
 
     private IJSObjectReference? _module;
@@ -52,7 +64,49 @@ public class CanvasBridge(IJSRuntime jsRuntime) : IAsyncDisposable
         }
 
         await _module.InvokeVoidAsync("drawFrame", width, height, cellWidthPixels, cellHeightPixels, backdropColor, new string(characters), xs, ys, foreColors, backColors,
-                    lighting, worldGlyphCount ?? count, interfaceBackdrop);
+                    Flatten(lighting), worldGlyphCount ?? count, Flatten(interfaceBackdrop));
+    }
+
+    private static LightingArrays? Flatten(Rendering.LightingFrame? frame)
+    {
+        var rectangles = frame?.Rectangles;
+        if (rectangles is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        var count = rectangles.Count;
+        var xs = new double[count];
+        var ys = new double[count];
+        var widths = new double[count];
+        var heights = new double[count];
+        var lightings = new double[count];
+        var reds = new int[count];
+        var greens = new int[count];
+        var blues = new int[count];
+        var opacities = new double[count];
+        for (var i = 0; i < count; i++)
+        {
+            var rectangle = rectangles[i];
+            xs[i] = rectangle.X;
+            ys[i] = rectangle.Y;
+            widths[i] = rectangle.Width;
+            heights[i] = rectangle.Height;
+            lightings[i] = rectangle.Lighting;
+            if (rectangle.Color is { } color)
+            {
+                reds[i] = color.Red;
+                greens[i] = color.Green;
+                blues[i] = color.Blue;
+                opacities[i] = rectangle.Opacity ?? -1;
+            }
+            else
+            {
+                reds[i] = greens[i] = blues[i] = -1;
+                opacities[i] = -1;
+            }
+        }
+        return new LightingArrays(xs, ys, widths, heights, lightings, reds, greens, blues, opacities);
     }
 
     public async ValueTask DisposeAsync()

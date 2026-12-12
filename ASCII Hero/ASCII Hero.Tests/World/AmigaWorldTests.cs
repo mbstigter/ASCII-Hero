@@ -283,7 +283,7 @@ public sealed class AmigaWorldTests
         CollectionAssert.AreEqual(expected.Select(glyph => glyph.ForeColor).ToArray(), (string[])canvas.Arguments[8]!);
         CollectionAssert.AreEqual(expected.Select(glyph => glyph.BackColor).ToArray(), (string?[])canvas.Arguments[9]!);
         Assert.AreEqual(expected.Count, canvas.Arguments[11]);
-        Assert.IsEmpty(((LightingFrame)canvas.Arguments[12]!).Rectangles);
+        Assert.IsNull(canvas.Arguments[12], "An empty lighting frame flattens to null across interop; see CanvasBridge.Flatten.");
         Assert.IsTrue(expected.Any(glyph => glyph.Character == '▀' && glyph.BackColor is not null));
         Assert.IsTrue(expected.Any(glyph => glyph.Character == '▄' && glyph.BackColor is null));
 

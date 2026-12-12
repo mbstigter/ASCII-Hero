@@ -125,7 +125,7 @@ function onAnimationFrame(timestamp) {
     const deltaSeconds = (timestamp - lastTimestamp) / 1000;
     lastTimestamp = timestamp;
 
-    dotNetRef.invokeMethodAsync('OnFrame', deltaSeconds);
+    dotNetRef.invokeMethodAsync('OnFrame', deltaSeconds, timestamp);
 
     rafHandle = window.requestAnimationFrame(onAnimationFrame);
 }
@@ -167,7 +167,7 @@ export function drawFrame(width, height, cellWidthPixels, cellHeightPixels, back
 }
 
 function drawLighting(width, height, lighting) {
-    if (!lighting || lighting.rectangles.length === 0) {
+    if (!lighting || lighting.xs.length === 0) {
         return;
     }
     if (!lightingCanvas) {
@@ -179,11 +179,13 @@ function drawLighting(width, height, lighting) {
         lightingCanvas.height = height;
         lightingImage = lightingContext.createImageData(width, height);
     }
-    lightingImage.data.set(lightingMask.update(width, height, lighting.rectangles));
+    lightingMask.update(width, height, lighting.xs, lighting.ys, lighting.widths, lighting.heights,
+        lighting.lightings, lighting.reds, lighting.greens, lighting.blues, lighting.opacities);
     if (lightingMask.bounds) {
         const { left, top, right, bottom } = lightingMask.bounds;
         const maskWidth = right - left;
         const maskHeight = bottom - top;
+        lightingMask.copyTo(lightingImage.data);
         lightingContext.putImageData(lightingImage, 0, 0, left, top, maskWidth, maskHeight);
         ctx.drawImage(lightingCanvas, left, top, maskWidth, maskHeight, left, top, maskWidth, maskHeight);
     }

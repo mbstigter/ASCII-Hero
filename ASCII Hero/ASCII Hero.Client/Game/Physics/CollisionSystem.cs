@@ -147,9 +147,9 @@ public class CollisionSystem
         // Broad phase: bucket solids into a spatial grid once per frame so each moving body only
         // has to test collision against nearby solids, not every solid in the world - see
         // SpatialGrid<T>. Everything from here through GetCandidates below is broad phase only
-        // (whole-AABB/bucket reasoning); the actual per-rectangle/per-character narrow-phase
-        // tests happen afterward, inside ResolveAgainstSolid/ResolveAgainstMover and the
-        // TryFindContact/HasCharacterOverlap methods they call.
+        // (whole-AABB/bucket reasoning); the actual per-rectangle narrow-phase tests happen
+        // afterward, inside ResolveAgainstSolid/ResolveAgainstMover and the TryFindContact
+        // methods they call.
         _solidsGrid.Rebuild(solids, body => body.Position, body => body.Size);
         _movingBodiesGrid.Rebuild(_movingBodies, body => body.Position, body => body.Size);
 
@@ -854,7 +854,10 @@ public class CollisionSystem
         double otherInverseMass)
     {
         // Broad rejection: every collision rectangle lies within its body's Position/Size box, so
-        // if the two boxes don't overlap no rectangle pair can either.
+        // if the two boxes don't overlap no rectangle pair can either. Collision rectangles are
+        // already exact runs of non-empty character cells (see CollisionShapeBuilder), so an
+        // overlapping rectangle pair is a true silhouette overlap; no second character-grid scan
+        // is needed here.
         var bodyBase = (Body2D)body;
         if (!BoundsOverlap(bodyBase, otherContactTarget))
         {
@@ -883,8 +886,7 @@ public class CollisionSystem
             for (var otherIndex = 0; otherIndex < otherRects.Count; otherIndex++)
             {
                 var otherRect = otherRects[otherIndex];
-                if (!bodyRect.Overlaps(otherRect)
-                    || !HasCharacterOverlap(bodyBase, otherContactTarget, bodyRect, otherRect))
+                if (!bodyRect.Overlaps(otherRect))
                 {
                     continue;
                 }
@@ -1210,20 +1212,10 @@ public class CollisionSystem
     /// Returns false (with no <paramref name="contact"/>) if no
     /// rectangle pair overlaps at all.
     /// </summary>
-    /// <param name="ownerA">
-    /// The body <paramref name="aRects"/> belongs to, or null. When both owners are supplied, a
-    /// rectangle pair is additionally checked for character overlap (see
-    /// <see cref="HasCharacterOverlap"/>) - requiring the two bodies' actual rendered characters
-    /// to overlap, not merely their merged collision rectangles - before it is accepted. Callers
-    /// that don't need that distinction may omit both owners to skip it.
-    /// </param>
-    /// <param name="ownerB">See <paramref name="ownerA"/>, for <paramref name="bRects"/>.</param>
     private static bool TryFindContact(
         IReadOnlyList<Rect> aRects,
         IReadOnlyList<Rect> bRects,
-        out Contact contact,
-        Body2D? ownerA = null,
-        Body2D? ownerB = null)
+        out Contact contact)
     {
         contact = default;
         var bestPenetration = double.MaxValue;
@@ -1231,7 +1223,7 @@ public class CollisionSystem
 
         foreach (var rectA in aRects)
         {
-            if (TryFindContact(rectA, bRects, out var rectContact, ownerA, ownerB)
+            if (TryFindContact(rectA, bRects, out var rectContact)
                 && rectContact.Depth < bestPenetration)
             {
                 bestPenetration = rectContact.Depth;
@@ -1244,15 +1236,13 @@ public class CollisionSystem
     }
 
     /// <summary>
-    /// <see cref="TryFindContact(IReadOnlyList{Rect}, IReadOnlyList{Rect}, out Contact, Body2D?, Body2D?)"/>
+    /// <see cref="TryFindContact(IReadOnlyList{Rect}, IReadOnlyList{Rect}, out Contact)"/>
     /// for a single rectangle <paramref name="rectA"/> on the first side.
     /// </summary>
     private static bool TryFindContact(
         Rect rectA,
         IReadOnlyList<Rect> bRects,
-        out Contact contact,
-        Body2D? ownerA = null,
-        Body2D? ownerB = null)
+        out Contact contact)
     {
         contact = default;
         var bestPenetration = double.MaxValue;
@@ -1262,15 +1252,6 @@ public class CollisionSystem
         {
             var rectB = bRects[i];
             if (!rectA.Overlaps(rectB))
-            {
-                continue;
-            }
-
-            // Additionally requires the two bodies' actual rendered (non-empty) characters to
-            // overlap somewhere within this rectangle pair's intersection, not just the merged
-            // collision rectangles themselves - see HasCharacterOverlap.
-            if (ownerA is not null && ownerB is not null
-                && !HasCharacterOverlap(ownerA, ownerB, rectA, rectB))
             {
                 continue;
             }
@@ -1296,97 +1277,6 @@ public class CollisionSystem
 
         return found;
     }
-
-    /// <summary>
-    /// Confirms two bodies' rectangle overlap actually corresponds to their true rendered
-    /// silhouettes touching: true when some non-empty character cell of A and some non-empty
-    /// character cell of B overlap with positive area inside the overlap region. Each body's
-    /// cells are unit squares anchored at its own continuous (fractional) Position, so the test
-    /// is independent of where the bodies sit relative to the integer world lattice and of the
-    /// direction they approach from. For a solid rectangular sprite this always agrees with the
-    /// plain rectangle test.
-    /// </summary>
-    private static bool HasCharacterOverlap(Body2D ownerA, Body2D ownerB, Rect rectA, Rect rectB)
-    {
-        const double areaEpsilon = 1e-9;
-
-        var left = Math.Max(rectA.Left, rectB.Left);
-        var right = Math.Min(rectA.Right, rectB.Right);
-        var top = Math.Max(rectA.Top, rectB.Top);
-        var bottom = Math.Min(rectA.Bottom, rectB.Bottom);
-        if (right - left <= areaEpsilon || bottom - top <= areaEpsilon)
-        {
-            return false;
-        }
-
-        var aChars = ownerA.CollisionFrame.Chars;
-        var bChars = ownerB.CollisionFrame.Chars;
-        var aEmpty = ownerA.Sprite.EmptyChar;
-        var bEmpty = ownerB.Sprite.EmptyChar;
-        var aHeight = aChars.GetLength(0);
-        var aWidth = aChars.GetLength(1);
-        var bHeight = bChars.GetLength(0);
-        var bWidth = bChars.GetLength(1);
-        var aPos = ownerA.Position;
-        var bPos = ownerB.Position;
-
-        var aYStart = Math.Max(0, (int)Math.Floor(top - aPos.Y));
-        var aYEnd = Math.Min(aHeight, (int)Math.Ceiling(bottom - aPos.Y));
-        var aXStart = Math.Max(0, (int)Math.Floor(left - aPos.X));
-        var aXEnd = Math.Min(aWidth, (int)Math.Ceiling(right - aPos.X));
-
-        for (var ay = aYStart; ay < aYEnd; ay++)
-        {
-            var cellTop = Math.Max(top, aPos.Y + ay);
-            var cellBottom = Math.Min(bottom, aPos.Y + ay + 1);
-            if (cellBottom - cellTop <= areaEpsilon)
-            {
-                continue;
-            }
-
-            var bYStart = Math.Max(0, (int)Math.Floor(cellTop - bPos.Y));
-            var bYEnd = Math.Min(bHeight, (int)Math.Ceiling(cellBottom - bPos.Y));
-
-            for (var ax = aXStart; ax < aXEnd; ax++)
-            {
-                if (aChars[ay, ax] == aEmpty)
-                {
-                    continue;
-                }
-
-                var cellLeft = Math.Max(left, aPos.X + ax);
-                var cellRight = Math.Min(right, aPos.X + ax + 1);
-                if (cellRight - cellLeft <= areaEpsilon)
-                {
-                    continue;
-                }
-
-                var bXStart = Math.Max(0, (int)Math.Floor(cellLeft - bPos.X));
-                var bXEnd = Math.Min(bWidth, (int)Math.Ceiling(cellRight - bPos.X));
-
-                for (var by = bYStart; by < bYEnd; by++)
-                {
-                    var overlapY = Math.Min(cellBottom, bPos.Y + by + 1) - Math.Max(cellTop, bPos.Y + by);
-                    if (overlapY <= areaEpsilon)
-                    {
-                        continue;
-                    }
-
-                    for (var bx = bXStart; bx < bXEnd; bx++)
-                    {
-                        var overlapX = Math.Min(cellRight, bPos.X + bx + 1) - Math.Max(cellLeft, bPos.X + bx);
-                        if (overlapX > areaEpsilon && bChars[by, bx] != bEmpty)
-                        {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-
-        return false;
-    }
-
 
     /// <summary>
     /// Whether <paramref name="body"/>'s deepest overlap with <paramref name="other"/> is on the

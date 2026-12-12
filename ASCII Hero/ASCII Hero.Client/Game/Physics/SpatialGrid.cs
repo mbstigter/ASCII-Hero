@@ -8,8 +8,8 @@ namespace ASCII_Hero.Client.Game.Physics;
 /// against every item in the world. This is the broad phase proper - it only ever reasons about
 /// whole bounding boxes and grid buckets, never about a body's actual collision shape/rectangles
 /// or rendered characters (that finer-grained work is the narrow phase, done afterward by
-/// <see cref="CollisionSystem"/>'s Resolve*/TryFindContact/HasCharacterOverlap methods
-/// against just the small candidate set this grid narrows things down to).
+/// <see cref="CollisionSystem"/>'s Resolve*/TryFindContact methods against just the small
+/// candidate set this grid narrows things down to).
 /// <see cref="CollisionSystem"/> keeps one instance of this per broad-phase category (solids,
 /// moving bodies) rather than duplicating the bucket-and-query logic for each.
 /// </summary>

@@ -173,8 +173,9 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     private bool _showObjectCounterOverlay;
     private bool _showParallaxOverlay;
 
-    /// <summary>Smoothed frames per second, based on the raw (unclamped) frame time.</summary>
+    /// <summary>Smoothed frames per second, based on accepted animation-frame timestamps.</summary>
     private double _smoothedFps;
+    private double? _previousFpsTimestampMilliseconds;
 
     // ---------------------------------------------------------------------------------------
     // Edge-detection state for keys that trigger once per press
@@ -328,7 +329,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     public void OnKeyUp(string code) => _input.KeyUp(code);
 
     [JSInvokable]
-    public async Task OnFrame(double deltaSeconds)
+    public async Task OnFrame(double deltaSeconds, double timestampMilliseconds)
     {
         if (_isProcessingFrame || _isStopped)
         {
@@ -346,7 +347,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         try
         {
             UpdateOverlayToggles();
-            UpdateSmoothedFps(deltaSeconds);
+            UpdateSmoothedFps(timestampMilliseconds);
 
             // Clamp delta to avoid huge jumps after tab switches, etc.
             deltaSeconds = Math.Clamp(deltaSeconds, 0, GameDefaults.MaxFrameDeltaSeconds);
@@ -405,14 +406,16 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         _wasParallaxCycleKeyDown = parallaxCycleKeyDown;
     }
 
-    private void UpdateSmoothedFps(double rawDeltaSeconds)
+    private void UpdateSmoothedFps(double timestampMilliseconds)
     {
-        if (rawDeltaSeconds <= 0)
+        var previousTimestamp = _previousFpsTimestampMilliseconds;
+        _previousFpsTimestampMilliseconds = timestampMilliseconds;
+        if (previousTimestamp is null || timestampMilliseconds <= previousTimestamp.Value)
         {
             return;
         }
 
-        var instantaneousFps = 1.0 / rawDeltaSeconds;
+        var instantaneousFps = 1000.0 / (timestampMilliseconds - previousTimestamp.Value);
         _smoothedFps = _smoothedFps <= 0
             ? instantaneousFps
             : _smoothedFps + (instantaneousFps - _smoothedFps) * FpsSmoothingFactor;

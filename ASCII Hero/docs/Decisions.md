@@ -114,16 +114,17 @@ capture the "why" behind a decision without needing a lengthy narrative.
   previous-step contact history is kept).
 - **Broad phase uses a spatial grid** (`SpatialGrid<T>`, one for solids and
   one for moving bodies) so collision cost scales with nearby objects, not
-  the world's total object count. Narrow phase additionally requires actual
-  rendered-character overlap (`HasCharacterOverlap`), not just merged
-  collision-rectangle overlap.
+  the world's total object count. The narrow phase uses collision-rectangle
+  overlap directly because every rectangle is an exact run of non-empty cells;
+  it does not rescan rendered character grids for each candidate pair.
 - **`CollisionShapeBuilder` derives collision rectangles from two
   complementary run-length-merge passes (row-run and column-run, the exact
   transpose of each other), unioned together with duplicates removed**, so a
   curved/notched silhouette offers both shallow-vertical and
   shallow-horizontal rectangles along its flanks and the correct contact
-  normal wins wherever contact happens. Duplicates are removed so the solver
-  does not test the same rectangle pair twice.
+  normal wins wherever contact happens. Each output rectangle contains only
+  non-empty cells. Duplicates are removed so the solver does not test the same
+  rectangle pair twice.
 - **Two bodies' compound shapes are resolved as one contact per body pair per
   solver iteration, not one contact per overlapping rectangle.**
   `ResolveAgainstOtherBody` checks every overlapping rectangle pair (on both
@@ -923,13 +924,25 @@ capture the "why" behind a decision without needing a lengthy narrative.
   scroll, so the world is centered on that axis instead (negative view origin).
 - **An FPS overlay is a dev/testing toggle, off by default** (`GameLoop._showFpsOverlay`,
   `InputState.IsFpsToggleKeyDown` bound to `F`), showing a smoothed
-  frames-per-second reading computed from each real frame's own raw,
-  unclamped elapsed time (not the fixed Physics/Collision step size), since
-  the point of the overlay is to surface real frame-pacing hitches that the
-  physics fixed-timestep otherwise hides from gameplay. Displayed as the
-  number leading (e.g. "144 FPS"), right-aligned so the label's column is
-  recomputed each frame from its own rendered length and stays flush with
-  the top-right corner regardless of digit count.
+  frames-per-second reading based on the raw browser timestamps of accepted
+  frames, including intervals spanning dropped/re-entrant callbacks. The physics
+  timestep is unchanged. Displayed as the number leading (e.g. "144 FPS"),
+  right-aligned so the label's column is recomputed each frame from its own
+  rendered length and stays flush with the top-right corner regardless of digit count.
+- **Performance is judged in the published Release (AOT) build, never an F5/debug run.**
+  `RunAOTCompilation` only applies to `dotnet publish`; a debug run interprets the IL and was
+  measured roughly ten times slower per frame (physics, glyph building and interop), which
+  looked like a performance problem in worlds that run at a steady 60 FPS once published.
+- **Lighting crosses the C#/JS interop boundary as flattened parallel arrays, not as a
+  `LightingFrame` object** (`CanvasBridge.Flatten`/`LightingArrays`, mirrored on the JS side by
+  `lighting.js`'s `update`/`fill`). Serializing one JSON object per rectangle (with a nested,
+  optional color object) is far more expensive than serializing a handful of flat number arrays,
+  especially with hundreds to low thousands of rectangles per frame, mirroring how glyphs already
+  cross as parallel arrays. `-1` means "no color" in the flattened form
+  (the resolver only ever sets `Color`/`Opacity` together), and an empty/absent frame flattens to
+  `null`. `LightingRenderer.Resolve` also collects contribution edges into `HashSet<double>`s
+  instead of LINQ's `Concat`/`SelectMany`/`Distinct`/`Order`, which otherwise allocated a fresh
+  array per rectangle and ran an iterator chain every frame regardless of whether anything changed.
 - **A second dev/testing overlay shows the world's live object count**
   (`GameLoop._showObjectCounterOverlay`, `InputState.IsObjectCounterToggleKeyDown`
   bound to `O`), stacked directly under the FPS overlay (same row-1 vs.

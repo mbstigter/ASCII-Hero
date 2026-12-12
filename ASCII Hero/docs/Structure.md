@@ -38,7 +38,9 @@ prerendering - using its own `wwwroot/index.html` (separate from the host's
 `RootComponents` registration added to the client's `Program.cs`. A GitHub
 Actions workflow (`.github/workflows/deploy-gh-pages.yml`) selects the .NET 10
 SDK, restores the WebAssembly workload needed for AOT, and publishes this
-standalone build to GitHub Pages on every push to `master`. The world-selection
+standalone build to GitHub Pages on every push to `master`. AOT only applies to this Release
+publish, so performance is measured there, not in F5 (see Architecture.md, "Build and
+performance"). The world-selection
 screen displays the client project's version and, when available, a short commit ID.
 
 Start-up shows a green "Loading..." message throughout: first from `index.html`, then (once
@@ -718,15 +720,12 @@ The live game state and the entity types that make it up.
   about a body's actual collision rectangles or rendered characters.
   Everything downstream of a broad-phase candidate list - resolving a body
   against a specific solid or another specific moving body - is the narrow
-  phase, and always performs a fine-grained character check:
-  `TryFindContact` only accepts a rectangle-pair overlap if at least
-  one world cell within it has a non-empty character on both bodies' sprite
-  frames (see `HasCharacterOverlap`), rather than trusting the merged
-  collision rectangles alone - a refinement that only matters for a shape
-  whose true silhouette doesn't exactly fill its own merged rectangle (e.g.
-  diagonal/notched sprites). All of this is resolved generically against
-  capability interfaces, never by checking concrete types - the player is
-  just a moving body whose restitution happens to be zero.
+  phase. Its rectangle-pair overlap is already a fine-grained silhouette
+  check: `CollisionShapeBuilder` emits only rectangles made from non-empty
+  character runs, so a second character-grid scan would repeat the same work.
+  All of this is resolved generically against capability interfaces, never by
+  checking concrete types - the player is just a moving body whose restitution
+  happens to be zero.
 - **`CollisionShapeBuilder`** - derives a small set of collision rectangles
   from a sprite frame's actual non-empty glyph shape, so collision follows a
   sprite's real silhouette instead of its full bounding box. Runs two
@@ -736,9 +735,12 @@ The live game state and the entity types that make it up.
   transpose - merging vertical runs, then merging horizontally-identical runs
   across columns), deduplicating any rectangle the two passes produce
   identically (the common case for a blocky rectangular sprite - a platform,
-  a wall). Deduplication keeps the solver from testing the same rectangle
-  pair twice. `CollisionSystem` does not resolve rectangles one by one: per
-  solver iteration it resolves one contact per body pair, choosing the
+  a wall). Every output rectangle contains only non-empty glyph cells; the
+  solver can therefore treat an overlapping rectangle pair as a true silhouette
+  overlap without rescanning the character grids. Deduplication keeps the solver
+  from testing the same rectangle pair twice. `CollisionSystem` does not resolve
+  rectangles one by one: per solver iteration it resolves one contact per body
+  pair, choosing the
   direction whose worst-case push separates every overlapping rectangle pair
   with the least correction (see `ResolveAgainstOtherBody`). For
   a curved/notched silhouette (e.g. a round `Ball` sprite), the row-run pass
@@ -838,7 +840,9 @@ The live game state and the entity types that make it up.
   optional Link/InitialState; it needs no asset or material. On enables its contribution.
 - **`LightingRenderer` / `LightingFrame` / `LightingRectangle`** - `BuildOverlay` returns final
   screen-space lighting rectangles. Internal `BuildFrame` gathers `LightingContributions` in separate
-  area, gate-daylight and emitted sprite-light channels. `Resolve` partitions their edges into
+  area, gate-daylight and emitted sprite-light channels. `Resolve` collects contribution edges into
+  two `HashSet<double>`s (not LINQ's `Concat`/`SelectMany`/`Distinct`/`Order`, which would otherwise
+  allocate a fresh array per rectangle and an iterator per frame), sorts them, partitions them into
   non-overlapping regions and combines signed area maxima. Combined daylight/emission strength
   saturates to remove darkness; separately saturated sprite emission alone adds up to 50% glow.
   `MaximumLightBrightening` holds the tuning constant in C#. No per-pixel lighting rules run in
@@ -939,12 +943,18 @@ The live game state and the entity types that make it up.
   `FontHeightPixels` are the final, already-scaled on-screen cell size, not
   measured by the browser), resizes the canvas element to
   `columns/rows * cellSize`, and draws a frame's glyphs and optional lighting frame.
-  `lighting.js` receives only `LightingFrame.Rectangles`, already resolved and non-overlapping.
+  `lighting.js` never receives a `LightingFrame` object: `CanvasBridge.Flatten` turns
+  `LightingFrame.Rectangles` into a private `LightingArrays` of parallel primitive arrays (one
+  per field, `-1` meaning "no color") before the interop call, because serializing one JSON object
+  per rectangle (with a nested, optional color object) is far more expensive than serializing a
+  handful of flat number arrays - the same reason glyphs already cross as parallel arrays rather
+  than a list of per-glyph objects. An empty/absent frame flattens to `null`.
   It rounds their bounds to pixels and writes the resolved color/opacity or signed black/white value
-  in one reusable pixel buffer, with no area/source accumulation or brightness tuning. A reusable
-  offscreen canvas composites it between world and interface glyphs; no world-pixel readback
-  is needed. No lighting work is performed when the visible frame has no contributions.
-  No other game code talks to JavaScript directly.
+  in one reusable pixel buffer, with no area/source accumulation or brightness tuning. Packed pixel
+  rows are filled in bulk; only the previous mask bounds are cleared and only the current bounds
+  copied into ImageData. A reusable offscreen canvas composites it between world and interface
+  glyphs; no world-pixel readback is needed. No lighting work is performed when the visible frame
+  has no contributions. No other game code talks to JavaScript directly.
 - **`KeyBindingsPreset`** - loads and validates the ordered control presets in
   `Global/Settings.ini`, including the labels and physical keyboard codes advertised
   for each gameplay function.
@@ -1171,8 +1181,8 @@ large jumps after e.g. a tab switch):
    Gear-ring and confirmation pauses consume no oil because simulation steps do not run.
    A successful Action2 container drop queues
    the item's optional `DropSound`; blocked and automatic drops do not. A dev/testing FPS overlay (`InputState.IsFpsToggleKeyDown`, bound to `F`) can be
-   toggled on top of the HUD, showing a smoothed frames-per-second reading computed each
-   frame from that frame's own raw, unclamped elapsed time (not the fixed
+   toggled on top of the HUD, showing a smoothed frames-per-second reading based on raw
+   browser timestamps between accepted frames, including dropped callback intervals (not the fixed
    Physics/Collision step size), right-aligned using the rendered text's own length
    (leading with the number, e.g. "144 FPS") so it stays pinned to the top-right corner
    regardless of digit count; off by default so it never appears for an ordinary player. A

@@ -30,15 +30,23 @@ public static class LightingRenderer
     internal static LightingFrame Resolve(LightingContributions contributions)
     {
         var frame = new LightingFrame();
-        var rectangles = contributions.Areas.Concat(contributions.Lights).Concat(contributions.Daylight).ToList();
-        if (rectangles.Count == 0)
+        if (contributions.Areas.Count == 0 && contributions.Lights.Count == 0 && contributions.Daylight.Count == 0)
         {
             return frame;
         }
 
         // Split only at contribution edges, preserving partial viewport cells without pixel-sized C# buffers.
-        var xs = rectangles.SelectMany(rectangle => new[] { rectangle.X, rectangle.X + rectangle.Width }).Distinct().Order().ToArray();
-        var ys = rectangles.SelectMany(rectangle => new[] { rectangle.Y, rectangle.Y + rectangle.Height }).Distinct().Order().ToArray();
+        // Collected directly into sets (instead of via Concat/SelectMany/Distinct/Order) to avoid the LINQ
+        // iterator and per-rectangle array allocations that would otherwise run every single frame.
+        var xsSet = new HashSet<double>();
+        var ysSet = new HashSet<double>();
+        CollectEdges(contributions.Areas);
+        CollectEdges(contributions.Lights);
+        CollectEdges(contributions.Daylight);
+        var xs = xsSet.ToArray();
+        Array.Sort(xs);
+        var ys = ysSet.ToArray();
+        Array.Sort(ys);
         var columns = xs.Length - 1;
         var rows = ys.Length - 1;
         var darkness = new double[rows, columns];
@@ -128,6 +136,17 @@ public static class LightingRenderer
                         }
                     }
                 }
+            }
+        }
+
+        void CollectEdges(List<LightingRectangle> values)
+        {
+            foreach (var rectangle in values)
+            {
+                xsSet.Add(rectangle.X);
+                xsSet.Add(rectangle.X + rectangle.Width);
+                ysSet.Add(rectangle.Y);
+                ysSet.Add(rectangle.Y + rectangle.Height);
             }
         }
     }

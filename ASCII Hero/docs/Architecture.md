@@ -218,6 +218,29 @@ core's own force/collision/medium math.
   reach the true edge of the screen instead of the camera trying (and
   failing) to keep it centered.
 
+## Build and performance
+
+The game is CPU-bound (physics, glyph building, interop), and the browser only
+runs it at full speed when it is compiled ahead of time:
+
+- `ASCII Hero.Client.csproj` sets `RunAOTCompilation`, which compiles the app to
+  native WebAssembly. It applies **only to `dotnet publish`**; F5, `dotnet run`
+  and `dotnet watch` interpret the IL instead.
+- The published build is `dotnet publish "ASCII Hero/ASCII Hero.Client/ASCII Hero.Client.csproj"
+  -c Release -p:StandaloneBuild=true` - the same command as the GitHub Pages workflow
+  (`.github/workflows/deploy-gh-pages.yml`). Publishing needs the WebAssembly
+  workload (`wasm-tools`), which the workflow restores.
+- Frame rate must be judged only in the published Release build, never in an F5/debug
+  run: the interpreted build was measured at roughly a tenth of the published speed
+  (e.g. ~16 FPS versus a steady ~60 FPS in the same world). The `F` overlay shows the FPS.
+- The standalone build uses a `base href` of `/ASCII-Hero/`, so to try a local publish,
+  serve its `wwwroot` under that path (e.g. a static file server with the published
+  folder mounted at `/ASCII-Hero/`) and write `Assets/manifest.txt` the way the workflow
+  does; opening the folder at the server root stays on "Loading...".
+- Per-frame hot paths avoid allocation-heavy constructs (LINQ chains, per-item objects
+  across interop). Glyphs and lighting cross the C#/JS boundary as flat parallel arrays
+  (see `CanvasBridge`).
+
 ## Dependencies
 
 Prefer built-in .NET and Blazor platform APIs. Do not add game engines,
