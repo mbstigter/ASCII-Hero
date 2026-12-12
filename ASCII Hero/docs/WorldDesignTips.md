@@ -6,21 +6,21 @@ changes gravity or the player's walk speed changes these numbers too.
 
 ## Placing objects
 
-- **The cell you mark in the objects grid is the object's top-left corner.** Everything the
-  object covers extends to the right and down from that cell, so mark the top-left cell of
-  where you want it, not its middle or bottom.
-- This holds for every object and every frame. A sprite that changes size while it plays
-  keeps its top-left corner fixed and grows or shrinks from there, to the right and down only.
-- So design animated objects with that corner in mind. An object that should grow **left or
-  up** cannot move its corner: author every frame at full size and leave the not-yet-extended
-  cells empty. Then mark the top-left cell of the full-size sprite.
+- **The cell you mark in the objects grid is the object's top-left corner.** Everything the object
+  covers extends to the right and down from that cell, so mark the top-left cell of where you want
+  it, not its middle or bottom.
+- This holds for every object and every frame. A sprite that changes size while it plays keeps its
+  top-left corner fixed and grows or shrinks from there, to the right and down only.
+- So design animated objects with that corner in mind. An object that should grow **left or up**
+  cannot move its corner: author every frame at full size and leave the not-yet-extended cells
+  empty. Then mark the top-left cell of the full-size sprite.
 
 ## The player
 
 - The player is **3 cells wide and 3 cells tall**.
-- A gap the player has to walk through needs **at least 3 empty rows** of headroom.
-  Crawling lowers the player to **2 rows** (the empty cells in the crawling sprite do not
-  count for collisions), so a crawl-through tunnel needs at least 2 empty rows.
+- A gap the player has to walk through needs **at least 3 empty rows** of headroom. Crawling lowers
+  the player to **2 rows** (the empty cells in the crawling sprite do not count for collisions), so
+  a crawl-through tunnel needs at least 2 empty rows.
 - Walking speed is 12 cells/second. Steering in mid-air is weak, so a jump goes roughly where the
   run-up was heading.
 
@@ -35,15 +35,15 @@ changes gravity or the player's walk speed changes these numbers too.
 
 - Measure a horizontal gap from the right edge of one platform to the left edge of the next (the
   empty cells in between).
-- Height and distance trade off against each other: the higher the target, the shorter the gap
-  must be. Do not combine a 12-cell gap with a 5-row climb.
-- There is no grace time for jumping just after running off a ledge, so jumps right at the edge
-  of a platform need a precise press.
-- The player keeps its footing on an edge while **at least half of one foot** (half a cell) is
-  still on it; with less, it slides off.
-- Make a trampoline from a Rubber static object, overriding `Hardness = 0.1` and
-  `Restitution = 1.2` for a stronger bounce. Repeated bounces can gain height, but a landing
-  from too high can ultimately still hurt the player even on the trampoline.
+- Height and distance trade off against each other: the higher the target, the shorter the gap must
+  be. Do not combine a 12-cell gap with a 5-row climb.
+- There is no grace time for jumping just after running off a ledge, so jumps right at the edge of a
+  platform need a precise press.
+- The player keeps its footing on an edge while **at least half of one foot** (half a cell) is still
+  on it; with less, it slides off.
+- Make a trampoline from a Rubber static object, overriding `Hardness = 0.1` and `Restitution = 1.2`
+  for a stronger bounce. Repeated bounces can gain height, but a landing from too high can
+  ultimately still hurt the player even on the trampoline.
 
 ## Stacking and edges
 
@@ -51,33 +51,33 @@ changes gravity or the player's walk speed changes these numbers too.
   while **its middle is above it**. Something hanging more than halfway over an edge slides off.
 - Stack crates and stones so each one's middle is over the one below. A body resting across two
   supports (a crate bridging a gap) is fine.
-- Keep an enemy's patrol range at least half its width inside the platform's edges, or it will
-  slide off at the end of its patrol.
+- Keep an enemy's patrol range at least half its width inside the platform's edges, or it will slide
+  off at the end of its patrol.
 
 ## Falling
 
 - Dropping **more than 10 rows** costs the player a bit of health (a fifth of the bar by default).
-  Landing in water first, or on a hazard, does not count as a hard landing. The drop is counted
-  from the highest point of the fall: a jump already rises about 6 rows, so jumping down onto a
-  platform more than about 4 rows lower than the take-off also hurts.
+  Landing in water first, or on a hazard, does not count as a hard landing. The drop is counted from
+  the highest point of the fall: a jump already rises about 6 rows, so jumping down onto a platform
+  more than about 4 rows lower than the take-off also hurts.
 - Do not make the player fall far as part of the normal route. Use steps, ladders or ropes for
   bigger height differences, or make the long drop a deliberate risk.
 - **Place the player's start and every checkpoint on or just above the floor.** The player also
-  falls from there right after the world starts and after losing a life, and a long drop there
-  would hurt every time.
+  falls from there right after the world starts and after losing a life, and a long drop there would
+  hurt every time.
 
 ## Climbing and hanging
 
-- For dark metal ladders and pipes, use `industrial_vertical` or `industrial_horizontal`.
-  Industrial ladders still default to Wood physics; set `Material = Steel` for a steel ladder.
-- A hangable object (e.g. a lying-flat pipe, ladder or rope) is in reach of a standing
-  player's jump when it is **at most 5 rows above the floor the player stands on**.
-- A player hanging from a pipe can jump up to another hangable pipe **1 or 2 rows above** and
-  grab it, so a route of closely stacked pipes can be climbed using only the hands.
-- Anything climbable or hangable that the player is meant to step off onto a ledge should end
-  level with (or just above) that ledge.
-- Grip depends on the player's and surface's friction. A very slippery surface can make the
-  player slide or lose a hang; test intended routes with their chosen materials.
+- For dark metal ladders and pipes, use `industrial_vertical` or `industrial_horizontal`. Industrial
+  ladders still default to Wood physics; set `Material = Steel` for a steel ladder.
+- A hangable object (e.g. a lying-flat pipe, ladder or rope) is in reach of a standing player's jump
+  when it is **at most 5 rows above the floor the player stands on**.
+- A player hanging from a pipe can jump up to another hangable pipe **1 or 2 rows above** and grab
+  it, so a route of closely stacked pipes can be climbed using only the hands.
+- Anything climbable or hangable that the player is meant to step off onto a ledge should end level
+  with (or just above) that ledge.
+- Grip depends on the player's and surface's friction. A very slippery surface can make the player
+  slide or lose a hang; test intended routes with their chosen materials.
 - Moving ladders, pipes and ropes: make sure both ends of the route are reachable, and that the
   player cannot get squeezed between the moving object and the scenery.
 
@@ -87,52 +87,51 @@ changes gravity or the player's walk speed changes these numbers too.
   and keeps it when moving between worlds and sub-worlds.
 - **Give every lock name a unique name across the world and all its sub-worlds**, because carried
   keys follow the player through portals and a key would also work on a same-named gate elsewhere.
-- A key- or switch-operated gate cannot close while the player or another solid moving object is
-  in its closed shape. If any gate linked to a switch is blocked, none of that switch's targets change.
+- A key- or switch-operated gate cannot close while the player or another solid moving object is in
+  its closed shape. If any gate linked to a switch is blocked, none of that switch's targets change.
 
 ## Gear icons
 
-- The HUD gear box and gear ring use the same separate **`icon`** clip. List the
-  sprite asset as `Name = SpriteAsset` in `Global/Settings.ini` `[Gear]`; its
-  `icon` clip is used automatically (see [AssetFormat.md §4.4](AssetFormat.md#44-globalsettingsini)).
-- **An icon must be one or two lines tall and one to three characters wide.**
-  A world sprite can be much larger: draw a compact, recognizable representation
-  in its icon clip without changing the object's appearance in the world.
-  Icons are centered horizontally, not automatically scaled down. The bottom row
-  sits on the box's center row, leaving the counter clear; an optional upper row
-  overlaps the top border in both the gear box and ring. Use glyphs with marks low
-  in the character cell, such as `⁔` or `₊`, on that upper row.
-- In the icon's foreground and background color layers, use only `EmptyChar`
-  and `^`. `^` uses the active interface foreground color in either layer.
-  Empty foreground cells use the interface background color, allowing reversed
-  shapes; empty background cells leave the panel backdrop unchanged.
+- The HUD gear box and gear ring use the same separate **`icon`** clip. List the sprite asset as
+  `Name = SpriteAsset` in `Global/Settings.ini` `[Gear]`; its `icon` clip is used automatically (see
+  [AssetFormat.md §4.4](AssetFormat.md#44-globalsettingsini)).
+- **An icon must be one or two lines tall and one to three characters wide.** A world sprite can be
+  much larger: draw a compact, recognizable representation in its icon clip without changing the
+  object's appearance in the world. Icons are centered horizontally, not automatically scaled down.
+  The bottom row sits on the box's center row, leaving the counter clear; an optional upper row
+  overlaps the top border in both the gear box and ring. Use glyphs with marks low in the character
+  cell, such as `⁔` or `₊`, on that upper row.
+- In the icon's foreground and background color layers, use only `EmptyChar` and `^`. `^` uses the
+  active interface foreground color in either layer. Empty foreground cells use the interface
+  background color, allowing reversed shapes; empty background cells leave the panel backdrop
+  unchanged.
 
 ## Resource gear
 
-- Give a physical gear pickup `Type = Container` and `Gear = <slot>` in its world object
-  definition. Its sprite's `[Capability.Healing]` or `[Capability.Thrust]` section determines how it
-  is used; `[Equipment]` supplies worn artwork and is required for thrust.
+- Give a physical gear pickup `Type = Container` and `Gear = <slot>` in its world object definition.
+  Its sprite's `[Capability.Healing]` or `[Capability.Thrust]` section determines how it is used;
+  `[Equipment]` supplies worn artwork and is required for thrust.
 - Resource gear needs sprite `[Resource]` settings with `Capacity` and `EmptyClip`. Add
-  `ResourceType` to make it refillable by supplies with the same `ResourceType`; omit it to
-  drop the item automatically when depleted by use. An empty dropped item can still be picked
-  up and moved. Action2 drops either kind at any fill level.
-- Only one container fits in a slot. A usable pickup replaces a carried empty container in the
-  same slot, leaving the empty item at the pickup location. Place supplies where they are useful:
-  a supply stays in the world if no matching carried item has room, and excess is lost.
-- Collectables default to Static. For physical packs and supplies, set `Motion = Dynamic` in
-  their world object definition and place them where they can settle safely. Abstract pickups
-  and keys can remain Static. Dropped resource items become Dynamic regardless of their original
-  motion. For sprite and supply settings, see [AssetFormat.md](AssetFormat.md#44-globalsettingsini)
-  and [GameObjectOptions.md](GameObjectOptions.md#107-resource-gear-and-supplies).
+  `ResourceType` to make it refillable by supplies with the same `ResourceType`; omit it to drop the
+  item automatically when depleted by use. An empty dropped item can still be picked up and moved.
+  Action2 drops either kind at any fill level.
+- Only one container fits in a slot. A usable pickup replaces a carried empty container in the same
+  slot, leaving the empty item at the pickup location. Place supplies where they are useful: a
+  supply stays in the world if no matching carried item has room, and excess is lost.
+- Collectables default to Static. For physical packs and supplies, set `Motion = Dynamic` in their
+  world object definition and place them where they can settle safely. Abstract pickups and keys can
+  remain Static. Dropped resource items become Dynamic regardless of their original motion. For
+  sprite and supply settings, see [AssetFormat.md](AssetFormat.md#44-globalsettingsini) and
+  [GameObjectOptions.md](GameObjectOptions.md#107-resource-gear-and-supplies).
 
 ## Repeatable objects
 
 Objects such as ropes, lasers and conveyors are built from a small unit that is repeated to fill
 `Span = N`, the total length in cells (width for horizontal clips, height for vertical ones). A span
-that is not a multiple of the unit ends with a partial unit; for a clean end, pick a multiple.
-Check the selected clip's layout and artwork: some variants are fixed-size rather than repeatable.
-Sprites with fixed ends repeat only their middle; `Span` includes both ends. Reusable static
-components can also form one object with optional ends; see [AssetFormat.md](AssetFormat.md#25-tileable-assets).
+that is not a multiple of the unit ends with a partial unit; for a clean end, pick a multiple. Check
+the selected clip's layout and artwork: some variants are fixed-size rather than repeatable. Sprites
+with fixed ends repeat only their middle; `Span` includes both ends. Reusable static components can
+also form one object with optional ends; see [AssetFormat.md](AssetFormat.md#25-tileable-assets).
 
 | Object | Clips | Unit along its length | Thickness |
 |---|---|---|---|
@@ -169,8 +168,8 @@ plus one cell of a fourth.
   `FlowDirection`), so the motion you see matches the way the player is carried. Running ropes and
   belts animate at exactly their own speed; flowing water's waves move at a third of its
   `FlowSpeed`, about as fast as things drift in it. Either way, a faster object also looks faster.
-- For water that only flows while switched on, use the `still` clip with
-  `ClipWhenOn = horizontal_left`/`horizontal_right`.
+- For water that only flows while switched on, use the `still` clip with `ClipWhenOn =
+  horizontal_left`/`horizontal_right`.
 
 ## General
 

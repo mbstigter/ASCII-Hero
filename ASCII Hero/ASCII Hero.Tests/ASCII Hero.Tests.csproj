@@ -20,8 +20,4 @@
     <ProjectReference Include="..\ASCII Hero.Client\ASCII Hero.Client.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Folder Include="Browser\" />
-  </ItemGroup>
-
 </Project>

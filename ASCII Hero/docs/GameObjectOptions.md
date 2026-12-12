@@ -1,11 +1,13 @@
 # ASCII Hero — Game object options
 
 Overview of every object `Kind` that can be placed through a world's `{World}_objects.ini`, with its
-variants and all keys each one accepts. For the full file-format rules see [AssetFormat.md](AssetFormat.md).
+variants and all keys each one accepts. For the full file-format rules see
+[AssetFormat.md](AssetFormat.md).
 
 Conventions used below:
 
-- `Key = value` shows the default after the `;` when one exists. `(required)` means loading fails without it.
+- `Key = value` shows the default after the `;` when one exists. `(required)` means loading fails
+  without it.
 - `(optional)` means the key has no default; omitting it turns the feature off.
 - Bool values are `true`/`false`. Numbers are in world cells (speeds in cells/second).
 - Directions are `Left`, `Right`, `Up` or `Down` (Y grows downward).
@@ -20,9 +22,9 @@ P = Player
 
 ## 1. Common keys (every Kind except where noted)
 
-`LightingArea` is the purely visual exception to these common keys; it accepts
-only the settings listed in section 11 below. `BackgroundDecoration` and
-`ForegroundDecoration` accept only the appearance keys of sections 1.1 and 1.2 (see section 12).
+`LightingArea` is the purely visual exception to these common keys; it accepts only the settings
+listed in section 11 below. `BackgroundDecoration` and `ForegroundDecoration` accept only the
+appearance keys of sections 1.1 and 1.2 (see section 12).
 
 ### 1.1 Appearance source (one of two styles is required)
 
@@ -37,10 +39,10 @@ Span = 8                     ; (optional) tiles a tileable asset to this many ce
 ```
 
 For `StaticObject`, `DynamicObject`, `KinematicObject`, `BackgroundDecoration` and
-`ForegroundDecoration`, optional `StartAsset` /
-`StartClip` and `EndAsset` / `EndClip` assemble fixed ends around the `Asset` / `Clip`
-repeatable middle. The total `Span` includes the ends. Component constraints and
-single-sprite fixed ends are described in [AssetFormat.md](AssetFormat.md#25-tileable-assets).
+`ForegroundDecoration`, optional `StartAsset` / `StartClip` and `EndAsset` / `EndClip` assemble
+fixed ends around the `Asset` / `Clip` repeatable middle. The total `Span` includes the ends.
+Component constraints and single-sprite fixed ends are described in
+[AssetFormat.md](AssetFormat.md#25-tileable-assets).
 
 Materials-only: a solid block with no sprite files.
 
@@ -63,9 +65,9 @@ LightColor = N               ; (optional) palette code tinting emitted sprite li
 ```
 
 `DimLight` must be finite and between 0 and 100. `LightColor` must be a defined single-character
-code (`0`-`9` or `A`-`Z`) in the merged palette with a `#RGB` or `#RRGGBB` value. Both follow all clips/frames and carried
-gear, without changing artwork or shared assets. Neither affects generated gate beams
-(use `LightStrength`) or lighting areas, and neither is accepted on player arrival spots.
+code (`0`-`9` or `A`-`Z`) in the merged palette with a `#RGB` or `#RRGGBB` value. Both follow all
+clips/frames and carried gear, without changing artwork or shared assets. Neither affects generated
+gate beams (use `LightStrength`) or lighting areas, and neither is accepted on player arrival spots.
 
 ### 1.3 Material and physics overrides (all Kinds)
 
@@ -188,7 +190,9 @@ OnSeconds = 2                ; (optional) switches itself off after this many se
 OffSeconds = 2               ; (optional) switches itself on after this many seconds off; default: OnSeconds
 ```
 
-With `OnSeconds` set, the object alternates on and off by itself (`OnSeconds = 2` alone gives 2 s on, 2 s off); `InitialState` sets which phase it starts in. A timer can be combined with a `Link`, but a switch then only flips the state, and the timer carries on from there.
+With `OnSeconds` set, the object alternates on and off by itself (`OnSeconds = 2` alone gives 2 s
+on, 2 s off); `InitialState` sets which phase it starts in. A timer can be combined with a `Link`,
+but a switch then only flips the state, and the timer carries on from there.
 
 ### 4.1 Gate, opened by a key
 
@@ -207,7 +211,14 @@ LightAngleBottom = 0         ; (optional) keep the lower edge level
 OperateSound = DoorMove      ; (optional) played when operated by a key or switch
 ```
 
-The matching key (`Kind = Collectable`, `Type = Key`, `Lock = RedDoor`) takes `CollectSound` (played on pickup) and `UseSound` (played together with the gate's `OperateSound`). The key is never used up. A gate may instead use one timed, one-shot `Clip` and omit `ClipWhenOn`: its first frame is closed, its last is open, and it plays between them in either direction. `OpenDirection` optionally changes the expansion anchor. A beam needs all three `LightDirection`, `LightDepth` and `LightStrength` settings; it fades from the closed doorway and follows the displayed animation progress. Switches and their linked gates, devices, flow zones and kinematic objects can also have `OperateSound`; timer-driven changes are silent.
+The matching key (`Kind = Collectable`, `Type = Key`, `Lock = RedDoor`) takes `CollectSound` (played
+on pickup) and `UseSound` (played together with the gate's `OperateSound`). The key is never used
+up. A gate may instead use one timed, one-shot `Clip` and omit `ClipWhenOn`: its first frame is
+closed, its last is open, and it plays between them in either direction. `OpenDirection` optionally
+changes the expansion anchor. A beam needs all three `LightDirection`, `LightDepth` and
+`LightStrength` settings; it fades from the closed doorway and follows the displayed animation
+progress. Switches and their linked gates, devices, flow zones and kinematic objects can also have
+`OperateSound`; timer-driven changes are silent.
 
 ### 4.2 Gate, opened by a switch
 
@@ -219,21 +230,20 @@ Clip = default
 Link = Bridge1               ; (optional) opened by a Switch with the same link name
 ```
 
-A gate cannot have both `Lock` and `Link`. Omitting `OpenDirection` preserves the
-sprite's top-left anchor: shared doors expand Right and hatches Down. Explicit Left
-keeps the closed right edge fixed; Up keeps the closed bottom edge fixed. No alternate
-sprite or reversed frame order is needed. Opening direction is independent of beam direction.
-Omitting all beam settings produces no light; supplying only part of the required
-`LightDirection`/`LightDepth`/`LightStrength` group is a load error.
-Optional `LightAngleTop`/`LightAngleBottom` apply to horizontal beams; vertical beams instead use
-`LightAngleLeft`/`LightAngleRight`. Each defaults to 0 (parallel), requires a beam and uses degrees:
-positive points that edge outward, negative points inward. All angles must be finite and strictly
-between -90 and 90; wrong-axis keys are load errors. The calculation assumes cells twice as tall as
-wide, so a 45-degree edge shifts one row per two columns horizontally, or two columns per row
-vertically. The first strip remains the opening's size; later strips shift, widen or narrow.
-A narrowing beam stops where its edges meet. Spreading adds no extra dimming beyond the existing
-depth fade. Like sprite masks, light resolves onto world character cells; partial coverage weakens
-edge cells. `DimLight` affects sprite masks, not gate beams.
+A gate cannot have both `Lock` and `Link`. Omitting `OpenDirection` preserves the sprite's top-left
+anchor: shared doors expand Right and hatches Down. Explicit Left keeps the closed right edge fixed;
+Up keeps the closed bottom edge fixed. No alternate sprite or reversed frame order is needed.
+Opening direction is independent of beam direction. Omitting all beam settings produces no light;
+supplying only part of the required `LightDirection`/`LightDepth`/`LightStrength` group is a load
+error. Optional `LightAngleTop`/`LightAngleBottom` apply to horizontal beams; vertical beams instead
+use `LightAngleLeft`/`LightAngleRight`. Each defaults to 0 (parallel), requires a beam and uses
+degrees: positive points that edge outward, negative points inward. All angles must be finite and
+strictly between -90 and 90; wrong-axis keys are load errors. The calculation assumes cells twice as
+tall as wide, so a 45-degree edge shifts one row per two columns horizontally, or two columns per
+row vertically. The first strip remains the opening's size; later strips shift, widen or narrow. A
+narrowing beam stops where its edges meet. Spreading adds no extra dimming beyond the existing depth
+fade. Like sprite masks, light resolves onto world character cells; partial coverage weakens edge
+cells. `DimLight` affects sprite masks, not gate beams.
 
 To steer a horizontal beam downward without widening, use `LightAngleTop = -15` and
 `LightAngleBottom = 15`. To spread only above a floor, use `LightAngleTop = 15` and
@@ -329,7 +339,8 @@ FlowSpeed = 12               ; default: 12
 
 ### 4.9 TimedHazard
 
-A hazard (e.g. a retracting spike) that hurts only while on. Passable by default. Takes `Damage`; it is not killable and plays no effects. The player's damage sounds play when it is hurt.
+A hazard (e.g. a retracting spike) that hurts only while on. Passable by default. Takes `Damage`; it
+is not killable and plays no effects. The player's damage sounds play when it is hurt.
 
 ```ini
 [Spike]
@@ -583,7 +594,9 @@ All patrol keys from 5.7 apply to DynamicHazard.
 
 ### 7.7 KinematicHazard, constant drift or fixed in place
 
-Not moved by physics. Without patrol keys it keeps moving at its initial velocity forever (0 = fixed in place, e.g. a static saw). On a patrolled axis the initial velocity is only a starting value that the patrol then overrides.
+Not moved by physics. Without patrol keys it keeps moving at its initial velocity forever (0 = fixed
+in place, e.g. a static saw). On a patrolled axis the initial velocity is only a starting value that
+the patrol then overrides.
 
 ```ini
 [Chainsaw]
@@ -619,12 +632,15 @@ Using `Patrol = true` with no bounds patrols the full world width.
 
 ## 8. KinematicObject
 
-Moves along a fixed path, unaffected by gravity or collisions. Carries bodies standing on it.
-Takes `Link` (optional) in addition to the common keys: when set, a Switch with the same link name starts/stops the movement, and the object starts stopped. Without `Link` it always runs.
+Moves along a fixed path, unaffected by gravity or collisions. Carries bodies standing on it. Takes
+`Link` (optional) in addition to the common keys: when set, a Switch with the same link name
+starts/stops the movement, and the object starts stopped. Without `Link` it always runs.
 
 ### 8.1 Fixed or constant drift
 
-Without patrol keys it keeps moving at its initial velocity (0 = fixed in place). On a patrolled axis the initial velocity is only the starting value; the patrol then steers the velocity (usually leave it out there). On an un-patrolled axis it stays as a constant drift.
+Without patrol keys it keeps moving at its initial velocity (0 = fixed in place). On a patrolled
+axis the initial velocity is only the starting value; the patrol then steers the velocity (usually
+leave it out there). On an un-patrolled axis it stays as a constant drift.
 
 ```ini
 [Platform]
@@ -710,7 +726,8 @@ Portal sounds belong to the player (`PortalEnteredSound` and `PortalArrivedSound
 
 ## 10. Collectable
 
-Picked up on touch. `Type` decides the effect; an absent or unknown `Type` makes an inert collectable.
+Picked up on touch. `Type` decides the effect; an absent or unknown `Type` makes an inert
+collectable.
 
 Shared keys:
 
@@ -787,8 +804,8 @@ Lock = RedDoor               ; (optional) a key without a lock name does nothing
 ### 10.6 Healing containers
 
 A container sprite with `[Capability.Healing] HealthPerResource` restores missing health on Action1.
-It spends only the needed resource and does nothing at full health or when empty. The shipped
-health pack has capacity 1 and restores 1 health per resource unit, enough for a full health bar.
+It spends only the needed resource and does nothing at full health or when empty. The shipped health
+pack has capacity 1 and restores 1 health per resource unit, enough for a full health bar.
 `CollectSound` plays on pickup; optional `UseSound` plays when health is restored. For example:
 
 ```ini
@@ -803,14 +820,15 @@ UseSound = HealingUse
 
 ### 10.7 Resource gear and supplies
 
-A `Container` requires `Gear` naming its slot and sprite `[Resource]` settings with `Capacity`
-and `EmptyClip`; `ResourceType` is optional. `[Capability.Healing]`, `[Capability.Thrust]` or
-`[Capability.Light]` on the sprite defines its use capability, independently of its slot name. One item fits in the slot; a usable
-pickup swaps for a carried empty container in that slot at its pickup position. Action2 drops the selected
-resource item, preserving its contents; optional `DropSound` plays only when that drop succeeds.
-Automatic depletion drops and blocked drops are silent. An item with `ResourceType` remains carried when depleted
-and can be refilled; without it, the item is automatically dropped when depleted by use. Empty
-items can be picked up again after separation without being immediately dropped again.
+A `Container` requires `Gear` naming its slot and sprite `[Resource]` settings with `Capacity` and
+`EmptyClip`; `ResourceType` is optional. `[Capability.Healing]`, `[Capability.Thrust]` or
+`[Capability.Light]` on the sprite defines its use capability, independently of its slot name. One
+item fits in the slot; a usable pickup swaps for a carried empty container in that slot at its
+pickup position. Action2 drops the selected resource item, preserving its contents; optional
+`DropSound` plays only when that drop succeeds. Automatic depletion drops and blocked drops are
+silent. An item with `ResourceType` remains carried when depleted and can be refilled; without it,
+the item is automatically dropped when depleted by use. Empty items can be picked up again after
+separation without being immediately dropped again.
 
 #### Placing and dropping gear
 
@@ -832,37 +850,38 @@ Facing = Right
 InitialState = On
 ```
 
-The referenced sprite must supply the equipment, resource and light settings.
-Omit `Facing` and `InitialState` to place it facing the viewer and switched off.
-`Clip` supplies the unlit base artwork; switching on uses the sprite's `WorldOnClip`,
-and depletion uses its `EmptyClip`. Selecting lit artwork alone does not switch the light on.
-An item starting On consumes resource while the world runs.
+The referenced sprite must supply the equipment, resource and light settings. Omit `Facing` and
+`InitialState` to place it facing the viewer and switched off. `Clip` supplies the unlit base
+artwork; switching on uses the sprite's `WorldOnClip`, and depletion uses its `EmptyClip`. Selecting
+lit artwork alone does not switch the light on. An item starting On consumes resource while the
+world runs.
 
-Placed and dropped gear use world artwork, not `_carried_` clips. Each state first chooses
-its base clip, then an optional `_idle`, `_left` or `_right` variant. Missing variants reuse
-the direction-independent base clip. Direction-independent items need no facing variants.
+Placed and dropped gear use world artwork, not `_carried_` clips. Each state first chooses its base
+clip, then an optional `_idle`, `_left` or `_right` variant. Missing variants reuse the
+direction-independent base clip. Direction-independent items need no facing variants.
 
-Dropping keeps the player's facing: a right-facing lit item uses its right-facing lit variant
-if supplied. Idle or vertical facing uses idle artwork. Later state changes keep that facing.
-Facing changes artwork and beam direction, not the side on which the item is dropped.
-The drop is centered on the player and inherits the player's movement.
+Dropping keeps the player's facing: a right-facing lit item uses its right-facing lit variant if
+supplied. Idle or vertical facing uses idle artwork. Later state changes keep that facing. Facing
+changes artwork and beam direction, not the side on which the item is dropped. The drop is centered
+on the player and inherits the player's movement.
 
-Use compact world artwork: blank columns count when centering a drop and can leave its visible
-glyph off-center. Keep hand-alignment padding in carried clips. For naming examples and light-mask
-alignment guidance, see [AssetFormat.md](AssetFormat.md), **Gear artwork: placed, dropped and carried**.
+Use compact world artwork: blank columns count when centering a drop and can leave its visible glyph
+off-center. Keep hand-alignment padding in carried clips. For naming examples and light-mask
+alignment guidance, see [AssetFormat.md](AssetFormat.md), **Gear artwork: placed, dropped and
+carried**.
 
 Action1 toggles it while equipped, and optional `UseSound` plays on either toggle. A lit drop
-continues consuming resource; depletion or selecting another gear switches it off. Refilling
-or reselecting does not switch it back on; refilling a lit container does not extinguish it.
-Static fixtures using the same sprite are unaffected.
+continues consuming resource; depletion or selecting another gear switches it off. Refilling or
+reselecting does not switch it back on; refilling a lit container does not extinguish it. Static
+fixtures using the same sprite are unaffected.
 
 #### Resource supplies
 
-One-shot `Resource` pickups require `ResourceType` matching the item's resource type and a
-positive `Amount`. They refill the first matching carried item with room in gear-slot order,
-regardless of selection, discarding excess, and stay in the world if no matching item has room.
-Matching is case-insensitive. Define the supply amount in the world object definition,
-not the supply sprite's settings. For example:
+One-shot `Resource` pickups require `ResourceType` matching the item's resource type and a positive
+`Amount`. They refill the first matching carried item with room in gear-slot order, regardless of
+selection, discarding excess, and stay in the world if no matching item has room. Matching is
+case-insensitive. Define the supply amount in the world object definition, not the supply sprite's
+settings. For example:
 
 ```ini
 [Supply]
@@ -879,8 +898,8 @@ See AssetFormat §4.4 for container sprite settings.
 
 ## 11. LightingArea
 
-A rectangular signed lighting adjustment, placed through the usual object grid.
-It has no sprite, material or collisions and accepts no common appearance/physics keys.
+A rectangular signed lighting adjustment, placed through the usual object grid. It has no sprite,
+material or collisions and accepts no common appearance/physics keys.
 
 ```ini
 [RoomLighting]
@@ -892,22 +911,22 @@ InitialState = On            ; default: On; Off disables the adjustment
 Link = RoomLighting          ; optional: existing switch link; switch On enables this contribution
 ```
 
-Overlapping areas use the strongest darkness and strongest brightening, combined.
-Sprite and gate-beam strengths add up to 100%; their combined strength proportionally
-removes positive area darkness. Only sprite emission, independently saturated at 100%,
-adds glow, white by default or tinted by `LightColor`. Gate beams alone never exceed daylight.
-Negative area adjustments are preserved; the signed white-light value is limited to -100 through 100.
-For sprite light masks and offsets, see AssetFormat
-section 2.1; for the full lighting rules, see section 3.5. A `Device` with off/on clips
-can switch a sprite light source through its existing `Link`, independently of any area.
+Overlapping areas use the strongest darkness and strongest brightening, combined. Sprite and
+gate-beam strengths add up to 100%; their combined strength proportionally removes positive area
+darkness. Only sprite emission, independently saturated at 100%, adds glow, white by default or
+tinted by `LightColor`. Gate beams alone never exceed daylight. Negative area adjustments are
+preserved; the signed white-light value is limited to -100 through 100. For sprite light masks and
+offsets, see AssetFormat section 2.1; for the full lighting rules, see section 3.5. A `Device` with
+off/on clips can switch a sprite light source through its existing `Link`, independently of any
+area.
 
 ## 12. BackgroundDecoration and ForegroundDecoration
 
-Purely visual scenery that is never part of physics: it does not block, carry, hurt,
-switch or get picked up. A `BackgroundDecoration` is drawn behind every other object
-(in front of the world background layer); a `ForegroundDecoration` in front of every
-object, the player included (behind the world foreground layer). Both animate, are
-darkened and lit like other objects, and can give off light from their sprite's light mask.
+Purely visual scenery that is never part of physics: it does not block, carry, hurt, switch or get
+picked up. A `BackgroundDecoration` is drawn behind every other object (in front of the world
+background layer); a `ForegroundDecoration` in front of every object, the player included (behind
+the world foreground layer). Both animate, are darkened and lit like other objects, and can give off
+light from their sprite's light mask.
 
 ```ini
 [DistantTower]
@@ -917,11 +936,10 @@ Clip = default               ; default: "default"
 Span = 8                     ; (optional)
 ```
 
-Accepts only the appearance source keys (section 1.1, including components and
-materials-only) and the appearance overrides (section 1.2); any other key is a load
-error. Use a `StaticObject` with `Passable = true` for scenery that must switch, be
-climbed or otherwise take part in the game. For the full draw order of all kinds, see
-AssetFormat section 3.6.
+Accepts only the appearance source keys (section 1.1, including components and materials-only) and
+the appearance overrides (section 1.2); any other key is a load error. Use a `StaticObject` with
+`Passable = true` for scenery that must switch, be climbed or otherwise take part in the game. For
+the full draw order of all kinds, see AssetFormat section 3.6.
 
 ## 13. Kind summary
 
