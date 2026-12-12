@@ -38,6 +38,9 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         /// <summary>Same as <see cref="WorldComplete"/>, but shown when the player lost their last life.</summary>
         GameOver,
 
+        /// <summary>The world's countdown expired: gameplay is frozen behind a blue message until confirmation returns to selection.</summary>
+        TimeUp,
+
         /// <summary>Gameplay is frozen and an "Exit Game?" message is shown; confirming returns to <see cref="WorldSelecting"/>, Escape resumes <see cref="Playing"/>.</summary>
         ConfirmExit,
 
@@ -65,6 +68,12 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     private readonly AnimationSystem _animation = new();
 
     private World2D _world = null!;
+    private WorldTimer? _worldTimer;
+    private readonly WorldTimerRenderer _worldTimerRenderer = new();
+    private int _lastTimerWarningStep = -1;
+    private const double TimerWarningSeconds = 10;
+    private const string TimerTickSoundName = "TimerTick";
+    private const string TimerTockSoundName = "TimerTock";
 
     /// <summary>
     /// The worlds of the current play session by sub-world number (0 is the main world), kept so that
@@ -102,7 +111,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     private Task? _loadWorldTask;
 
     // ---------------------------------------------------------------------------------------
-    // Pending transitions and end screens (world complete / game over)
+    // Pending transitions and end screens (world complete / game over / time up)
     // ---------------------------------------------------------------------------------------
 
     private double _pendingTransitionElapsedSeconds;
@@ -110,11 +119,15 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     /// <summary>Set once no confirm key is held on an end screen, so a key still held from gameplay doesn't dismiss it instantly.</summary>
     private bool _endScreenKeysReleased;
 
-    /// <summary>Draws the active <see cref="GameMode.WorldComplete"/>/<see cref="GameMode.GameOver"/>/<see cref="GameMode.ConfirmExit"/> message box.</summary>
+    /// <summary>Draws the active world-complete, game-over, time-up or exit-confirmation message box.</summary>
     private readonly EndScreenRenderer _endScreenRenderer = new();
 
     /// <summary>Time since the end screen opened; drives the ripple animation.</summary>
     private double _endScreenElapsedSeconds;
+
+    private SpriteAsset _completionMedalSprite = null!;
+    private SpriteClip? _completionMedalClip;
+    private readonly FrameAnimator _completionMedalAnimator = new();
 
     // Per-screen woosh sound (played as the ripple opens; see Global/SoundLibrary.ini).
     private const string WorldCompleteWooshSoundName = "WorldCompleteWoosh";
@@ -198,6 +211,8 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     {
         var worlds = await WorldCatalog.LoadAllAsync(assetFileProvider);
         ApplyInterfaceColors(await InterfaceColors.LoadAsync(assetFileProvider));
+        _completionMedalSprite = await new SpriteLoader(assetFileProvider)
+            .LoadAsync("CompletionMedal", ["bronze", "silver", "gold"], worldName: null);
 
         var globalSettingsContent = await assetFileProvider.TryReadTextAsync($"{AssetPathResolver.GlobalRoot}/Settings.ini");
         var globalSettings = IniDocument.Parse(globalSettingsContent ?? string.Empty);
@@ -365,6 +380,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
                     break;
                 case GameMode.WorldComplete:
                 case GameMode.GameOver:
+                case GameMode.TimeUp:
                     await OnEndScreenFrameAsync(deltaSeconds);
                     break;
                 case GameMode.ConfirmExit:
@@ -468,6 +484,8 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         }
 
         _world = world;
+        _worldTimer = world.Timer;
+        _lastTimerWarningStep = -1;
         _sessionWorlds.Clear();
         _sessionWorlds[0] = world;
         await soundPlayer.SetSoundsAsync(_world.Sounds);
@@ -616,6 +634,28 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         }
         _wasGearRingKeyDown = gearRingKeyDown;
 
+        if (_world.PendingTransition != PendingTransition.WorldEnd && _worldTimer is { } timer)
+        {
+            timer.Advance(deltaSeconds);
+            if (timer.IsExpired)
+            {
+                _world.PendingTransition = PendingTransition.None;
+                _world.PendingPortal = null;
+                OpenEndScreen(GameMode.TimeUp);
+                await OnEndScreenFrameAsync(0);
+                return;
+            }
+            if (timer.RemainingSeconds <= TimerWarningSeconds)
+            {
+                var warningStep = (int)Math.Floor((TimerWarningSeconds - timer.RemainingSeconds) * 2);
+                if (warningStep > _lastTimerWarningStep)
+                {
+                    _lastTimerWarningStep = warningStep;
+                    soundPlayer.Play(warningStep % 2 == 0 ? TimerTickSoundName : TimerTockSoundName);
+                }
+            }
+        }
+
         var action2KeyDown = _input.IsAction2KeyDown;
         if (_world.Player.Sprite is not null && action2KeyDown && !_wasAction2KeyDown && _world.PendingTransition == PendingTransition.None)
         {
@@ -704,11 +744,17 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             return false;
         }
 
-        _mode = transition == PendingTransition.WorldEnd ? GameMode.WorldComplete : GameMode.GameOver;
+        OpenEndScreen(transition == PendingTransition.WorldEnd ? GameMode.WorldComplete : GameMode.GameOver);
+        return true;
+    }
+
+    private void OpenEndScreen(GameMode mode)
+    {
+        _mode = mode;
         _endScreenKeysReleased = false;
         _endScreenElapsedSeconds = 0;
+        StartCompletionMedalAnimation();
         soundPlayer.Play(_mode == GameMode.WorldComplete ? WorldCompleteWooshSoundName : GameOverWooshSoundName);
-        return true;
     }
 
     /// <summary>
@@ -790,16 +836,17 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         }
     }
 
-    /// <summary>Adds the HUD: lives, rings, score and health bar, plus the gear box with the selected gear.</summary>
+    /// <summary>Adds the optional world timer and the player's lives, rings, score, health and selected gear.</summary>
     private void AddHud(List<Glyph> glyphs, LightingFrame backdrop)
     {
+        var cellWidth = _renderer.CellWidthPixels;
+        var cellHeight = _renderer.CellHeightPixels;
+        _worldTimerRenderer.AddTimer(glyphs, backdrop, _worldTimer,
+            _viewportWidthCells, _colors.Interface, _world.InterfaceBackdrop, cellWidth, cellHeight);
         if (_world.Player.Sprite is null)
         {
             return;
         }
-
-        var cellWidth = _renderer.CellWidthPixels;
-        var cellHeight = _renderer.CellHeightPixels;
 
         UIRenderer.AddBackdrop(backdrop, _hudBox.Col, _hudBox.Row, _hudBox.Width, _hudBox.Height,
             _world.InterfaceBackdrop, cellWidth, cellHeight);
@@ -844,6 +891,10 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     /// <summary>Adds the FPS, object-count and parallax-variant overlays, right-aligned to the top-right corner.</summary>
     private void AddDebugOverlays(List<Glyph> glyphs, LightingFrame backdrop)
     {
+        var firstRow = _worldTimer is null ? 0 : 5;
+        _fpsLabel.Row = firstRow;
+        _objectCounterLabel.Row = firstRow + 1;
+        _parallaxLabel.Row = firstRow + 2;
         if (_showFpsOverlay)
         {
             var fpsText = $"{_smoothedFps:F0} FPS";
@@ -886,6 +937,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     private async Task OnEndScreenFrameAsync(double deltaSeconds)
     {
         _endScreenElapsedSeconds += deltaSeconds;
+        AdvanceCompletionMedalAnimation(deltaSeconds);
         var confirmPressed = _input.IsConfirmKeyDown;
         if (!confirmPressed)
         {
@@ -994,20 +1046,77 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     }
 
     /// <summary>
-    /// Picks the end screen's message and tint
-    /// for the current mode and draws it via <see cref="EndScreenRenderer"/> on top of the world.
+    /// Picks the end screen's message and tint for the current mode, including the completed world's
+    /// earned medal sprite, and draws it via <see cref="EndScreenRenderer"/> on top of the world.
     /// </summary>
     private void AddEndScreenMessage(List<Glyph> glyphs, LightingFrame backdrop)
     {
         var isWorldComplete = _mode == GameMode.WorldComplete;
         var isConfirmExit = _mode == GameMode.ConfirmExit;
-        var text = isConfirmExit ? "Exit Game?" : isWorldComplete ? "World Complete!" : "Game Over!";
-        var tints = isConfirmExit ? _colors.Amber : isWorldComplete ? _colors.Green : _colors.Red;
+        IReadOnlyList<string> lines;
+        var rating = WorldCompletionRating.None;
+        if (isWorldComplete)
+        {
+            rating = _world.GetCompletionRating(_world.Player.Score);
+            lines = ["World Complete!"];
+        }
+        else
+        {
+            lines = [isConfirmExit ? "Exit Game?" : _mode == GameMode.TimeUp ? "Time's Up!" : "Game Over!"];
+        }
 
+        SpriteFrame? medalFrame = null;
+        if (rating != WorldCompletionRating.None)
+        {
+            var clip = _completionMedalClip
+                ?? throw new InvalidOperationException("A completed world with a medal rating has no active medal sprite clip.");
+            medalFrame = clip.Frames[_completionMedalAnimator.FrameIndex];
+        }
+
+        var tints = _mode switch
+        {
+            GameMode.WorldComplete => _colors.Green,
+            GameMode.ConfirmExit => _colors.Amber,
+            GameMode.TimeUp => _colors.Blue,
+            _ => _colors.Red
+        };
         _endScreenRenderer.AddMessage(
-            glyphs, text, tints.Dark, tints.Normal, tints.Light, backColor: null, _endScreenElapsedSeconds,
+            glyphs, lines, tints.Dark, tints.Normal, tints.Light, backColor: null, _endScreenElapsedSeconds,
             _viewportWidthCells, _viewportHeightCells, _renderer.CellWidthPixels, _renderer.CellHeightPixels,
-            backdrop, _world.InterfaceBackdrop);
+            backdrop, _world.InterfaceBackdrop,
+            medalFrame is null ? null : _completionMedalSprite, medalFrame, medalFrame is null ? null : _world.Palette);
+    }
+
+    private void StartCompletionMedalAnimation()
+    {
+        _completionMedalClip = null;
+        if (_mode != GameMode.WorldComplete)
+        {
+            return;
+        }
+
+        var rating = _world.GetCompletionRating(_world.Player.Score);
+        if (rating == WorldCompletionRating.None)
+        {
+            return;
+        }
+
+        var clip = _completionMedalSprite.GetClip(rating.ToString().ToLowerInvariant());
+        _completionMedalClip = clip;
+        _completionMedalAnimator.Start(clip.DefaultFrame, clip.Frames.Count, clip.AnimationMode, clip.Reverse);
+    }
+
+    private void AdvanceCompletionMedalAnimation(double deltaSeconds)
+    {
+        if (_completionMedalClip is not { FrameDurationSeconds: > 0 } clip)
+        {
+            return;
+        }
+
+        _completionMedalAnimator.AddProgress(deltaSeconds);
+        while (_completionMedalAnimator.TryStep(clip.FrameDurationSeconds.Value, clip.Frames.Count, clip.AnimationMode))
+        {
+        }
     }
 
     // ---------------------------------------------------------------------------------------

@@ -776,7 +776,8 @@ world's own background/object-placement grids.
   text. It darkens the already-lit world without dimming the interface. Use a finite number from `0`
   (no backdrop) to `100` (solid black); fractional values are allowed. The default is `25`; set `0`
   to disable it or use a higher value for a stronger backdrop. Overlapping panels do not darken
-  twice.
+  twice. When the World Complete box shows a medal, the area inside its border uses at least `80`
+  so the medal stands out; the border itself still follows this setting.
 
 **`[Parallax]`** (optional) — settings for the parallax layer above. Only allowed when the world has
 a `World1_parallax_characters.txt` or time-of-day versions; an unknown key or section is a load
@@ -827,17 +828,35 @@ finite number of at least 0 (0 = weightless). A negative or unreadable value sto
 loading with an error. Patrol strength caps are given in multiples of a body's weight, so at 0
 gravity a finite cap gives no patrol force; an unset (unlimited) horizontal cap stays unlimited.
 
-**`[World]`** (optional) this world's thumbnail on the world-selection screen (see §3.2). Falls back
+**`[World]`** (optional) — `Title` names this world on the world-selection screen (see §3.2). It falls back
 to the world's own folder/asset name (e.g. `World1`) if omitted. `Lives` (default 3) is the number
 of lives the player starts with. `RingsPerLife` (default 25) is how many rings give an extra life.
-The player's health is a bar that is always full at the start of each life; hazards remove part of
-it (see `Damage` below) and an empty bar costs one life.
+`BronzeScore`, `SilverScore` and `GoldScore` (defaults 10, 50 and 100) set the minimum scores for
+the medals shown when the player completes the world; each threshold is a non-negative integer and
+they must be ordered Bronze <= Silver <= Gold. A missing key uses its default, and invalid or
+out-of-order values fail loading. The highest threshold met determines the medal; scores below Bronze
+earn no medal. The completion screen displays an animated medal when earned; the result is not saved.
+The player's health is a bar that is always full at the start of each life; hazards
+remove part of it (see `Damage` below) and an empty bar costs one life.
+
+`Timer` (optional) sets a countdown in `mm:ss`, from `00:01` to `99:59`, with both fields exactly two
+digits and seconds from `00` to `59`; invalid values fail world loading. For example, `Timer = 02:30`
+gives two minutes and thirty seconds. Omit the key for an untimed world. The top-right HUD shows the
+remaining time with leading zeros, rounded up to the next whole second, beneath a turning clock
+icon in a 7x4 box. During the final 10 seconds its border glows in the chosen interface color and
+`TimerTick`/`TimerTock` sounds alternate every half-second; override those sound sections in a world's
+`SoundLibrary.ini` to change them. The countdown uses gameplay frame time, pauses during loading, the
+gear ring and exit confirmation, and keeps its remaining time across lost lives and portals into sub-worlds.
+Death and portal effects during play still consume time. Reaching WorldEnd stops it immediately;
+expiry before reaching the flag ends the run with a blue "Time's Up!" box. Confirming after releasing
+the confirm keys returns to world selection, just as on other end screens. Starting a new run resets
+the countdown.
 
 A world may omit the unnamed `Kind = Player` placement if a physics body sets `CameraTarget = true`.
 No special world mode or settings key is needed. Playerless worlds use ordinary physics, collision,
-animation and camera systems, but skip player controls and the HUD. Escape still opens exit
-confirmation; debug overlays remain available. A world matching the viewport dimensions cannot
-scroll.
+animation and camera systems, but skip player controls and the player HUD. A playerless main world
+cannot set `Timer`; doing so is a load error. Escape still opens exit confirmation; debug overlays
+remain available. A world matching the viewport dimensions cannot scroll.
 
 ### 3.1 World thumbnail (`{Name}_thumb_*`)
 

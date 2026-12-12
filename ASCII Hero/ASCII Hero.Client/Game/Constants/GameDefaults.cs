@@ -300,6 +300,15 @@ public static class GameDefaults
     /// <summary>Default number of rings that add one life (a world's <c>[World] RingsPerLife</c> overrides it).</summary>
     public const int DefaultRingsPerLife = 25;
 
+    /// <summary>Default minimum score for a bronze completion medal.</summary>
+    public const int DefaultBronzeScore = 10;
+
+    /// <summary>Default minimum score for a silver completion medal.</summary>
+    public const int DefaultSilverScore = 50;
+
+    /// <summary>Default minimum score for a gold completion medal.</summary>
+    public const int DefaultGoldScore = 100;
+
     /// <summary>Score added by picking up a diamond.</summary>
     public const int DiamondScore = 1;
 

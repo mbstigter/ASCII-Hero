@@ -38,7 +38,7 @@ public class InterfaceColors
     /// <summary>The Game Over box.</summary>
     public ColorTints Red { get; }
 
-    /// <summary>Available as the interface color.</summary>
+    /// <summary>The Time's Up box; also available as the interface color.</summary>
     public ColorTints Blue { get; }
 
     /// <summary>Available as the interface color.</summary>

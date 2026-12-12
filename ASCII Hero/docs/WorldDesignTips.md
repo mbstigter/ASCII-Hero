@@ -66,6 +66,28 @@ changes gravity or the player's walk speed changes these numbers too.
   falls from there right after the world starts and after losing a life, and a long drop there would
   hurt every time.
 
+## Rings and score
+
+- To make an extra life earnable, place at least **25 reachable rings** in the world. The threshold
+  defaults to 25 and can be changed with `[World] RingsPerLife`; each time the player collects that
+  many rings, the ring counter resets and one life is added. Place more rings if you want players to
+  be able to earn multiple extra lives.
+- Rings add 5 points each and diamonds add 1. Score determines the highest completion medal earned:
+  Bronze at 10, Silver at 50 and Gold at 100 points by default. Override these with `[World]`
+  `BronzeScore`, `SilverScore` and `GoldScore` in the world's settings file. Thresholds must be
+  non-negative and in Bronze <= Silver <= Gold order; below Bronze there is no medal. Check that the
+  score for each intended medal is reachable through collectables on the route.
+
+## Timed worlds
+
+- In the world's `*_settings.ini`, add `Timer = 02:30` under `[World]` to give it a
+  two-minute-thirty-second limit; omit the key for no limit. Use two digits for minutes and seconds
+  (`00:01` to `99:59`). A timed world must have a player.
+- Give players enough time to reach the WorldEnd flag and collect the rewards you expect them to
+  pursue. Lost lives and portal travel do not refill the timer; gear and exit-confirmation pauses
+  do not consume it. In the last 10 seconds the clock border glows and alternating tick-tock sounds
+  play. When time runs out, the run ends with a "Time's Up!" message.
+
 ## Climbing and hanging
 
 - For dark metal ladders and pipes, use `industrial_vertical` or `industrial_horizontal`. Industrial

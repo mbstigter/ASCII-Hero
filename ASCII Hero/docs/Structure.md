@@ -213,7 +213,12 @@ The live game state and the entity types that make it up.
     Playerless worlds omit the unnamed player placement and set `CameraTarget = true` on another
     physics body. A null `Player.Sprite` identifies an unspawned player, which is not added to
     `Objects`. Ordinary physics and animation continue without player input, equipment, actions or
-    HUD; Escape/exit and debug overlays remain available. There is no separate mode.
+    the player HUD; Escape/exit and debug overlays remain available. A playerless main world cannot
+    set a timer. There is no separate mode.
+- **`WorldTimer`** - optional countdown loaded by `World2D.LoadAsync` from `[World] Timer` after
+  strict `mm:ss` validation. Tracks duration, remaining/elapsed gameplay seconds and expiry, and
+  formats remaining time with leading zeros and whole-second ceiling. `GameLoop` retains the main
+  world's timer for the run, independent of respawns and active sub-world switches.
 - **`Body2D`** (per-frame contact sets and step-displacement/friction-undo tracking are grouped at
   the end of `Body2D.cs`) - the base class for anything living in the world at a floating-point
   position, backed by a loaded sprite frame. Derives its size and collision shape once from the
@@ -766,6 +771,12 @@ The live game state and the entity types that make it up.
   (`WorldSelectScreen.IntroSeconds`; menu input is ignored until it finishes).
 - **`WorldLoadingRenderer`** - creates the "Loading..." `UIBar` (`CreateLoadingBar`) and draws the
   frozen selection layout plus that bar while a world loads (`BuildLoadingFrame`).
+- **`WorldTimerRenderer`** - draws an optional top-right 7x4 timer box, matching the gear box,
+  with the three-cell `─┐ `, `─┘ `, ` └─`, ` ┌─` clock frames above the `mm:ss` countdown. The
+  corners stay centered and frames step every half-second of gameplay, matching the warning cadence.
+  At 10 seconds remaining, the border starts the world selector's light/normal/dark/normal glow in
+  the chosen interface tint; the icon stays normal and the time uses the same dark tint as other HUD
+  numbers. The box uses the world's `InterfaceBackdrop`.
 - **`EndScreenRenderer`** - draws the centered end-screen message box (ripple, glow and label) for a
   given text, tint set and elapsed time. It builds glyphs and an optional final-box backdrop;
   `GameLoop` decides the mode, text, colors and timing. HUD, gear ring, message and debug renderers
@@ -856,12 +867,12 @@ The live game state and the entity types that make it up.
   once past the world-selection screen, one loaded `World2D`. Driven entirely by JavaScript's
   `requestAnimationFrame` calling back into C# - never by Blazor's `StateHasChanged`.
   - Internally a strict `GameMode` state machine (`WorldSelecting` -> `LoadingWorld` -> `Playing` ->
-    `WorldComplete` or `GameOver` -> back to `WorldSelecting`, plus `ConfirmExit` while the "Exit
+    `WorldComplete`, `GameOver` or `TimeUp` -> back to `WorldSelecting`, plus `ConfirmExit` while the "Exit
     Game?" prompt is open during play and `GearRing` while the gear ring is open) - never more than
     one is active, and `OnFrame` switches on it to decide whether to drive
     `WorldSelectScreen`/`WorldSelectRenderer`, redraw the frozen selection layout plus a filling
     "Loading..." `UIBar` (a world's `World2D.LoadAsync` is in flight), run the normal gameplay tick,
-    or freeze gameplay and show a "World Complete!"/"Game Over!" message (see below) before looping
+    or freeze gameplay and show a "World Complete!"/"Game Over!"/"Time's Up!" message (see below) before looping
     back to world selection.
   - `OnFrame` is invoked by JS in a fire-and-forget fashion - the next `requestAnimationFrame` call
     is scheduled without waiting for the previous call's `Task` to finish (see game-interop.js) - so
@@ -911,6 +922,15 @@ The live game state and the entity types that make it up.
 
 Driven by the browser's `requestAnimationFrame` calling `GameLoop.OnFrame` once per frame, with the
 elapsed time since the last frame (clamped to avoid large jumps after e.g. a tab switch):
+
+Before physics, `OnPlayingFrameAsync` advances the run's optional timer by the clamped frame delta
+(unless WorldEnd has already been picked up). Expiry clears any pending transition and opens the
+blue `TimeUp` screen before any further physics or player action. In its final 10 seconds, the game
+loop alternates `TimerTick` and `TimerTock` from the world's sound library on half-second countdown
+boundaries. It emits at most the latest crossed beat per frame, never at zero, and retains its last
+beat across respawns and portals. Gear/exit pauses and loading do not advance the timer or ticks;
+death and portal effects during Playing do. A new main-world load resets it, while respawn and
+`ResetForNewActiveWorld` preserve it across sub-world visits.
 
 1. **Physics + Collision (fixed timestep)** - a single real frame's elapsed time varies frame to
    frame, both from ordinary timing jitter and occasionally far more than ordinary after a real
@@ -982,7 +1002,9 @@ elapsed time since the last frame (clamped to avoid large jumps after e.g. a tab
      changes). At the world-glyph boundary, the separate lighting mask is composited before any
      interface glyph is drawn. `_hudText` is refreshed every `Playing` frame from
      `World2D.Player.Lives`/`.Rings`/`.Score` on its first row; its second row is a "Health:"
-     caption followed by the `_hudBar` gauge (`Player2D.Health`). A separate gear box
+     caption followed by the `_hudBar` gauge (`Player2D.Health`). If the run has a timer,
+     `WorldTimerRenderer.AddTimer` adds its box at the top right on all in-world screens; its time
+     and icon freeze outside Playing. Debug overlays move below it to avoid overlap. A separate gear box
      (`_hudGearBox`/`_hudGearLabel`) right of the HUD box always shows `Player2D.SelectedGear`'s
      `icon` clip in the normal interface tint and a dimmed `x` count, or the selected item's
      resource percentage or amount as configured. Pressing `Tab` during play switches to
@@ -1031,16 +1053,22 @@ pickup, `Death` when hazard damage empties `Player2D.Health`
      running, so the player's own `WorldEndReachedEffectClip`/`DiedEffectClip` plays) until
      `PendingTransitionSeconds` have passed. `GameLoop.AdvancePendingTransition` then carries it
      out: `WorldEnd` switches to `GameMode.WorldComplete`; `Death` calls `World2D.Respawn()` and
-     play continues if `Player2D.Lives` is above 0, otherwise it switches to `GameMode.GameOver`. In
-     both end modes gameplay is frozen, the last rendered world frame is redrawn with a centered
-     "World Complete!"/"Game Over!" message on top (`GameLoop.AddEndScreenMessage` picks the text
-     and tint, `EndScreenRenderer.AddMessage` draws it: a short trail of `UIFrame` boxes shrinks in
-     a ripple onto the final box, then the `UILabel` appears inside it on a solid black background;
-     green for World Complete, red for Game Over (amber for the "Exit Game?" prompt, which uses the
-     same method); once settled the box border keeps glowing in steps through the dark/normal/light
-     tints while the text stays put; the animation is driven by an elapsed timer reset on entering
-     the mode), and a confirm-key press (only after those keys were released once) returns
-     `GameLoop` to `GameMode.WorldSelecting`, the same reset path used by a confirmed exit.
+     play continues if `Player2D.Lives` is above 0, otherwise it switches to `GameMode.GameOver`. On
+     world completion, `World2D.GetCompletionRating` compares the run's score with the world's
+     Bronze/Silver/Gold thresholds and returns a `WorldCompletionRating` (`None`, `Bronze`, `Silver`
+     or `Gold`); for a medal, `GameLoop` selects the matching global `CompletionMedal` sprite clip
+     (stepped with the shared `FrameAnimator`). All three medals have four face widths (8, 6, 4
+     and 2 cells), played in `PingPong` mode at 0.15 seconds per frame. Only the width changes:
+     the visible height stays fixed, with a stationary ribbon and fixed 8x6 canvas.
+     `EndScreenRenderer` draws its current frame in screen space using the world's color palette,
+     with a blank row below it and at least 80% black backdrop inside the box border; the border
+     keeps the world's `InterfaceBackdrop`. In all end modes gameplay is frozen and the last world
+     frame is redrawn behind the centered message. `EndScreenRenderer.AddMessage` draws a trail of
+     shrinking `UIFrame` boxes, then the `UILabel` appears with the configured translucent backdrop:
+     green for World Complete, red for Game Over and blue for Time's Up; the exit prompt is amber.
+     Once settled, the border glows through its tints while the text stays put. A confirm key press
+     after all confirm keys have been released returns `GameLoop` to `GameMode.WorldSelecting`;
+     there is no minimum wait for the box animation.
 
 ### Asset loading (global vs. world fallback)
 

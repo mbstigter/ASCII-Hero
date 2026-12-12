@@ -112,9 +112,47 @@ public partial class World2D
         world.StartingLives = IniValueParser.TryParseInt(settings.TryGetValue("World", "Lives"), out var startingLives) && startingLives > 0
             ? startingLives
             : GameDefaults.PlayerStartingLives;
+        var timerText = settings.TryGetValue("World", "Timer");
+        if (timerText is not null)
+        {
+            if (timerText.Length != 5 || timerText[2] != ':'
+                || !char.IsAsciiDigit(timerText[0]) || !char.IsAsciiDigit(timerText[1])
+                || !char.IsAsciiDigit(timerText[3]) || !char.IsAsciiDigit(timerText[4]))
+            {
+                throw new FormatException($"World '{worldName}' [World] Timer '{timerText}' must use mm:ss from 00:01 to 99:59.");
+            }
+            var minutes = (timerText[0] - '0') * 10 + timerText[1] - '0';
+            var seconds = (timerText[3] - '0') * 10 + timerText[4] - '0';
+            if (seconds > 59 || minutes * 60 + seconds == 0)
+            {
+                throw new FormatException($"World '{worldName}' [World] Timer '{timerText}' must use mm:ss from 00:01 to 99:59.");
+            }
+            world.Timer = new WorldTimer(minutes * 60 + seconds);
+        }
         world.RingsPerLife = IniValueParser.TryParseInt(settings.TryGetValue("World", "RingsPerLife"), out var ringsPerLife) && ringsPerLife > 0
             ? ringsPerLife
             : GameDefaults.DefaultRingsPerLife;
+        world.BronzeScoreThreshold = ReadScoreThreshold("BronzeScore", GameDefaults.DefaultBronzeScore);
+        world.SilverScoreThreshold = ReadScoreThreshold("SilverScore", GameDefaults.DefaultSilverScore);
+        world.GoldScoreThreshold = ReadScoreThreshold("GoldScore", GameDefaults.DefaultGoldScore);
+        if (world.BronzeScoreThreshold > world.SilverScoreThreshold || world.SilverScoreThreshold > world.GoldScoreThreshold)
+        {
+            throw new FormatException($"World '{worldName}' [World] medal thresholds must be ordered BronzeScore <= SilverScore <= GoldScore.");
+        }
+
+        int ReadScoreThreshold(string key, int fallback)
+        {
+            var value = settings.TryGetValue("World", key);
+            if (value is null)
+            {
+                return fallback;
+            }
+            if (!IniValueParser.TryParseInt(value, out var score) || score < 0)
+            {
+                throw new FormatException($"World '{worldName}' [World] {key} '{value}' must be a non-negative integer.");
+            }
+            return score;
+        }
 
         var globalSettingsContent = await fileProvider.TryReadTextAsync($"{AssetPathResolver.GlobalRoot}/Settings.ini");
         var globalSettings = IniDocument.Parse(globalSettingsContent ?? string.Empty);
@@ -335,9 +373,16 @@ public partial class World2D
             world.Objects.Add(world.Player);
             world.CameraTarget ??= world.Player;
         }
-        else if (world.CameraTarget is null)
+        else
         {
-            throw new FormatException($"World '{displayName}' has no player; a physics body must set CameraTarget = true.");
+            if (subWorld == 0 && world.Timer is not null)
+            {
+                throw new FormatException($"World '{displayName}' [World] Timer requires an unnamed player placement.");
+            }
+            if (world.CameraTarget is null)
+            {
+                throw new FormatException($"World '{displayName}' has no player; a physics body must set CameraTarget = true.");
+            }
         }
         progress?.Report(6);
 

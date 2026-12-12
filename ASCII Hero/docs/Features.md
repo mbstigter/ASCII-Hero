@@ -66,6 +66,10 @@ This page is a tour of what the engine lets you build. For exact syntax, see
 - **World-selection screen.** Each world can ship an optional (animated) ASCII thumbnail and a
   title. Worlds are listed in `Worlds.ini`. Up/Down changes the control preset; preset definitions
   are editable in `Global/Settings.ini`.
+- **Timed worlds.** Give a world a countdown timer by adding `Timer = 02:30` under `[World]` in its
+  settings file. Leave it out for no time limit. Reach the finish flag before time runs out, or the
+  run ends with a "Time's Up!" screen. The clock glows and ticks during the last 10 seconds. Time
+  carries across lost lives and sub-worlds, but pauses in the gear and exit menus.
 - **Per-world overrides.** A world can override or extend sprites, the color palette, materials and
   sounds. It needs only its own files, and everything else falls back to `Global/`.
 
@@ -119,8 +123,12 @@ This page is a tour of what the engine lets you build. For exact syntax, see
 ### Collectables (`Type`)
 
 - `Diamond` adds 1 to the score (diamonds).
-- `Ring` counts a ring and adds 5 to the score; every 25 rings (per world) give an extra life. Does
-  not heal.
+- `Ring` counts a ring and adds 5 to the score; every 25 rings (per world by default) give an extra
+  life. Does not heal.
+- **Completion medals.** Finish a world with 10 points for Bronze, 50 for Silver or 100 for Gold.
+  Worlds can set their own targets with `[World] BronzeScore`, `SilverScore` and `GoldScore`. The
+  completion screen shows your animated medal; below Bronze, there is no medal. Medals aren't saved
+  after the run.
 - `Checkpoint` sets the player's respawn point.
 - `WorldEnd` finishes the world.
 - `Key` opens the gate with the same `Lock` (see below).

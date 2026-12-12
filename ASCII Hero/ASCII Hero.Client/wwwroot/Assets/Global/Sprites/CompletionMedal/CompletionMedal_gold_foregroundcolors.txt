@@ -1,0 +1,27 @@
+   QP   
+   QP   
+ ZZYYYY 
+ZZYYYYYX
+ZYYYYYXX
+ XYYYXX 
+//end
+   QP   
+   QP   
+  ZYYY  
+ ZYYYYX 
+ ZYYYXX 
+  XYYX  
+//end
+   QP   
+   QP   
+   ZY   
+  ZYYX  
+  ZYXX  
+   XX   
+//end
+   QP   
+   QP   
+   ZY   
+   ZX   
+   ZX   
+   XX   

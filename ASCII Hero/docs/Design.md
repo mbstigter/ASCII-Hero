@@ -50,6 +50,13 @@ on top.
 - **Health pack.** One non-refillable pack can be carried; it spends only the healing needed and
   drops automatically when depleted. Empty packs can be picked up and moved, or swapped for usable
   ones; empty JetPacks can likewise be swapped for usable packs.
+- **Completion medals.** Your score earns you a Bronze, Silver or Gold medal when you finish a
+  world. Each world can set its own score targets. If you don't reach Bronze, there is no medal.
+  The medal is animated and isn't saved after the run.
+- **Timed worlds.** A world can have a countdown timer: reach the finish flag before time runs out.
+  The clock glows and ticks during the last 10 seconds. The timer keeps running after you lose a
+  life and when you enter a sub-world, but pauses in the gear and exit menus. If time runs out,
+  the run ends with a "Time's Up!" screen.
 - **Climbing and hanging.** Grippable objects can move or have running surfaces that carry the
   player along. Reaching the end of a running surface releases the grip and the player falls, rather
   than automatically dismounting onto nearby terrain.

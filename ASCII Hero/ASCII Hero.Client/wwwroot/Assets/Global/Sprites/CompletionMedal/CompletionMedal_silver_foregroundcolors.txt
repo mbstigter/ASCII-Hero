@@ -1,0 +1,27 @@
+   QP   
+   QP   
+ 33VVVV 
+33VVVVVU
+3VVVVVUU
+ UVVVUU 
+//end
+   QP   
+   QP   
+  3VVV  
+ 3VVVVU 
+ 3VVVUU 
+  UVVU  
+//end
+   QP   
+   QP   
+   3V   
+  3VVU  
+  3VUU  
+   UU   
+//end
+   QP   
+   QP   
+   3V   
+   3U   
+   3U   
+   UU   

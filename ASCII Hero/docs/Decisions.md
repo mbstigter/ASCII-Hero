@@ -1,12 +1,8 @@
 # ASCII Hero — Decisions
 
-A compact, current-state reference of significant architecture/design decisions, grouped by
-subsystem rather than by date. Each bullet reflects what is **true today** - this is not a
-historical log, and entries are updated/removed in place as decisions change or get superseded,
-rather than appended to chronologically. It is not a substitute for
-[Architecture.md](Architecture.md) (current rules) or [Structure.md](Structure.md) (current "what
-exists") - it exists purely to capture the "why" behind a decision without needing a lengthy
-narrative.
+This document records current architecture and design decisions, organized by subsystem. It
+explains the rationale behind those decisions; [Architecture.md](Architecture.md) sets out
+architectural rules, and [Structure.md](Structure.md) describes the components and runtime flows.
 
 
 ## Physics & collision
@@ -362,13 +358,15 @@ narrative.
   - Running surfaces (rope, conveyor) use `CellsPerFrame = 1` with a 3-cell repeating unit that
     shifts one cell per frame, so the pattern moves at exactly the surface speed and its direction
     is unambiguous (a 2-cell unit shifted by one cell reads either way).
-- **`Kind` is mandatory in `_objects.ini`** and its values match concrete class names minus the `2D`
-  suffix (`StaticObject`, `DynamicObject`, `KinematicObject`, `StaticHazard`, `DynamicHazard`,
-  `KinematicHazard`, `Collectable`, `Gate`, `Switch`, `Device`, `FlowZone`, `Player`) - no implicit
-  fallback.
-- **"Hazard" is the single harmful-body concept**: each motion model `*Object` and a harmful
-  `*Hazard` variant, and being killable by a stomp is a per-instance flag
-  (`IKillableBody.IsKillable`), not a separate type.
+- **`Kind` is mandatory in `_objects.ini`** and names the placement type (the corresponding class
+  name without its `2D` suffix): `StaticObject`, `DynamicObject`, `KinematicObject`, `StaticHazard`,
+  `DynamicHazard`, `KinematicHazard`, `TimedHazard`, `Collectable`, `ThrowableObject`, `Gate`,
+  `Switch`, `Device`, `FlowZone`, `Portal`, `LightingArea`, `BackgroundDecoration`,
+  `ForegroundDecoration` or `Player`. There is no implicit fallback.
+- **Hazards share a harm capability, with motion-specific and timed forms.** Static, dynamic and
+  kinematic hazards extend their corresponding object classes; timed hazards extend
+  `TwoStateObject2D` and are harmful only while on. Killability is an optional per-instance
+  capability (`IKillableBody.IsKillable`), not a separate placement type.
 
 ## Sound
 
@@ -404,19 +402,19 @@ narrative.
   when a value cannot be read or the configuration is broken (no direction at all, Gate with both
   Lock and Link, unmatched switch links). `World2D.ObjectSection` reads every key this way.
 
-- **`World2D` holds one generic `List<Body2D> Objects`**, not separate per-category collections;
-  `PhysicsSystem`/`CollisionSystem`/`WorldRenderer` all iterate it once and filter by capability
-  interface (`IPhysicsBody`, `IGravityAffected`, `IHazardBody`, `ICollectableBody`,
-  `ICollectorBody`, `IKillerBody`, `IKillableBody`, `IPosedBody`, `IPatrolBody`, `IMotorBody`,
-  `IClimberBody`, `IHangerBody`, `ISwimmerBody`) rather than concrete type or maintaining separate
-  lists - adding a new object category never requires touching every system's iteration logic.
-- **Object removal is always deferred to end-of-frame**
-  (`World2D.QueueRemoval`/`ApplyPendingRemovals`), generic over any `Body2D`, so no system mutates
-  `Objects` mid-iteration.
-- **Each `*Hazard2D` is its `*Object2D` plus hazard capabilities** (`IHazardBody`, `IEffectTrigger`,
-  `IKillableBody`), implemented as a subclass (`StaticHazard2D : StaticObject2D`, `KinematicHazard2D
-  : KinematicObject2D`, `DynamicHazard2D : DynamicObject2D`). Patrol and pose behavior live on the
-  object, so a harmless body can patrol too.
+- **`World2D` keeps bodies in one generic `List<Body2D> Objects`**, rather than separate
+  per-category collections. Physics and collision systems use body capabilities to select relevant
+  behavior from this shared list. `WorldRenderer` also traverses the list, but assigns draw ranks by
+  body type; a new drawable type may therefore need an explicit rank. The shared collection avoids
+  separate lists for each object category.
+- **Object removal is deferred until the current iteration is safe to finish**
+  (`World2D.QueueRemoval`/`ApplyPendingRemovals`), so systems do not mutate `Objects` while iterating
+  it. `GameLoop` applies queued removals after each physics substep and after a player action that can
+  queue one.
+- **Static, dynamic and kinematic hazards extend their matching object classes** and add
+  `IHazardBody`, `IEffectTrigger` and `IKillableBody`; they inherit the corresponding motion, patrol
+  and pose behavior. `TimedHazard2D` is different: it extends `TwoStateObject2D` and implements only
+  `IHazardBody`, becoming harmful while on. It has no killable/effect capabilities.
 - **`DynamicObject2D` (and so `DynamicHazard2D`) patrols via its own mass-scaled force**
   (`IPatrolBody`), independently on the X and/or Y axis. Gravity is an ordinary force, enabled by
   default but explicitly switchable off per dynamic placement for deliberately weightless objects;
@@ -636,12 +634,26 @@ narrative.
   the collectable's/hazard's sound plays as usual. While a transition is pending `GameLoop` skips
   physics/collision (effects keep animating) and, after `PendingTransitionSeconds`, carries it out:
   `WorldEnd` -> `GameMode.WorldComplete`; `Death` with lives left -> `World2D.Respawn()` and play
-  resumes; `Death` with no lives left -> `GameMode.GameOver`. Both end screens are the same minimal
-  mode (`OnEndScreenFrameAsync`): the last frame with a centered "World Complete!"/"Game Over!"
-  `UILabel` (solid black background, inside a `UIFrame` box that ripples inward from a compact
-  larger size; green for World Complete, red for Game Over), dismissed by a confirm (action or jump)
-  key press (only after that key has been released once, so a held key doesn't dismiss it
-  instantly), then back to `GameMode.WorldSelecting` - the same reset path as a confirmed exit.
+  resumes; `Death` with no lives left -> `GameMode.GameOver`. Completing a world compares the run's
+  score against its `[World]` Bronze/Silver/Gold thresholds (defaults 10/50/100); the completion
+  screen shows the matching medal sprite, and nothing extra when below Bronze. The rating is
+  not persisted.
+  The end screens share `OnEndScreenFrameAsync`: the last frame with a centered `UILabel` in a
+  `UIFrame` box that ripples inward from a larger size (green for World Complete, red for Game Over,
+  blue for Time's Up), dismissed by a confirm key press only after keys have been released once,
+  then back to `GameMode.WorldSelecting` - the same reset path as a confirmed exit.
+- **Optional world countdown**: `[World] Timer` uses `mm:ss` (`00:01` to `99:59`). The main world's
+  `WorldTimer` is shared across portals and never reset on death, making the limit apply to the
+  whole run. It consumes gameplay frame time, including death/portal effects, but not loading or
+  gear/exit-confirmation pauses. WorldEnd pickup stops it; expiry is checked before new physics
+  steps and opens the distinct blue `GameMode.TimeUp` path without spending a life. It shares end
+  screen rendering and release-before-confirm dismissal with the other end modes. The top-right
+  7x4 timer box uses the interface tint and world backdrop opacity; its three-cell clock icon steps
+  every half-second, matching the warning cadence. Its border glows like the world selector in the
+  last 10 seconds, while the icon stays normal and the time uses the dark tint of other HUD numbers; `mm:ss` rounds remaining
+  time up, so `00:00` means expired. Alternating half-second `TimerTick`/`TimerTock` sounds add
+  urgency during the last 10 seconds; they pause with gameplay and stop at completion or expiry.
+  Missed beats are not replayed in a burst after a long frame.
 
 ## Player movement & input
 
@@ -742,7 +754,9 @@ narrative.
   (`GlyphBuilder.DefaultForeColor`). The canvas is the world's `WorldBackdrop`, else `[Defaults]
   Background`. `[Colors] InterfaceBackdrop` is a 0-100 black opacity behind individual in-world UI
   items, defaulting to 25; 0 disables it. It composites after world lighting and before interface
-  glyphs using the same mask rasterizer; overlapping UI panels do not accumulate.
+  glyphs using the same mask rasterizer; overlapping UI panels do not accumulate. The one exception
+  is the World Complete box when it holds a medal: inside its border the backdrop is at least 80%, so
+  the medal's colors read clearly over any world.
 - **Only two hardcoded fallback colors**: green `#00ff00` and black `#000000`
   (`RenderConstants.DefaultForegroundColor`/`DefaultBackgroundColor`), used for anything missing
   from InterfaceColors.ini, or before/without it, so the game is then green on black.
@@ -851,7 +865,8 @@ narrative.
 - **Playerless worlds use ordinary placements, not a separate mode.** Omitting the unnamed player
   requires another physics body with `CameraTarget = true`. A null `Player.Sprite` identifies an
   unspawned player without a separate presence flag; it stays out of `Objects`, and player input,
-  equipment animation and the HUD are skipped. Physics, collisions, animation, Escape/exit
+  equipment animation and the HUD are skipped. A playerless main world cannot have a countdown,
+  because there is no player to reach the finish. Physics, collisions, animation, Escape/exit
   confirmation and optional debug overlays work normally. Viewport-sized worlds are non-scrolling
   through ordinary camera bounds.
 - **Sub-worlds are extra object grids, reached through `Kind = Portal`.** A sub-world
@@ -931,9 +946,9 @@ narrative.
   front: background decorations; static things (terrain, gates, switches, devices, flow zones,
   collectables, portals, used markers, static and timed hazards); kinematic objects and hazards;
   dynamic objects and hazards; throwables (lying or flying); the player; effects; foreground
-  decorations. Within a rank, list order is kept. The rank is derived at render time, so
-  `World2D.Objects` (whose order physics relies on) is never sorted, and a body that changes mode (a
-  dropped item, a defeated hazard) keeps its rank.
+  decorations. `WorldRenderer` derives the rank from the body's type at render time. Within a rank,
+  list order is kept, so `World2D.Objects` (whose order physics relies on) is never sorted and a body
+  that changes mode (a dropped item, a defeated hazard) keeps its rank.
 - **Decorations are separate Kinds in a separate list.** `BackgroundDecoration` and
   `ForegroundDecoration` placements are only drawn, animated, lit and able to give off light; they
   live in `World2D.Decorations`, so physics, collision and links never see them (unlike a `Passable`

@@ -73,6 +73,42 @@ public sealed class ShippedWorldsTests
     }
 
     [TestMethod]
+    public async Task Parallax_PickupGroupsHaveExpectedSpacingCountsAndScore()
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "Parallax");
+        var rings = world.Objects.OfType<Collectable2D>().Where(item => item.Type == CollectableType.Ring).ToArray();
+        var diamonds = world.Objects.OfType<Collectable2D>().Where(item => item.Type == CollectableType.Diamond).ToArray();
+        Assert.HasCount(10, rings);
+        Assert.HasCount(80, diamonds);
+        Assert.IsEmpty(world.Decorations);
+        Assert.AreEqual(130,
+            rings.Length * ASCII_Hero.Client.Game.Constants.GameDefaults.RingScore
+            + diamonds.Length * ASCII_Hero.Client.Game.Constants.GameDefaults.DiamondScore);
+        var flag = Assert.ContainsSingle(world.Objects.OfType<Collectable2D>().Where(item => item.Type == CollectableType.WorldEnd));
+        Assert.AreEqual(new Vector2D(193, 19), flag.Position);
+        Assert.AreEqual(24, flag.Bottom);
+        Assert.IsLessThanOrEqualTo((double)world.WidthCells, flag.Right);
+        Assert.AreEqual("WorldEnd", flag.CollectSoundName);
+
+        for (var platform = 0; platform < 10; platform++)
+        {
+            var offset = 19 * platform;
+            foreach (var col in new[] { 12, 14, 16 })
+            {
+                var diamond = Assert.ContainsSingle(diamonds.Where(item => item.Position.X == col + offset && item.Position.Y == 17));
+                Assert.AreEqual(new Vector2D(1, 1), diamond.Size);
+            }
+            foreach (var col in new[] { 10, 12, 14, 16, 18 })
+            {
+                var diamond = Assert.ContainsSingle(diamonds.Where(item => item.Position.X == col + offset && item.Position.Y == 22));
+                Assert.AreEqual(new Vector2D(1, 1), diamond.Size);
+            }
+            var ring = Assert.ContainsSingle(rings.Where(item => item.Position.X == 23 + offset && item.Position.Y == 11));
+            Assert.AreEqual(new Vector2D(3, 3), ring.Size);
+        }
+    }
+
+    [TestMethod]
     public async Task FanVariants_LoadBothStatesWithDirectionAndAnimation()
     {
         string[] orientations = ["horizontal_up", "horizontal_down", "vertical_left", "vertical_right"];

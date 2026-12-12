@@ -250,11 +250,30 @@ public partial class World2D
     /// </summary>
     public int StartingLives { get; private set; } = GameDefaults.PlayerStartingLives;
 
+    /// <summary>Optional [World] Timer countdown; the game loop shares the main world's instance across portals.</summary>
+    public WorldTimer? Timer { get; private set; }
+
     /// <summary>
     /// How many rings add one life - from <c>[World] RingsPerLife</c>, falling back to
     /// <see cref="GameDefaults.DefaultRingsPerLife"/>.
     /// </summary>
     public int RingsPerLife { get; private set; } = GameDefaults.DefaultRingsPerLife;
+
+    /// <summary>Minimum score for a bronze completion medal, configurable in the world's [World] section.</summary>
+    public int BronzeScoreThreshold { get; private set; } = GameDefaults.DefaultBronzeScore;
+
+    /// <summary>Minimum score for a silver completion medal, configurable in the world's [World] section.</summary>
+    public int SilverScoreThreshold { get; private set; } = GameDefaults.DefaultSilverScore;
+
+    /// <summary>Minimum score for a gold completion medal, configurable in the world's [World] section.</summary>
+    public int GoldScoreThreshold { get; private set; } = GameDefaults.DefaultGoldScore;
+
+    /// <summary>Returns the medal earned by <paramref name="score"/> using this world's thresholds.</summary>
+    public WorldCompletionRating GetCompletionRating(int score) =>
+        score >= GoldScoreThreshold ? WorldCompletionRating.Gold
+        : score >= SilverScoreThreshold ? WorldCompletionRating.Silver
+        : score >= BronzeScoreThreshold ? WorldCompletionRating.Bronze
+        : WorldCompletionRating.None;
 
     /// <summary>
     /// Width of the world, in cells - always derived from <c>_objects.txt</c>'s own content (the
