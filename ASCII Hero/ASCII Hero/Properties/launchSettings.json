@@ -20,6 +20,12 @@
         "environmentVariables": {
           "ASPNETCORE_ENVIRONMENT": "Development"
         }
+      },
+      "Release (AOT)": {
+        "commandName": "Executable",
+        "executablePath": "powershell.exe",
+        "commandLineArgs": "-NoExit -ExecutionPolicy Bypass -File \".\\tools\\Run-ReleaseLocal.ps1\"",
+        "workingDirectory": "$(SolutionDir)"
       }
     }
   }

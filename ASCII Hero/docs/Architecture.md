@@ -202,7 +202,9 @@ when it is compiled ahead of time:
 - `tools/Run-ReleaseLocal.ps1` publishes that Release build locally, writes `Assets/manifest.txt`
   the way the workflow does, serves it at `http://127.0.0.1:8090/ASCII-Hero/` and opens it in an
   Edge app window. The standalone build uses a `base href` of `/ASCII-Hero/`, so it must be served
-  under that path; served at the server root it stays on "Loading...".
+  under that path; served at the server root it stays on "Loading...". In Visual Studio, pick the
+  **Release (AOT)** launch profile (the arrow next to the green Start button) and use Start Without
+  Debugging (Ctrl+F5); it runs this script in a PowerShell window.
 - A browser can still run the published game slowly: Edge's Enhanced Security (Settings > Security,
   "Enhance your security on the web") disables the JavaScript JIT for non-localhost sites, which
   dropped the hosted game to ~6-17 FPS while the same files ran at 60 FPS on localhost, in Chrome
