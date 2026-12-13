@@ -99,7 +99,7 @@ public class Gate2D : TwoStateObject2D, ILinkTarget
         {
             var clip = Sprite.GetClip(OffClipName!);
             return SpriteFrameTiler.Tile(clip.Frames[UsesSingleMotionClip ? 0 : clip.DefaultFrame], clip.TileAxis, Span,
-                clip.SectionLayout, Sprite.LightOffsetX, Sprite.LightOffsetY);
+                clip.SectionLayout, Sprite.LightOffsetXFor(clip), Sprite.LightOffsetYFor(clip));
         }
     }
 

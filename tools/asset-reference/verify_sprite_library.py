@@ -22,6 +22,16 @@ def verify_mask_validation():
 	assert settings({}) == (0, 0, set())
 	assert settings({'light': {'offsetx': '-12', 'offsety': '+3', 'verticalsmoothing': ' Left, rIGHt '}}) == (-12, 3, {'left', 'right'})
 	assert settings({'light': {'verticalsmoothing': ''}}) == (0, 0, set())
+	clip_settings = {'light': {'offsetx': '3', 'offsety': '4'}, 'light.right': {'offsetx': '-2'}}
+	assert settings(clip_settings, 'right') == (-2, 4, set())
+	assert settings(clip_settings, 'left') == (3, 4, set())
+	assert settings(clip_settings) == (3, 4, set())
+	try:
+		settings({'light.right': {'offsety': '1.5'}}, 'right')
+	except ValueError:
+		pass
+	else:
+		raise AssertionError('Invalid per-clip offset accepted')
 	for invalid in ['1.5', 'nan', '', '--1', '++1', '１２']:
 		try:
 			settings({'light': {'offsetx': invalid}})
@@ -56,15 +66,31 @@ def verify_mask_validation():
 		[-2, -2.5, 1, .5, .75], [-2, -2, 1, .5, .25]]
 
 
+def stretched_bar_mask(lines, settings, clip, art, offsets):
+	# A light bar preview shows 6 (horizontal) or 3 (vertical) bar cells between its two end caps; the mask's
+	# columns/rows beside the bar stay, and its single middle column/row is repeated to match.
+	horizontal = settings['Layout.' + clip]['TileAxis'] == 'Horizontal'
+	caps = int(settings['Layout']['StartLength']), int(settings['Layout']['EndLength'])
+	extra = (6 if horizontal else 3) + sum(caps) - (max(map(len, art)) if horizontal else len(art))
+	if horizontal:
+		width = max(map(len, lines))
+		head = caps[0] - offsets[0]
+		lines = [line.ljust(width) for line in lines]
+		assert width - head - (width - (max(map(len, art)) - caps[1] - offsets[0])) == 1
+		return [line[:head + 1] + line[head] * extra + line[head + 1:] for line in lines]
+	head = caps[0] - offsets[1]
+	assert len(lines) - head - (len(lines) - (len(art) - caps[1] - offsets[1])) == 1
+	return lines[:head + 1] + [lines[head]] * extra + lines[head + 1:]
+
+
 def verify_authored_lights(page, rows, sprite_folder):
 	palette = read_ini('ColorPalette.ini')['Colors']
-	for asset in ['Light', 'Light/Torch', 'Light/WallLamp', 'Light/Flashlight', 'Light/CeilingLight']:
+	for asset in ['Light', 'Light/Torch', 'Light/WallLamp', 'Light/Flashlight', 'Light/LightBar']:
 		row = next(row for row in rows if row['asset'] == asset)
 		folder = sprite_folder / Path(asset)
 		stem = folder.name
 		settings = read_ini(str(folder.relative_to(library.parent) / f'{stem}_settings.ini'))
 		light_settings = settings.get('Light', {})
-		ox, oy = [int(light_settings.get(key, '0')) for key in ['OffsetX', 'OffsetY']]
 		facings = {name.strip().lower() for name in light_settings.get('VerticalSmoothing', '').split(',')}
 		for variant in row['variants']:
 			canvas = page.get_by_role('img', name=asset + ' / ' + variant['clip'], exact=True)
@@ -87,6 +113,8 @@ def verify_authored_lights(page, rows, sprite_folder):
 				assert int(canvas.get_attribute('data-source-frame')) == source_index
 				chars = read_frames(folder / f'{stem}_{source_clip}_characters.txt')
 				mask_path = folder / f'{stem}_{source_clip}_light.txt'
+				clip_light = settings.get('Light.' + source_clip, {})
+				ox, oy = [int(clip_light.get(key, light_settings.get(key, '0'))) for key in ['OffsetX', 'OffsetY']]
 				if variant['clip'] in {'off', 'empty'}:
 					assert 'light' not in frame and not mask_path.exists()
 				if not mask_path.exists():
@@ -95,6 +123,8 @@ def verify_authored_lights(page, rows, sprite_folder):
 					masks = read_frames(mask_path)
 					assert len(masks) == len(chars)
 					lines = masks[source_index]
+					if asset == 'Light/LightBar':
+						lines = stretched_bar_mask(lines, settings, source_clip, chars[source_index], (ox, oy))
 					light = frame['light']
 					assert (light['width'], light['height']) == (max(map(len, lines), default=0), len(lines))
 					assert (light['offsetX'], light['offsetY']) == (ox, oy)

@@ -201,14 +201,48 @@ OffsetX = -4
 OffsetY = -2
 ```
 
-Both offsets are whole world cells, defaulting to zero, relative to the artwork's anchor. There are
-no per-clip or placement overrides. For ordinary tiling, `Span` repeats artwork only and the light
+Both offsets are whole world cells, defaulting to zero, relative to the artwork's anchor. A clip
+whose mask sits differently from the others, such as the four facings of a light bar, can override
+either offset in its own `[Light.{clipName}]` section; it falls back to the `[Light]` value for any
+offset it leaves out:
+
+```ini
+[Light.on_right]
+OffsetX = 2
+OffsetY = -3
+```
+
+There are no placement overrides. For ordinary tiling, `Span` repeats artwork only and the light
 mask stays anchored once. A sprite with fixed ends can instead repeat its light mask's middle
 together with its artwork (see §2.5). Light masks work on fixed, moving and attached sprites, but
 not UI icons or thumbnails. Their strength proportionally removes local area darkness and adds a
 restrained glow, white by default: full strength removes all darkness and adds 50% white
-brightening, including in daylight. Lights are not blocked by walls; author the masks and placement
-accordingly.
+brightening, including in daylight. Solid structure blocks light: a fixed or platform object that is
+not passable lights its face towards the light and casts a shadow behind it. The player, crates and
+other movable objects never block light, which passes in front of and behind them. Each light is
+blocked separately, so another light can still reach a shadowed cell. Passable objects and hidden or
+open gates never block, so keep light sources passable. A placement can override this with
+`LightPassable = true` (a solid object that lets light through, such as a grille) or `LightPassable =
+false` (a passable or movable object that blocks light, such as a dense bush). The value must be
+`true` or `false`; omit it to follow the default. Decorations never block light and reject the key.
+
+The light shines from the middle of its mask unless the sprite's `[Light]` section names a different
+spot, in whole or fractional cells from the sprite's top-left corner:
+
+```ini
+[Light]
+OriginX = 0.5
+OriginY = 0.5
+```
+
+Each origin is optional and must be a finite number. Use it when the mask is lopsided around the
+light, such as a beam that only extends to one side. A clip can override either origin in its own
+`[Light.{clipName}]` section, just like the offsets (for example `OriginX = 1.5` on a right-facing
+bar whose full-block column is the right one of two cells). A sprite with a horizontal or vertical
+`TileAxis`, such as a light bar, shines along its whole length instead of from one point: the
+`OriginX/Y` value on the cross axis says how far from the bar's edge the light sits, and each cell
+is lit from the nearest point along the bar. Shadows behind an object next to the bar therefore
+run straight out from the bar, exactly as wide as the object.
 
 By default, light is resolved onto the world character grid, with one uniform adjustment per world
 cell. A moving mask cell shares its strength among the world cells it overlaps, proportional to
@@ -229,8 +263,7 @@ The comma-separated names `Idle`, `Left`, `Right`, `Up` and `Down` are case-inse
 an empty value disables smoothing; booleans, numbers and unrecognized names are invalid. The final
 `_idle`, `_left`, `_right`, `_up` or `_down` clip suffix selects the facing for both world and
 carried sprites. Clips without a recognized final suffix never smooth, even when `Idle` is listed.
-There are no per-clip overrides: `VerticalSmoothing` in `[Light.{clipName}]` is an error. Offsets
-remain sprite-wide. After whole-world-cell coverage is computed, the upper half uses 75% of the
+There are no per-clip overrides: `VerticalSmoothing` in `[Light.{clipName}]` is an error. After whole-world-cell coverage is computed, the upper half uses 75% of the
 current cell's strength plus 25% of the cell above; the lower half uses 75% plus 25% of the cell
 below. Missing neighbors have zero strength, producing a half-character fade fringe beyond the mask.
 Each half is uniformly lit, with no horizontal smoothing or pixel blur. Narrow peaks soften;

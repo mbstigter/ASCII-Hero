@@ -62,12 +62,15 @@ ForegroundColor = G          ; (optional) palette color code
 BackgroundColor = B          ; (optional) color code, None (no fill) or WorldBackdrop
 DimLight = 0                 ; percentage removed from sprite light masks: 0 unchanged, 50 half, 100 none
 LightColor = N               ; (optional) palette code tinting emitted sprite light; default white
+LightPassable = true         ; (optional) true lets light through a solid object, false blocks it
 ```
 
 `DimLight` must be finite and between 0 and 100. `LightColor` must be a defined single-character
 code (`0`-`9` or `A`-`Z`) in the merged palette with a `#RGB` or `#RRGGBB` value. Both follow all
 clips/frames and carried gear, without changing artwork or shared assets. Neither affects generated
 gate beams (use `LightStrength`) or lighting areas, and neither is accepted on player arrival spots.
+`LightPassable` must be `true` or `false`; by default only solid, immovable objects block light.
+Decorations reject it.
 
 ### 1.3 Material and physics overrides (all Kinds)
 

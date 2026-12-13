@@ -148,6 +148,20 @@ public class SpriteClip
 
     /// <summary>Optional fixed ends surrounding the repeatable part of this clip.</summary>
     public SpriteSectionLayout? SectionLayout { get; init; }
+
+    /// <summary>
+    /// This clip's own light mask offset from <c>[Light.{clipName}] OffsetX</c>/<c>OffsetY</c>; null
+    /// follows the asset-wide <see cref="SpriteAsset.LightOffsetX"/>/<see cref="SpriteAsset.LightOffsetY"/>.
+    /// </summary>
+    public int? LightOffsetX { get; init; }
+    public int? LightOffsetY { get; init; }
+
+    /// <summary>
+    /// This clip's own light origin from <c>[Light.{clipName}] OriginX</c>/<c>OriginY</c>; null follows
+    /// the asset-wide <see cref="SpriteAsset.LightOriginX"/>/<see cref="SpriteAsset.LightOriginY"/>.
+    /// </summary>
+    public double? LightOriginX { get; init; }
+    public double? LightOriginY { get; init; }
 }
 
 /// <summary>
@@ -219,9 +233,25 @@ public class SpriteAsset
     public ThrustDefinition? Thrust { get; init; }
     public LightSourceDefinition? LightSource { get; init; }
 
-    /// <summary>Top-left offset of every clip's light mask relative to its artwork, in world cells.</summary>
+    /// <summary>Top-left offset of every clip's light mask relative to its artwork, in world cells, unless a clip overrides it.</summary>
     public int LightOffsetX { get; init; }
     public int LightOffsetY { get; init; }
+
+    /// <summary>The light mask offset that applies to <paramref name="clip"/>.</summary>
+    public int LightOffsetXFor(SpriteClip clip) => clip.LightOffsetX ?? LightOffsetX;
+    public int LightOffsetYFor(SpriteClip clip) => clip.LightOffsetY ?? LightOffsetY;
+
+    /// <summary>
+    /// Where the light shines from, in cells from the sprite's top-left (<c>[Light] OriginX</c>/<c>OriginY</c>),
+    /// unless a clip overrides it; the opaque objects between it and a lit cell cast shadows. Null means the
+    /// centre of the light mask on that axis.
+    /// </summary>
+    public double? LightOriginX { get; init; }
+    public double? LightOriginY { get; init; }
+
+    /// <summary>The light origin that applies to <paramref name="clip"/>; null means the centre of its mask.</summary>
+    public double? LightOriginXFor(SpriteClip clip) => clip.LightOriginX ?? LightOriginX;
+    public double? LightOriginYFor(SpriteClip clip) => clip.LightOriginY ?? LightOriginY;
 
     /// <summary>
     /// Color code (see <c>Global/ColorPalette.ini</c>) used for a cell whose own <c>_foregroundcolors.txt</c>

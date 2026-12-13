@@ -1,3 +1,5 @@
+using ASCII_Hero.Client.Game.Assets;
+using ASCII_Hero.Client.Game.Physics;
 using ASCII_Hero.Client.Game.World;
 
 namespace ASCII_Hero.Client.Game.Rendering;
@@ -157,6 +159,8 @@ public static class LightingRenderer
         var frame = new LightingContributions();
         var lightCells = new Dictionary<LightColor, Dictionary<(int X, int Y), double>>();
         var daylightCells = new Dictionary<(int X, int Y), double>();
+        // Built on first use: worlds without a visible light never gather their blockers.
+        LightOcclusion? occlusion = null;
         foreach (var decoration in world.Decorations)
         {
             AddLight(decoration);
@@ -198,6 +202,9 @@ public static class LightingRenderer
         }
         return frame;
 
+        LightVisibility? ForSource(Rect reach, double fromX, double fromY, double toX, double toY) =>
+            (occlusion ??= new LightOcclusion(world)).ForSource(reach, fromX, fromY, toX, toY);
+
         void AddGateLight(Gate2D gate)
         {
             if (gate.LightDirection is not { } direction || gate.LightDepth <= 0 || gate.LightStrength <= 0 || gate.OpeningProgress <= 0)
@@ -209,12 +216,21 @@ public static class LightingRenderer
             var size = gate.ClosedSize;
             var startX = direction.X > 0 ? position.X + size.X : direction.X < 0 ? position.X - 1 : position.X;
             var startY = direction.Y > 0 ? position.Y + size.Y : direction.Y < 0 ? position.Y - 1 : position.Y;
+            // The beam comes out of the opening's open edge; solid objects further out cast shadows.
+            var openingX = direction.X > 0 ? position.X + size.X : position.X;
+            var openingY = direction.Y > 0 ? position.Y + size.Y : position.Y;
+            var visibility = ForSource(
+                reach: new Rect(position.X - gate.LightDepth, position.Y - gate.LightDepth,
+                    size.X + 2 * gate.LightDepth, size.Y + 2 * gate.LightDepth),
+                fromX: openingX, fromY: openingY,
+                toX: direction.X != 0 ? openingX : position.X + size.X,
+                toY: direction.X != 0 ? position.Y + size.Y : openingY);
             Dictionary<(int X, int Y), double> cells = gate.VerticalSmoothing ? [] : daylightCells;
             AddBeam(startX: startX, startY: startY, sourceWidth: size.X, sourceHeight: size.Y,
                 direction: direction, length: gate.LightDepth, strength: gate.LightStrength * gate.OpeningProgress,
                 firstAngle: direction.X != 0 ? gate.LightAngleTop : gate.LightAngleLeft,
                 secondAngle: direction.X != 0 ? gate.LightAngleBottom : gate.LightAngleRight,
-                cells: cells, verticalMargin: gate.VerticalSmoothing ? 1 : 0);
+                cells: cells, verticalMargin: gate.VerticalSmoothing ? 1 : 0, visibility: visibility);
             if (gate.VerticalSmoothing)
             {
                 AddSmoothedCells(frame.Daylight, cells);
@@ -223,7 +239,7 @@ public static class LightingRenderer
 
         void AddBeam(double startX, double startY, double sourceWidth, double sourceHeight,
             Vector2D direction, int length, double strength, double firstAngle, double secondAngle,
-            Dictionary<(int X, int Y), double> cells, int verticalMargin)
+            Dictionary<(int X, int Y), double> cells, int verticalMargin, LightVisibility? visibility)
         {
             // Angles assume cells are twice as tall as they are wide.
             var firstSlope = -Math.Tan(firstAngle * Math.PI / 180);
@@ -242,12 +258,12 @@ public static class LightingRenderer
                 if (horizontal)
                 {
                     AddLightRectangle(cells, x: startX + direction.X * depth, y: startY + firstOffset,
-                        width: 1, height: breadth, lighting: -stripStrength, verticalMargin: verticalMargin);
+                        width: 1, height: breadth, lighting: -stripStrength, verticalMargin: verticalMargin, visibility: visibility);
                 }
                 else
                 {
                     AddLightRectangle(cells, x: startX + firstOffset, y: startY + direction.Y * depth,
-                        width: breadth, height: 1, lighting: -stripStrength, verticalMargin: verticalMargin);
+                        width: breadth, height: 1, lighting: -stripStrength, verticalMargin: verticalMargin, visibility: visibility);
                 }
             }
         }
@@ -259,8 +275,10 @@ public static class LightingRenderer
                 return;
             }
             var multiplier = 1 - body.DimLight / 100;
-            var x = body.Position.X + body.Sprite.LightOffsetX;
-            var y = body.Position.Y + body.Sprite.LightOffsetY;
+            var offsetX = body.Sprite.LightOffsetXFor(body.Clip);
+            var offsetY = body.Sprite.LightOffsetYFor(body.Clip);
+            var x = body.Position.X + offsetX;
+            var y = body.Position.Y + offsetY;
             var verticalSmoothing = body.Clip.VerticalSmoothing;
             var verticalMargin = verticalSmoothing ? 1 : 0;
             if (x + light.GetLength(1) <= Math.Floor(camera.Position.X) || x >= Math.Ceiling(camera.Position.X + viewportWidthCells) ||
@@ -270,6 +288,16 @@ public static class LightingRenderer
                 return;
             }
             var color = body.LightColor ?? new LightColor(255, 255, 255);
+            var originX = body.Position.X + (body.Sprite.LightOriginXFor(body.Clip) ?? offsetX + light.GetLength(1) / 2.0);
+            var originY = body.Position.Y + (body.Sprite.LightOriginYFor(body.Clip) ?? offsetY + light.GetLength(0) / 2.0);
+            // A tiled bar shines along its whole length, like a gate's opening, so shadows under it run straight.
+            var tileAxis = body.Clip.TileAxis;
+            var visibility = ForSource(
+                reach: new Rect(x, y, light.GetLength(1), light.GetLength(0)),
+                fromX: tileAxis == TileAxis.Horizontal ? body.Position.X + 0.5 : originX,
+                fromY: tileAxis == TileAxis.Vertical ? body.Position.Y + 0.5 : originY,
+                toX: tileAxis == TileAxis.Horizontal ? body.Position.X + body.Frame.Width - 0.5 : originX,
+                toY: tileAxis == TileAxis.Vertical ? body.Position.Y + body.Frame.Height - 0.5 : originY);
             Dictionary<(int X, int Y), double> cells;
             if (verticalSmoothing)
             {
@@ -292,7 +320,7 @@ public static class LightingRenderer
                     if (strength != 0)
                     {
                         AddLightRectangle(cells, x: x + col, y: y + row, width: 1, height: 1,
-                            lighting: -strength * 10 * multiplier, verticalMargin: verticalMargin);
+                            lighting: -strength * 10 * multiplier, verticalMargin: verticalMargin, visibility: visibility);
                     }
                 }
             }
@@ -327,7 +355,8 @@ public static class LightingRenderer
         }
 
         void AddLightRectangle(Dictionary<(int X, int Y), double> cells,
-            double x, double y, double width, double height, double lighting, int verticalMargin = 0)
+            double x, double y, double width, double height, double lighting, int verticalMargin = 0,
+            LightVisibility? visibility = null)
         {
             var left = Math.Max(0, Math.Max(Math.Floor(camera.Position.X), Math.Floor(x)));
             var top = Math.Max(0, Math.Max(Math.Floor(camera.Position.Y) - verticalMargin, Math.Floor(y)));
@@ -343,6 +372,10 @@ public static class LightingRenderer
                 var overlapY = Math.Min(row + 1, y + height) - Math.Max(row, y);
                 for (var col = (int)left; col < (int)right; col++)
                 {
+                    if (visibility is not null && !visibility.CanReach(col, row))
+                    {
+                        continue;
+                    }
                     var overlapX = Math.Min(col + 1, x + width) - Math.Max(col, x);
                     var cell = (col, row);
                     cells[cell] = cells.GetValueOrDefault(cell) + lighting * overlapX * overlapY;

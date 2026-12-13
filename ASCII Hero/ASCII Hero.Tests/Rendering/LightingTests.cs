@@ -322,6 +322,8 @@ public sealed class LightingTests
     public async Task AncientSubWorld_RoofAccessAndHatchAdmitDaylightFromAbove()
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld", subWorld: 1);
+        // The hovering slab shadows part of the beam; it has its own test below.
+        world.Objects.RemoveAll(item => item.Position.X == 30 && item.Position.Y == 12);
         var platform = world.Objects.Single(item => item.Position.X == 5 && item.Position.Y == 8);
         Assert.AreEqual(new Vector2D(6, 1), platform.Size);
         Assert.AreEqual("AncientStone", platform.MaterialName);
@@ -370,6 +372,27 @@ public sealed class LightingTests
     }
 
     [TestMethod]
+    public async Task AncientSubWorld_HoveringSlabShadowsTheDaylightBelowIt()
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "AncientWorld", subWorld: 1);
+        var slab = world.Objects.Single(item => item.Position.X == 30 && item.Position.Y == 12);
+        Assert.AreEqual(new Vector2D(3, 1), slab.Size);
+        Assert.IsFalse(slab.IsPassable);
+        var hatch = world.Objects.OfType<Gate2D>().Single(item => item.LinkName == "RoofHatch");
+        hatch.VerticalSmoothing = false; // Smoothing would bleed a quarter of the lit row into the slab's top half-row.
+        world.Objects.OfType<Switch2D>().Single(item => item.LinkName == "RoofHatch").Operate(world);
+        hatch.AdvanceAnimation(0.5);
+
+        var daylight = LightingRenderer.BuildFrame(world, new Camera(), 60, 20, 1, 1).Daylight;
+        static bool Under(LightingRectangle cell) => cell.X < 33 && cell.X + cell.Width > 30;
+        Assert.IsTrue(daylight.Any(cell => Under(cell) && cell.Y == 11), "Light reaches the slab's top.");
+        Assert.IsTrue(daylight.Any(cell => Under(cell) && cell.Y == 12), "The slab's top face is lit.");
+        Assert.IsFalse(daylight.Any(cell => Under(cell) && cell.Y >= 13), "The floor beneath the slab stays dark.");
+        Assert.IsTrue(daylight.Any(cell => cell.X + cell.Width <= 30 && cell.Y == 14), "Light still passes beside the slab.");
+        Assert.IsTrue(daylight.Any(cell => cell.X >= 33 && cell.Y == 14), "Light still passes beside the slab.");
+    }
+
+    [TestMethod]
     [DataRow("LockLeft", 12, 14, 46)]
     [DataRow("LockRight", 44, 46, 14)]
     public async Task AncientRoom_EachKeyOpensOnlyItsOwnDoor(string lockName, int keyX, int matchingDoorX, int otherDoorX)
@@ -405,6 +428,8 @@ public sealed class LightingTests
     {
         var provider = new DiskAssetFileProvider();
         var world = await World2D.LoadAsync(provider, "AncientWorld", subWorld: 1);
+        // Only the beam's own shape is checked here; walls and floors would shadow part of it.
+        world.Objects.RemoveAll(item => item is not Gate2D && item != world.Player);
         var door = world.Objects.OfType<Gate2D>().Single(item => item.ClosedPosition.X == doorX);
         Assert.IsTrue(door.VerticalSmoothing);
         door.VerticalSmoothing = false;
@@ -776,6 +801,7 @@ public sealed class LightingTests
         const string gateSettings = "Lock = LockLeft\nOpenDirection = Left\nLightDirection = Right\nLightDepth = 12\nLightStrength = 80\nLightAngleTop = -22.5\nLightAngleBottom = 22.5\nOperateSound = DoorMove";
         var world = await World2D.LoadAsync(new AreaOverrideProvider(gateSettings,
             "Lock = LockLeft\nOpenDirection = Left\nLightDirection = Right\nLightDepth = 12\nLightStrength = 80\nLightAngleTop = -22.5\nLightAngleBottom = 22.5\nInitialState = On\nOperateSound = DoorMove"), "AncientWorld", subWorld: 1);
+        world.Objects.RemoveAll(item => item is not Gate2D && item != world.Player);
         var door = world.Objects.OfType<Gate2D>().Single(item => item.LockName == "LockLeft");
         Assert.IsTrue(door.IsOn);
         Assert.AreEqual(1, door.OpeningProgress);

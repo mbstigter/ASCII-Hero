@@ -583,7 +583,7 @@ public partial class World2D
                 try
                 {
                     SpriteFrameTiler.Tile(frame, clip.TileAxis, span, clip.SectionLayout,
-                        lightOffsetX: sprite.LightOffsetX, lightOffsetY: sprite.LightOffsetY);
+                        lightOffsetX: sprite.LightOffsetXFor(clip), lightOffsetY: sprite.LightOffsetYFor(clip));
                 }
                 catch (FormatException error)
                 {
@@ -786,6 +786,10 @@ public partial class World2D
 
         if (isDecoration)
         {
+            if (section.Values.ContainsKey("LightPassable"))
+            {
+                throw section.Error($"is a {kind} and cannot have 'LightPassable'; decorations never block light");
+            }
             Decoration2D decoration = kind == "BackgroundDecoration" ? new BackgroundDecoration2D() : new ForegroundDecoration2D();
             decoration.Spawn(sprite, clipName, frameIndex, position, span);
             ApplyAppearance(world, decoration, section, dimLight, lightColor);
@@ -1110,6 +1114,14 @@ public partial class World2D
             body.IsPassable = section.Flag("Passable", fallback: kind is "StaticHazard" or "KinematicHazard" or "TimedHazard" or "Collectable" or "Switch" or "FlowZone" or "Portal");
         }
 
+        if (section.Values.TryGetValue("LightPassable", out var lightPassableText))
+        {
+            if (!bool.TryParse(lightPassableText, out var lightPassable))
+            {
+                throw section.Error("requires 'LightPassable' to be true or false");
+            }
+            body.LightPassable = lightPassable;
+        }
         if (body is DynamicObject2D or Collectable2D)
         {
             body.GravityAffected = gravityAffected;

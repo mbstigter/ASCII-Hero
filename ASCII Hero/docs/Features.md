@@ -58,7 +58,8 @@ This page is a tour of what the engine lets you build. For exact syntax, see
 - **Room darkness and sprite lighting.** Signed `LightingArea` rectangles darken or brighten parts
   of the world. Animated sprite `_light.txt` masks illuminate local areas, follow moving or carried
   objects, and can flicker with their artwork. Existing switches control areas and light-producing
-  devices; the interface stays unaffected. Light is not blocked by walls.
+  devices; the interface stays unaffected. Solid level structure blocks sprite light and gate
+  daylight.
 - **Configurable display.** `Settings.ini` sets the font, cell size and viewport size in columns and
   rows.
 - **Camera control.** The camera follows the player by default. Mark any body with `CameraTarget =
@@ -96,8 +97,8 @@ This page is a tour of what the engine lets you build. For exact syntax, see
   sprite emission adds glow, white by default; overlapping colors blend by strength. Gate beams
   alone never exceed daylight. Current oil torches are dimmed by 50% for a softer flame, leaving
   undimmed headroom for brighter lamps. Negative lighting areas retain their authored brightening.
-  Lighting affects the world, not the HUD or menus. There are no wall shadows or material-based
-  light blocking.
+  Lighting affects the world, not the HUD or menus. Solid objects cast shadows from each light
+  separately; ambient lighting areas are not shadowed and light blocking is not material-based.
 
 ## Object types (`Kind`)
 

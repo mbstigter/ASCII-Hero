@@ -129,7 +129,10 @@ from disk/HTTP into in-memory game objects.
   other clip without one fails to load. Optional `_light.txt` masks have independent dimensions but
   strictly matching frame counts; spaces/digits decode once into per-frame light strengths. Sprite
   `[Light] OffsetX/Y` positions every clip's mask without changing the character grid or physics
-  footprint. `[Light] VerticalSmoothing` strictly parses a facing list and resolves each clip's
+  footprint; `[Light.{clipName}] OffsetX/Y` overrides them per clip (`SpriteClip.LightOffsetX/Y`,
+  read through `SpriteAsset.LightOffsetXFor/YFor`). `[Light] OriginX/Y` and the per-clip
+  `[Light.{clipName}] OriginX/Y` work the same way (`SpriteClip.LightOriginX/Y`, read through
+  `SpriteAsset.LightOriginXFor/YFor`). `[Light] VerticalSmoothing` strictly parses a facing list and resolves each clip's
   final facing suffix to a boolean; unsuffixed clips remain off and `[Light.{clipName}]` smoothing
   overrides are rejected.
 - **`EquipmentDefinition` / `ResourceDefinition` / `HealingDefinition` / `ThrustDefinition` /
@@ -718,7 +721,13 @@ The live game state and the entity types that make it up.
   separate area, gate-daylight and emitted sprite-light channels. `Resolve` collects contribution
   edges into two `HashSet<double>`s (not LINQ's `Concat`/`SelectMany`/`Distinct`/`Order`, which
   would otherwise allocate a fresh array per rectangle and an iterator per frame), sorts them,
-  partitions them into non-overlapping regions and combines signed area maxima. Combined
+  partitions them into non-overlapping regions and combines signed area maxima. `LightOcclusion`
+  (own file) gathers the world's blocking collision rectangles (immovable, non-passable, non-hidden
+  bodies, or whatever a placement's `Body2D.LightPassable` override says) once per frame and
+  lazily; `BuildFrame` asks it for a per-light `LightVisibility` and skips every mask or beam cell
+  whose line from the light's origin (`SpriteAsset.LightOriginXFor/YFor`, default mask centre; a
+  segment along the body for a `TileAxis` sprite such as `Light/LightBar`, like a gate's opening)
+  crosses a solid cell before reaching it, before vertical smoothing. Combined
   daylight/emission strength saturates to remove darkness; separately saturated sprite emission
   alone adds up to 50% glow. `MaximumLightBrightening` holds the tuning constant in C#. No per-pixel
   lighting rules run in JavaScript. Gate beams follow the displayed opening frame. Its

@@ -38,7 +38,7 @@ public sealed class DecorationTests
             var content = await _disk.TryReadTextAsync(relativePath);
             if (relativePath == "Assets/Worlds/Throwables/Throwables_objects.ini")
             {
-                return content!.Replace("C = CeilingLight", "C = CeilingLight\nM = First\nN = Second", StringComparison.Ordinal)
+                return content!.Replace("V = BlinkingLight", "V = BlinkingLight\nM = First\nN = Second", StringComparison.Ordinal)
                     + "\n[First]\n" + first + "\n[Second]\n" + second;
             }
             if (relativePath == "Assets/Worlds/Throwables/Throwables_objects.txt")
@@ -113,6 +113,15 @@ public sealed class DecorationTests
         var front = world.Decorations.OfType<ForegroundDecoration2D>().Single();
         Assert.IsNull(front.ForeColorOverride);
         Assert.IsNull(front.BackColorOverride);
+    }
+
+    [TestMethod]
+    public async Task Decorations_RejectLightPassable()
+    {
+        var error = await Assert.ThrowsExactlyAsync<FormatException>(() =>
+            LoadAsync("Asset = Deco\nClip = back\nKind = BackgroundDecoration\nLightPassable = true\n",
+                "Asset = Deco\nClip = front\nKind = ForegroundDecoration\n"));
+        Assert.Contains("LightPassable", error.Message);
     }
 
     [TestMethod]

@@ -59,17 +59,22 @@ reference-page generators still use only Python's standard library.
   hazardous.
 - The sprite reference is global-only. It uses clip material defaults before asset defaults, but
   does not show world palette overrides or placement-specific colors. Authored `_light.txt` masks
-  (including Torch, WallLamp and Flashlight on) brighten an isolated canvas backdrop using white
+  (including Torch, WallLamp, Flashlight on and the four LightBar `on_` facings) brighten an isolated canvas backdrop using white
   screen compositing at half mask strength; artwork is drawn afterward so glow never washes out its
   colors. This illustrates intensity, not world darkness removal, moving-cell coverage, occlusion or
   placement light tint/dimming. Masks and artwork share the authored frame index and timing; static
   lamp artwork stays static even while its authored mask changes. Off/empty states have no light.
   Digits 0 and 1–9 mean 100% and 10–90%; masks must match artwork frame counts. Invalid digits,
-  offsets and smoothing settings fail generation. Sprite-wide `[Light] OffsetX/Y` are applied; the
+  offsets and smoothing settings fail generation. Sprite-wide `[Light] OffsetX/Y` are applied, and a
+  clip's own `[Light.{clip}] OffsetX/Y` overrides them per axis; the
   `VerticalSmoothing` facing list selects the exact upper/lower half-cell 75/25 filter, including
   its fade fringe, without pixel blur. Fixed bounds contain artwork and glow across every
   frame/facing, while dimension labels still describe artwork only and zoom stays pixelated. The
   ancient gate/pipe material selection is an explicit authoring choice in the generator.
+- The LightBar preview is stretched (`LIGHT_BAR_CELLS` in the generator) to six bar cells wide
+  (horizontal) or three tall (vertical), not counting the one-cell end caps. The glow mask repeats
+  its middle column/row to match, as in the game. Previews are ordered as an off/on pair per facing
+  (down, up, left, right).
 - The palette updater reads colors and descriptions from `[Colors]` and its inline comments in
   `ColorPalette.ini`. It replaces the swatch cards and refreshes the `Date:` line, preserving the
   rest of the header and styling. All pages show their most recent generation date. Edit

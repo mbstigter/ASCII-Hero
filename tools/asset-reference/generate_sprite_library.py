@@ -26,13 +26,16 @@ categories = [
 		'Insect/BlackAnt', 'Insect/FireAnt', 'Insect/Killerbee']),
 	('Plants & foliage', ['Plant', 'Flower', 'Grass', 'WallPlant']),
 	('Traps & weapons', ['Spike', 'Chainsaw', 'Laser']),
-	('Switches, gates, devices', ['Button', 'Lever', 'Door', 'Hatch', 'Portal', 'Fan', 'Conveyor', 'Light', 'Light/WallLamp', 'Light/CeilingLight']),
+	('Switches, gates, devices', ['Button', 'Lever', 'Door', 'Hatch', 'Portal', 'Fan', 'Conveyor', 'Light', 'Light/WallLamp', 'Light/LightBar']),
 	('Pickups & equipment', ['Diamond', 'Ring', 'Key', 'HealthPack', 'Light/Torch', 'Light/Flashlight', 'JetPack', 'JetFuel', 'LampOil', 'Battery']),
 	('Building blocks', ['Floor', 'Wall', 'Column', 'ColumnBase', 'ColumnCapital',
 		'AnchorHorizontal', 'AnchorVertical', 'Ornament']),
 	('Climbables & movables', ['Ladder', 'Pipe', 'Rope', 'Chain', 'Vine', 'Crate', 'Ball', 'Rock']),
 	('Scenery & markers', ['WaterSurface', 'Checkpoint', 'WorldEnd', 'CompletionMedal']),
 ]
+
+# Bar cells (not counting the fixed end caps) shown in a light bar preview, by tile axis.
+LIGHT_BAR_CELLS = {'horizontal': 6, 'vertical': 3}
 
 def resolve(*codes, default=None):
 	for code in codes:
@@ -45,17 +48,20 @@ def resolve(*codes, default=None):
 		raise ValueError(f'Unknown palette code: {code!r}')
 	return default
 
-def light_settings(settings):
+def light_settings(settings, clip=''):
 	for section, values in settings.items():
 		if section.startswith('light.') and 'verticalsmoothing' in values:
 			raise ValueError(f'[{section}] VerticalSmoothing overrides are not supported')
 	light = settings.get('light', {})
+	# A clip's own [Light.{clip}] offsets win over the sprite-wide [Light] ones, one axis at a time.
+	clip_light = settings.get('light.' + clip.lower(), {}) if clip else {}
 	offsets = []
 	for key in ('offsetx', 'offsety'):
-		text = light.get(key, '0')
+		section = 'Light.' + clip if key in clip_light else 'Light'
+		text = clip_light.get(key, light.get(key, '0'))
 		digits = text[1:] if text.startswith(('+', '-')) else text
 		if not digits.isascii() or not digits.isdigit():
-			raise ValueError(f'[Light] {key} must be a whole number: {text!r}')
+			raise ValueError(f'[{section}] {key} must be a whole number: {text!r}')
 		offsets.append(int(text))
 	facings = {value.strip().lower() for value in light.get('verticalsmoothing', '').split(',')} if light.get('verticalsmoothing', '').strip() else set()
 	if not facings <= {'left', 'idle', 'right', 'up', 'down'}:
@@ -63,7 +69,13 @@ def light_settings(settings):
 	return offsets[0], offsets[1], facings
 
 
-def light_frames(path, count, offset_x, offset_y, smooth):
+def tile_positions(length, span, start, end):
+	# The source position shown at each of `span` positions: fixed ends around a repeating middle.
+	return [position if position < start else length - (span - position) if position >= span - end
+		else start + (position - start) % (length - start - end) for position in range(span)]
+
+
+def light_frames(path, count, offset_x, offset_y, smooth, tile=None):
 	if not path.exists():
 		return [None] * count
 	masks = frames(path)
@@ -71,6 +83,8 @@ def light_frames(path, count, offset_x, offset_y, smooth):
 		raise ValueError(f'{path}: light frame count {len(masks)} does not match artwork {count}')
 	result = []
 	for lines in masks:
+		if tile:
+			lines = tile(lines)
 		strengths = {}
 		for y, line in enumerate(lines):
 			for x, digit in enumerate(line):
@@ -106,10 +120,28 @@ def render_clip(path, settings, stem, name, layout, colors, empty, material_char
 	char_frames = frames(path)
 	fore_frames = frames(path.with_name(path.name.replace('_characters', '_foregroundcolors')))
 	back_frames = frames(path.with_name(path.name.replace('_characters', '_backgroundcolors')))
-	offset_x, offset_y, facings = light_settings(settings)
+	offset_x, offset_y, facings = light_settings(settings, source_clip)
 	_, separator, facing = source_clip.rpartition('_')
+	axis = settings.get('layout.' + source_clip.lower(), {}).get('tileaxis', layout.get('tileaxis', 'none')).lower()
+	# A light bar preview is stretched to a few bar cells between its fixed ends, glow included.
+	bar_span = bar_start = bar_end = bar_art = 0
+	tile = None
+	if name == 'Light/LightBar' and axis in LIGHT_BAR_CELLS:
+		horizontal = axis == 'horizontal'
+		bar_start, bar_end = [int(settings.get('layout.' + source_clip.lower(), {}).get(key, layout.get(key, '0')))
+			for key in ('startlength', 'endlength')]
+		bar_span = LIGHT_BAR_CELLS[axis] + bar_start + bar_end
+		bar_art = max(map(len, char_frames[0])) if horizontal else len(char_frames[0])
+		bar_offset = offset_x if horizontal else offset_y
+		def tile(lines):
+			mask_length = max(map(len, lines), default=0) if horizontal else len(lines)
+			positions = tile_positions(mask_length, mask_length + bar_span - bar_art,
+				bar_start - bar_offset, mask_length - (bar_art - bar_end - bar_offset))
+			if horizontal:
+				return [''.join(line.ljust(mask_length)[position] for position in positions) for line in lines]
+			return [lines[position] for position in positions]
 	masks = light_frames(path.with_name(path.name.replace('_characters', '_light')), len(char_frames),
-		offset_x, offset_y, bool(separator) and facing.lower() in facings)
+		offset_x, offset_y, bool(separator) and facing.lower() in facings, tile)
 	animation = {**settings.get('animation', {}), **settings.get('animation.' + source_clip.lower(), {})}
 	default_frame = int(animation.get('defaultframe', len(char_frames) - 1 if animation.get('reverse') == 'true' else 0))
 	default_frame = min(default_frame, len(char_frames) - 1)
@@ -133,6 +165,16 @@ def render_clip(path, settings, stem, name, layout, colors, empty, material_char
 		axis = settings.get('layout.' + source_clip.lower(), {}).get('tileaxis', layout.get('tileaxis', 'none')).lower()
 		if name == 'Spike':
 			axis = 'horizontal' if source_clip.endswith(('_up', '_down')) or source_clip in {'up', 'down'} else 'vertical'
+		if bar_span:
+			positions = tile_positions(width if axis == 'horizontal' else len(lines), bar_span, bar_start, bar_end)
+			if axis == 'horizontal':
+				cells = [[target, y, glyph, fore, back] for target, source in enumerate(positions)
+					for x, y, glyph, fore, back in cells if x == source]
+				width = bar_span
+			else:
+				cells = [[x, target, glyph, fore, back] for target, source in enumerate(positions)
+					for x, y, glyph, fore, back in cells if y == source]
+				lines = [None] * bar_span
 		if name in {'Pipe', 'Door', 'Hatch', 'Spike'} and axis in {'horizontal', 'vertical'}:
 			span = 3 if name == 'Spike' else 7 if name == 'Hatch' else 8
 			if axis == 'horizontal' and width:
@@ -214,6 +256,8 @@ for category, names in categories:
 					name in {'Light/Torch', 'Light/Flashlight', 'JetPack'} and entry[0] == 'empty',
 					name == 'JetPack' and entry[0] != 'inactive',
 					('bronze', 'silver', 'gold').index(entry[0]) if name == 'CompletionMedal' and entry[0] in ('bronze', 'silver', 'gold') else 0,
+					# Light bar: each facing's off and on clips side by side.
+					(('down', 'up', 'left', 'right').index(entry[0].partition('_')[2]), ('off', 'on').index(entry[0].partition('_')[0])) if name == 'Light/LightBar' else 0,
 					entry[0]))
 			variants = []
 			for clip, path in group_clips:

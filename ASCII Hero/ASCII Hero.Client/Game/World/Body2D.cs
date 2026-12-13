@@ -231,6 +231,13 @@ public abstract class Body2D
     /// <summary>Percentage removed from this placement's sprite light masks: zero is unchanged, 100 emits no light.</summary>
     public double DimLight { get; set; }
 
+    /// <summary>
+    /// Placement override of whether light passes through this body: true lets light through even a solid
+    /// body (a window, a railing), false makes it block light even when passable (a dense bush). Null keeps
+    /// the default, where only immovable, non-passable bodies block light.
+    /// </summary>
+    public bool? LightPassable { get; set; }
+
     /// <summary>Resolved palette color for emitted sprite light; null means white.</summary>
     public LightColor? LightColor { get; set; }
 
@@ -649,7 +656,7 @@ public abstract class Body2D
     /// </summary>
     private void ApplyFrame(SpriteFrame sourceFrame)
     {
-        Frame = SpriteFrameTiler.Tile(sourceFrame, Clip.TileAxis, _span, Clip.SectionLayout, Sprite.LightOffsetX, Sprite.LightOffsetY);
+        Frame = SpriteFrameTiler.Tile(sourceFrame, Clip.TileAxis, _span, Clip.SectionLayout, Sprite.LightOffsetXFor(Clip), Sprite.LightOffsetYFor(Clip));
         CollisionFrame = GetCollisionFrame(Frame);
         Size = new Vector2D(Math.Max(Frame.Width, CollisionFrame.Width), Math.Max(Frame.Height, CollisionFrame.Height));
         var previousRects = _localCollisionRects;

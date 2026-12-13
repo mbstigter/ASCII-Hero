@@ -145,7 +145,7 @@ public sealed class SpriteComponentComposerTests
             if (relativePath == "Assets/Worlds/Throwables/Throwables_objects.ini")
             {
                 var original = content ?? throw new InvalidOperationException("Missing Throwables objects file.");
-                return original.Replace("C = CeilingLight", "C = CeilingLight\nM = IndustrialColumn", StringComparison.Ordinal)
+                return original.Replace("V = BlinkingLight", "V = BlinkingLight\nM = IndustrialColumn", StringComparison.Ordinal)
                     + "\n[IndustrialColumn]\n" + section;
             }
             if (relativePath == "Assets/Worlds/Throwables/Throwables_objects.txt")

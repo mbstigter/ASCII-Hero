@@ -745,13 +745,29 @@ architectural rules, and [Structure.md](Structure.md) describes the components a
   modes. No world darkness file exists.
 - **Sprite light is independent of artwork and collision size.** Optional `_light.txt` grids contain
   spaces (none), 1-9 (10-90%) and 0 (100%), match the artwork's frame count, and follow its clip,
-  timing and floating-point position. One sprite `[Light] OffsetX/Y` positions all masks; there are
-  no per-clip offsets. Placement `DimLight` removes a finite percentage (0-100, default 0) from
+  timing and floating-point position. One sprite `[Light] OffsetX/Y` positions all masks, and a clip
+  may override either with `[Light.{clip}] OffsetX/Y` (so one light bar asset can hold a clip for
+  each facing). Placement `DimLight` removes a finite percentage (0-100, default 0) from
   every mask cell at rendering time, preserving shared assets and fractional strengths; 100 disables
   sprite light. It follows carried equipment but does not scale generated gate beams or areas.
   Ordinary tiling leaves masks anchored; fixed-end tiling repeats their middle. Fixed and moving
   lights share the same path; devices reuse existing switch links and state clips. Lights brighten
-  beyond daylight and deliberately ignore walls.
+  beyond daylight.
+- **Level structure blocks sprite light and gate daylight.** Each light is checked separately, per
+  world cell, by walking a straight line from its origin. A solid cell (immovable, non-passable,
+  not a hidden two-state object) stays lit when it is the first one on the ray, as the surface facing
+  the light, and shadows everything behind it. Dynamic bodies (the player, crates, collectables)
+  never block: light passes in front of and behind them. There are no per-light exceptions for the
+  emitter, a carrier or a body holding the origin; emitters are passable, so none are needed.
+  Occlusion happens before vertical smoothing, which lets a quarter of a lit row bleed into the
+  half-row beside a shadow edge. The origin is the middle of the mask unless sprite `[Light]
+  OriginX/Y` (cells from the sprite's top-left) says otherwise, and a clip may override it with
+  `[Light.{clip}] OriginX/Y` (so each light bar facing shines from its own bar column); a gate's origin is the nearest point
+  on its opening. A light sprite with a horizontal or vertical `TileAxis` (a light bar) likewise
+  shines from the nearest point along its whole length, so its shadows run straight rather than
+  converging on the bar's middle. Ambient lighting areas are not occluded. A placement may
+  override the default per object with `LightPassable = true/false` (`Body2D.LightPassable`, null
+  follows the default); decorations reject it because they never block.
 
 - **Interface colors live in `Global/InterfaceColors.ini`, separate from the world/sprite
   `ColorPalette.ini`.** Named tint sections (green/amber/red/blue/white, each Dark/Normal/Light)

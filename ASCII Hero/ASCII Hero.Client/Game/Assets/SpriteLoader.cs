@@ -45,6 +45,8 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         var tileAxis = ParseTileAxis(settings.TryGetValue("Layout", "TileAxis"));
         var lightOffsetX = ParseLightOffset(settings, assetName, "OffsetX");
         var lightOffsetY = ParseLightOffset(settings, assetName, "OffsetY");
+        var lightOriginX = ParseLightOrigin(settings, assetName, "OriginX");
+        var lightOriginY = ParseLightOrigin(settings, assetName, "OriginY");
         var lightStart = ParseSectionLength(settings, assetName, "Light", "StartLength");
         var lightEnd = ParseSectionLength(settings, assetName, "Light", "EndLength");
         var defaultForeColor = IniValueParser.ParseColorCode(settings.TryGetValue("Colors", "DefaultForegroundColor"));
@@ -219,6 +221,10 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
                 Reverse = reverse,
                 CellsPerFrame = cellsPerFrame,
                 VerticalSmoothing = FacingSuffix(clipName) is { } facing && smoothingFacings.Contains(facing),
+                LightOffsetX = ParseClipLightOffset(settings, assetName, clipName, "OffsetX"),
+                LightOffsetY = ParseClipLightOffset(settings, assetName, clipName, "OffsetY"),
+                LightOriginX = ParseLightOrigin(settings, assetName, "OriginX", $"Light.{clipName}"),
+                LightOriginY = ParseLightOrigin(settings, assetName, "OriginY", $"Light.{clipName}"),
                 EffectOffsetX = IniValueParser.TryParseInt(clipAnimationSection.GetValueOrDefault("OffsetX"), out var offsetX) ? offsetX : 0,
                 EffectOffsetY = IniValueParser.TryParseInt(clipAnimationSection.GetValueOrDefault("OffsetY"), out var offsetY) ? offsetY : 0,
                 TintColor = IniValueParser.ParseColorCode(clipAnimationSection.GetValueOrDefault("TintColor")),
@@ -272,7 +278,8 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
                 {
                     try
                     {
-                        SpriteFrameTiler.Tile(frame, clipTileAxis, 0, sections, lightOffsetX, lightOffsetY);
+                        SpriteFrameTiler.Tile(frame, clipTileAxis, 0, sections,
+                            effectSettings.LightOffsetX ?? lightOffsetX, effectSettings.LightOffsetY ?? lightOffsetY);
                     }
                     catch (FormatException error)
                     {
@@ -295,6 +302,8 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
             LightSource = lightSource,
             LightOffsetX = lightOffsetX,
             LightOffsetY = lightOffsetY,
+            LightOriginX = lightOriginX,
+            LightOriginY = lightOriginY,
             Poses = poses,
             DefaultPose = defaultPose,
             PoseSounds = new Dictionary<string, string>(
@@ -368,6 +377,30 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
             : throw new FormatException($"Sprite '{assetName}' [Light] {key} must be a whole number, not '{text}'.");
     }
 
+    private static int? ParseClipLightOffset(IniDocument settings, string assetName, string clipName, string key)
+    {
+        var text = settings.TryGetValue($"Light.{clipName}", key);
+        if (text is null)
+        {
+            return null;
+        }
+        return IniValueParser.TryParseInt(text, out var offset)
+            ? offset
+            : throw new FormatException($"Sprite '{assetName}' [Light.{clipName}] {key} must be a whole number, not '{text}'.");
+    }
+
+    private static double? ParseLightOrigin(IniDocument settings, string assetName, string key, string section = "Light")
+    {
+        var text = settings.TryGetValue(section, key);
+        if (text is null)
+        {
+            return null;
+        }
+        return IniValueParser.TryParseDouble(text, out var origin) && double.IsFinite(origin)
+            ? origin
+            : throw new FormatException($"Sprite '{assetName}' [{section}] {key} must be a number, not '{text}'.");
+    }
+
     private async Task<SpriteClip> LoadClipAsync(
         string folder,
         string assetName,
@@ -437,6 +470,10 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
             EffectDurationSeconds = effectDurationSeconds,
             TileAxis = tileAxis,
             SectionLayout = sections,
+            LightOffsetX = effectSettings.LightOffsetX,
+            LightOffsetY = effectSettings.LightOffsetY,
+            LightOriginX = effectSettings.LightOriginX,
+            LightOriginY = effectSettings.LightOriginY,
             EffectOffsetX = effectSettings.EffectOffsetX,
             EffectOffsetY = effectSettings.EffectOffsetY,
             TintColor = effectSettings.TintColor,
