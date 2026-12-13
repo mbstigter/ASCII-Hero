@@ -621,7 +621,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
 
         // Holding the gear ring key pauses play and opens the gear ring; releasing it picks the highlighted gear.
         var gearRingKeyDown = _input.IsGearRingKeyDown;
-        if (_world.Player.Sprite is not null && gearRingKeyDown && !_wasGearRingKeyDown
+        if (_world.ShowHud && _world.Player.Sprite is not null && gearRingKeyDown && !_wasGearRingKeyDown
             && _world.PendingTransition == PendingTransition.None
             && _world.Player.Gear.Count > 0)
         {
@@ -839,6 +839,11 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     /// <summary>Adds the optional world timer and the player's lives, rings, score, health and selected gear.</summary>
     private void AddHud(List<Glyph> glyphs, LightingFrame backdrop)
     {
+        if (!_world.ShowHud)
+        {
+            return;
+        }
+
         var cellWidth = _renderer.CellWidthPixels;
         var cellHeight = _renderer.CellHeightPixels;
         _worldTimerRenderer.AddTimer(glyphs, backdrop, _worldTimer,
@@ -891,7 +896,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     /// <summary>Adds the FPS, object-count and parallax-variant overlays, right-aligned to the top-right corner.</summary>
     private void AddDebugOverlays(List<Glyph> glyphs, LightingFrame backdrop)
     {
-        var firstRow = _worldTimer is null ? 0 : 5;
+        var firstRow = _world.ShowHud && _worldTimer is not null ? 5 : 0;
         _fpsLabel.Row = firstRow;
         _objectCounterLabel.Row = firstRow + 1;
         _parallaxLabel.Row = firstRow + 2;

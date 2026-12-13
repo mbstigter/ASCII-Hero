@@ -839,6 +839,24 @@ earn no medal. The completion screen displays an animated medal when earned; the
 The player's health is a bar that is always full at the start of each life; hazards
 remove part of it (see `Damage` below) and an empty bar costs one life.
 
+`HUD` controls the player, gear and timer boxes together. It defaults to `true`; set it to `false`
+for an unobstructed view, such as a demo:
+
+```ini
+[World]
+HUD = false
+```
+
+When the HUD is hidden, the gear wheel cannot be opened. Other gear actions, debug overlays and
+menus remain available. A configured timer continues to count down, play its warning sounds and
+end the run when it expires, even while its box is hidden. Omit `Timer` for an untimed world.
+Sub-worlds inherit the main world's HUD setting. Values other than `true` or `false` fail loading.
+Opening the gear wheel also requires a player and at least one gear slot in `Global/Settings.ini`.
+
+Timer validity is independent of `HUD`: a main world with an unnamed player placement may set a
+`Timer` whether the HUD is visible or hidden. A playerless main world cannot set a timer, even when
+`HUD = false`; a playerless sub-world may inherit its main world's timer.
+
 `Timer` (optional) sets a countdown in `mm:ss`, from `00:01` to `99:59`, with both fields exactly two
 digits and seconds from `00` to `59`; invalid values fail world loading. For example, `Timer = 02:30`
 gives two minutes and thirty seconds. Omit the key for an untimed world. The top-right HUD shows the
@@ -854,9 +872,9 @@ the countdown.
 
 A world may omit the unnamed `Kind = Player` placement if a physics body sets `CameraTarget = true`.
 No special world mode or settings key is needed. Playerless worlds use ordinary physics, collision,
-animation and camera systems, but skip player controls and the player HUD. A playerless main world
-cannot set `Timer`; doing so is a load error. Escape still opens exit confirmation; debug overlays
-remain available. A world matching the viewport dimensions cannot scroll.
+animation and camera systems, but skip player controls and the player and gear HUD boxes even when
+`HUD = true`. Escape still opens exit confirmation; debug overlays remain available. A world
+matching the viewport dimensions cannot scroll.
 
 ### 3.1 World thumbnail (`{Name}_thumb_*`)
 
@@ -1111,6 +1129,13 @@ Restitution = 1.0
 InitialVelocityX = 14
 InitialVelocityY = 10
 ```
+
+A `DynamicObject` can optionally damage killable hazards on impact: `ImpactDamage` sets the
+finite, non-negative damage (absent or zero disables it), and `ImpactHitSpeed` sets the minimum
+impact speed in cells/second (finite and non-negative, default 5; requires `ImpactDamage`). Each
+fresh contact applies damage once, using the usual hazard health and recovery rules. Solid contacts
+use normal closing speed; passable overlaps use relative speed. This does not make the object
+pick-up-able or change throwable behavior.
 
 `Kind` is a **mandatory** key for every placement - there is no default category and no separate
 `Static` key to fall back on. Each value corresponds exactly to a concrete body class name with the
@@ -1565,7 +1590,7 @@ and describe events on the object itself:
 | `CollectSound` | A typed collectable or throwable is picked up. An untyped collectable is inert. |
 | `UseSound` | A key is used on a gate, a healing container heals the player, a portable light toggles on or off, a throwable is thrown, or thrust equipment starts firing. |
 | `DropSound` | A container is successfully dropped with Action2; blocked drops and automatic depletion drops are silent. |
-| `HitSound` | A throwable physically impacts a surface, object or world edge, at or above 1 cell/second closing speed. |
+| `HitSound` | A dynamic object or throwable physically impacts a surface, object or world edge, at or above 1 cell/second closing speed. |
 | `OperateSound` | A switch is operated, or a linked gate, device, flow zone or kinematic object is operated by a switch; a gate also plays it when operated by a key. Timers are silent. |
 | `HurtSound` | The player or a killable hazard takes damage and survives. |
 | `KillSound` | The player loses a life or a killable hazard is defeated. |
@@ -1689,6 +1714,11 @@ MotorForceMultiplier = 30
 WalkSpeed = 16
 CrawlSpeed = 8
 ```
+
+A player placement may optionally set `AllowedMovement` to a comma-separated list of `Walk`,
+`Crawl`, `Jump`, `Climb`, `Hang`, `Clamber` and `Swim`. Without it all movements are allowed;
+equipment may restrict the list further. For example, `AllowedMovement = Walk` permits walking
+but disables jumping and the other movement controls.
 
 **Fall damage.** Landing too hard on anything that is not a hazard hurts the player a little.
 `FallDamage` (0 to 1 of the health bar, default `0.2`) is how much a hard landing costs, and

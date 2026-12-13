@@ -220,7 +220,7 @@ public class CollisionSystem
         // ends the frame overlapping static terrain.
         ResolveAgainstSolids();
 
-        PlayThrowableImpactSounds(world);
+        PlayImpactSounds(world);
 
         foreach (var body in _movingBodies)
         {
@@ -243,12 +243,12 @@ public class CollisionSystem
         }
     }
 
-    /// <summary>Plays one sound per impacted body, using the solver's pre-response closing speeds.</summary>
-    private void PlayThrowableImpactSounds(World2D world)
+    /// <summary>Plays one sound per distinct impact target, using the solver's pre-response closing speeds.</summary>
+    private void PlayImpactSounds(World2D world)
     {
-        foreach (var thrown in _movingBodies.OfType<ThrowableObject2D>())
+        foreach (var body in _movingBodies.OfType<DynamicObject2D>())
         {
-            if (thrown.IsSleeping || thrown.HitSoundName is null)
+            if (body.IsSleeping || body.HitSoundName is null)
             {
                 continue;
             }
@@ -256,9 +256,9 @@ public class CollisionSystem
             var impacts = new HashSet<Body2D>();
             foreach (var side in SurfaceContactTypes)
             {
-                foreach (var other in thrown.GetContactingBodies(side))
+                foreach (var other in body.GetContactingBodies(side))
                 {
-                    if (thrown.GetContactImpactSpeed(side, other) >= PhysicsConstants.RestingBounceSpeedThreshold)
+                    if (body.GetContactImpactSpeed(side, other) >= PhysicsConstants.RestingBounceSpeedThreshold)
                     {
                         impacts.Add(other);
                     }
@@ -267,7 +267,7 @@ public class CollisionSystem
 
             foreach (var _ in impacts)
             {
-                world.PlaySound(thrown.HitSoundName);
+                world.PlaySound(body.HitSoundName);
             }
         }
     }
@@ -464,8 +464,8 @@ public class CollisionSystem
     /// non-player bodies (e.g. the bouncing ball, hazards) never consume collectables. Stomping a
     /// hazard requires the moving side to implement <see cref="IKillerBody"/>; a non-killer moving
     /// body can still register an ordinary hazard contact/effect, but never a stomp. A thrown
-    /// <see cref="ThrowableObject2D"/> hurts a killable hazard instead of being hurt, and a loose one is
-    /// picked up by a collector touching it.
+    /// <see cref="ThrowableObject2D"/> or an opted-in dynamic object can damage a killable hazard.
+    /// A loose throwable is picked up by a collector touching it.
     /// </summary>
     private void ResolveHazardsAndCollectables(World2D world)
     {
@@ -545,6 +545,19 @@ public class CollisionSystem
                     continue;
                 }
 
+                if (body is DynamicObject2D { ImpactDamage: > 0 } impactBody)
+                {
+                    var impactContact = (hazard, movingBody);
+                    currentHazardContacts.Add(impactContact);
+                    if (!_activeHazardContacts.Contains(impactContact)
+                        && hazard is IKillableBody { IsKillable: true } struck
+                        && GetHitSpeed(impactBody, hazard) >= impactBody.ImpactHitSpeed)
+                    {
+                        InteractionHandler.DamageHazard(world, hazard, struck, impactBody.ImpactDamage.Value);
+                    }
+                    continue;
+                }
+
                 // Ordinary (non-killing) hazard contact: consequences are gated to the first
                 // frame of a fresh contact so a sustained contact doesn't repeat every frame.
                 // During the player's post-hazard-hit safe window the contact is not recorded at all,
@@ -602,21 +615,21 @@ public class CollisionSystem
     }
 
     /// <summary>
-    /// How hard <paramref name="thrown"/> hit <paramref name="hazard"/>: for a solid hazard the
+    /// How hard <paramref name="movingBody"/> hit <paramref name="hazard"/>: for a solid hazard the
     /// highest closing speed the solver recorded on any side of their contact this step; for a
     /// passable one the speed of the object relative to the hazard.
     /// </summary>
-    private static double GetHitSpeed(ThrowableObject2D thrown, Body2D hazard)
+    private static double GetHitSpeed(IPhysicsBody movingBody, Body2D hazard)
     {
         if (IsSolidHazard(hazard))
         {
             return Math.Max(
-                Math.Max(thrown.GetContactImpactSpeed(ContactType.SurfaceTop, hazard), thrown.GetContactImpactSpeed(ContactType.SurfaceBottom, hazard)),
-                Math.Max(thrown.GetContactImpactSpeed(ContactType.SurfaceLeft, hazard), thrown.GetContactImpactSpeed(ContactType.SurfaceRight, hazard)));
+                Math.Max(movingBody.GetContactImpactSpeed(ContactType.SurfaceTop, hazard), movingBody.GetContactImpactSpeed(ContactType.SurfaceBottom, hazard)),
+                Math.Max(movingBody.GetContactImpactSpeed(ContactType.SurfaceLeft, hazard), movingBody.GetContactImpactSpeed(ContactType.SurfaceRight, hazard)));
         }
 
         var hazardVelocity = hazard is IPhysicsBody movingHazard ? movingHazard.Velocity : Vector2D.Zero;
-        var relative = thrown.Velocity - hazardVelocity;
+        var relative = movingBody.Velocity - hazardVelocity;
         return Math.Sqrt((relative.X * relative.X) + (relative.Y * relative.Y));
     }
 
@@ -749,13 +762,13 @@ public class CollisionSystem
         var position = body.Position;
         var velocity = body.Velocity;
 
-        if (body is ThrowableObject2D throwable &&
+        if (body is DynamicObject2D dynamicObject &&
             ((position.X < 0 && velocity.X <= -PhysicsConstants.RestingBounceSpeedThreshold)
             || (position.X > world.WidthCells - body.Size.X && velocity.X >= PhysicsConstants.RestingBounceSpeedThreshold)
             || (position.Y < 0 && velocity.Y <= -PhysicsConstants.RestingBounceSpeedThreshold)
             || (position.Y > world.HeightCells - body.Size.Y && velocity.Y >= PhysicsConstants.RestingBounceSpeedThreshold)))
         {
-            world.PlaySound(throwable.HitSoundName);
+            world.PlaySound(dynamicObject.HitSoundName);
         }
 
         (position.X, velocity.X) = ClampAxisToBounds(position.X, velocity.X, 0.0, world.WidthCells - body.Size.X, restitution);

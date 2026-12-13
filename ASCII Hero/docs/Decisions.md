@@ -7,6 +7,9 @@ architectural rules, and [Structure.md](Structure.md) describes the components a
 
 ## Physics & collision
 
+- **Impact damage is opt-in for ordinary dynamic objects.** A fresh qualifying contact damages a
+  killable hazard using the same health and recovery path as a thrown object; the object's minimum
+  impact speed and damage are placement settings. Throwables retain their own in-flight lifecycle.
 - **Every moving body, including the player, moves via a mass-scaled force accumulator**
   (`PhysicsSystem.StepMovingBodyWithForces`), not per-body-type direct velocity assignment. The
   player's locomotion "motor" force (`IMotorBody`/`UpdateMotorForce`) and a hazard's patrol force
@@ -380,13 +383,13 @@ architectural rules, and [Structure.md](Structure.md) describes the components a
   sounds.
 - **Placement sounds name the object's own event**: `CollectSound`, `UseSound`, `DropSound`,
   `HitSound` and `OperateSound` describe collection, use, a successful manual container drop,
-  throwable impact and switch-driven operation. Blocked drops, automatic depletion drops and pickup
-  swaps do not play `DropSound`. `PortalEnteredSound` and `PortalArrivedSound` belong to the
-  player's placement. A throwable's `HitSound` plays on physical impacts (including while loose) at
-  the resting-bounce threshold, not on passable overlaps; its damage threshold is separate.
-  `HurtSound` and `KillSound` belong to the damaged player or hazard; surviving damage and fatal
-  damage play only the corresponding sound. Hard landings use the player's damage sounds too. The
-  old `Sound`, `PickupSound` and `TurnSound` keys are rejected.
+  dynamic-object impact and switch-driven operation. Blocked drops, automatic depletion drops and
+  pickup swaps do not play `DropSound`. `PortalEnteredSound` and `PortalArrivedSound` belong to the
+  player's placement. A dynamic object's or throwable's `HitSound` plays on physical impacts
+  (including while a throwable is loose) at the resting-bounce threshold, not on passable overlaps;
+  damage thresholds are separate. `HurtSound` and `KillSound` belong to the damaged player or hazard;
+  surviving damage and fatal damage play only the corresponding sound. Hard landings use the player's
+  damage sounds too. The old `Sound`, `PickupSound` and `TurnSound` keys are rejected.
 - **Each sound is a single pitch slide**; multi-note sounds are not supported (kept simple for now).
 - **The world-select menu plays subtle `MenuMove`/`MenuSelect` sounds** when the selection moves / a
   world is confirmed. `GameLoop` detects both (so `WorldSelectScreen` stays audio-free) and loads
@@ -642,6 +645,11 @@ architectural rules, and [Structure.md](Structure.md) describes the components a
   `UIFrame` box that ripples inward from a larger size (green for World Complete, red for Game Over,
   blue for Time's Up), dismissed by a confirm key press only after keys have been released once,
   then back to `GameMode.WorldSelecting` - the same reset path as a confirmed exit.
+- **HUD visibility is world-configurable.** `[World] HUD = false` hides the player, gear and timer
+  boxes and prevents opening the gear wheel. Other gear actions, countdown behavior, warning sounds,
+  menus and debug overlays are unchanged. The default is visible; playerless worlds still omit the
+  player and gear boxes automatically. Timer validity is independent of HUD visibility: a timer
+  requires a player in the main world, while a playerless sub-world may inherit that timer.
 - **Optional world countdown**: `[World] Timer` uses `mm:ss` (`00:01` to `99:59`). The main world's
   `WorldTimer` is shared across portals and never reset on death, making the limit apply to the
   whole run. It consumes gameplay frame time, including death/portal effects, but not loading or

@@ -31,7 +31,7 @@ categories = [
 	('Building blocks', ['Floor', 'Wall', 'Column', 'ColumnBase', 'ColumnCapital',
 		'AnchorHorizontal', 'AnchorVertical', 'Ornament']),
 	('Climbables & movables', ['Ladder', 'Pipe', 'Rope', 'Chain', 'Vine', 'Crate', 'Ball', 'Rock']),
-	('Scenery & markers', ['WaterSurface', 'Checkpoint', 'WorldEnd']),
+	('Scenery & markers', ['WaterSurface', 'Checkpoint', 'WorldEnd', 'CompletionMedal']),
 ]
 
 def resolve(*codes, default=None):
@@ -212,7 +212,9 @@ for category, names in categories:
 				group_clips = sorted(group_clips, key=lambda entry: (
 					style_order(entry),
 					name in {'Light/Torch', 'Light/Flashlight', 'JetPack'} and entry[0] == 'empty',
-					name == 'JetPack' and entry[0] != 'inactive', entry[0]))
+					name == 'JetPack' and entry[0] != 'inactive',
+					('bronze', 'silver', 'gold').index(entry[0]) if name == 'CompletionMedal' and entry[0] in ('bronze', 'silver', 'gold') else 0,
+					entry[0]))
 			variants = []
 			for clip, path in group_clips:
 				def render(path):

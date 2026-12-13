@@ -64,6 +64,14 @@ Start with the docs:
 - [World design tips](ASCII%20Hero/docs/WorldDesignTips.md): sizes and distances that suit the hero
 - [Asset format](ASCII%20Hero/docs/AssetFormat.md): the full file format reference
 
+Explore the interactive asset references:
+
+- [Sprite Library](https://mbstigter.github.io/ASCII-Hero/Assets/Global/SpriteLibrary.htm)
+- [Material Library](https://mbstigter.github.io/ASCII-Hero/Assets/Global/MaterialLibrary.htm)
+- [Color Palette](https://mbstigter.github.io/ASCII-Hero/Assets/Global/ColorPalette.htm)
+- [Sound Library](https://mbstigter.github.io/ASCII-Hero/Assets/Global/SoundLibrary.htm)
+- [Interface Colors](https://mbstigter.github.io/ASCII-Hero/Assets/Global/InterfaceColors.htm)
+
 ## For developers
 
 - [Design](ASCII%20Hero/docs/Design.md): the game design

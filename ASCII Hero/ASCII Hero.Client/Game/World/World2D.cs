@@ -250,6 +250,9 @@ public partial class World2D
     /// </summary>
     public int StartingLives { get; private set; } = GameDefaults.PlayerStartingLives;
 
+    /// <summary>Whether the world displays its player, gear and timer HUD boxes.</summary>
+    public bool ShowHud { get; private set; } = true;
+
     /// <summary>Optional [World] Timer countdown; the game loop shares the main world's instance across portals.</summary>
     public WorldTimer? Timer { get; private set; }
 

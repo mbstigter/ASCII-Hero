@@ -219,6 +219,19 @@ with sync_playwright() as p:
 	assert climbables.index('Pipe') == climbables.index('Ladder') + 1
 	devices = [row['asset'] for row in rows if row['category'] == 'Switches, gates, devices']
 	assert devices.index('Portal') == devices.index('Hatch') + 1
+	scenery = [row['asset'] for row in rows if row['category'] == 'Scenery & markers']
+	assert scenery.index('CompletionMedal') == scenery.index('WorldEnd') + 1
+	medal = next(row for row in rows if row['asset'] == 'CompletionMedal')
+	assert [variant['clip'] for variant in medal['variants']] == ['bronze', 'silver', 'gold']
+	for variant in medal['variants']:
+		authored = read_frames(sprite_folder / 'CompletionMedal' / f"CompletionMedal_{variant['clip']}_characters.txt")
+		assert variant['animated'] and variant['mode'] == 'pingpong' and variant['seconds'] == 0.15
+		assert len(variant['frames']) == len(authored)
+		for frame, lines in zip(variant['frames'], authored):
+			assert (frame['width'], frame['height']) == (max(map(len, lines)), len(lines))
+			assert [(x, y, glyph) for x, y, glyph, fore, back in frame['cells']] == [
+				(x, y, glyph) for y, line in enumerate(lines) for x, glyph in enumerate(line) if glyph != ' ']
+		assert page.get_by_role('img', name='CompletionMedal / ' + variant['clip'], exact=True).is_visible()
 	assert {'Light', 'Light/WallLamp'} <= set(devices)
 	assert next(row for row in rows if row['asset'] == 'Light/Torch')['category'] == 'Pickups & equipment'
 	flashlight = next(row for row in rows if row['asset'] == 'Light/Flashlight')

@@ -22,6 +22,15 @@ public class DynamicObject2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAf
     private double _patrolBlockedSecondsX;
     private double _patrolBlockedSecondsY;
 
+    /// <summary>Damage dealt to a killable hazard on a qualifying impact; null disables impact damage.</summary>
+    public double? ImpactDamage { get; set; }
+
+    /// <summary>Minimum impact speed needed to damage a hazard.</summary>
+    public double ImpactHitSpeed { get; set; } = GameDefaults.DefaultThrowableHitSpeed;
+
+    /// <summary>Optional sound played on a meaningful physical impact, from the <c>HitSound</c> key.</summary>
+    public string? HitSoundName { get; set; }
+
     /// <summary>Whether this object is currently patrolling (see <see cref="SetPatrol"/>).</summary>
     public bool IsPatrolling { get; set; }
 

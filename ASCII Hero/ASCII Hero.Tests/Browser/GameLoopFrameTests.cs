@@ -14,6 +14,10 @@ namespace ASCII_Hero.Tests.Browser;
 public sealed class GameLoopFrameTests
 {
     private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+    private static readonly string[] TickTockTick = ["TimerTick", "TimerTock", "TimerTick"];
+    private static readonly string[] GameOverWoosh = ["GameOverWoosh"];
+    private static readonly string[] Tick = ["TimerTick"];
+    private static readonly string[] TickTock = ["TimerTick", "TimerTock"];
 
     private sealed class RecordingCanvas : IJSObjectReference
     {
@@ -41,12 +45,12 @@ public sealed class GameLoopFrameTests
     private static FieldInfo Field(string name) => typeof(GameLoop).GetField(name, PrivateInstance)!;
     private static MethodInfo Method(string name) => typeof(GameLoop).GetMethod(name, PrivateInstance)!;
 
-    private static async Task<(GameLoop Loop, RecordingCanvas Canvas)> CreateLoopAsync(string worldName, SilentSound? sound = null)
+    private static async Task<(GameLoop Loop, RecordingCanvas Canvas)> CreateLoopAsync(string worldName, SilentSound? sound = null, IAssetFileProvider? provider = null)
     {
         var canvas = new RecordingCanvas();
         var bridge = new CanvasBridge(null!);
         typeof(CanvasBridge).GetField("_module", PrivateInstance)!.SetValue(bridge, canvas);
-        var loop = new GameLoop(bridge, new DiskAssetFileProvider(), sound ?? new SilentSound());
+        var loop = new GameLoop(bridge, provider ?? new DiskAssetFileProvider(), sound ?? new SilentSound());
         Method("ApplyCellMetrics").Invoke(loop, [new CellMetrics(16, 32), 80, 25]);
         Method("ApplyInterfaceColors").Invoke(loop, [InterfaceColors.Fallback]);
         await (Task)Method("LoadWorldAsync").Invoke(loop, [worldName])!;
@@ -54,6 +58,118 @@ public sealed class GameLoopFrameTests
         var mode = Field("_mode");
         mode.SetValue(loop, Enum.Parse(mode.FieldType, "Playing"));
         return (loop, canvas);
+    }
+
+    private sealed class HiddenHudProvider : IAssetFileProvider
+    {
+        private readonly DiskAssetFileProvider _disk = new();
+
+        public async Task<string?> TryReadTextAsync(string relativePath)
+        {
+            var content = await _disk.TryReadTextAsync(relativePath);
+            return relativePath == "Assets/Worlds/Parallax/Parallax_settings.ini"
+                ? content?.Replace("[World]", "[World]\nHUD = false", StringComparison.Ordinal)
+                : content;
+        }
+    }
+
+    [TestMethod]
+    public async Task HudVisibility_GatesPlayerGearAndTimerWithoutDisablingGameplay()
+    {
+        var (visible, _) = await CreateLoopAsync("Parallax");
+        var visibleGlyphs = new List<Glyph>();
+        var visibleBackdrop = new LightingFrame();
+        Method("AddHud").Invoke(visible, [visibleGlyphs, visibleBackdrop]);
+        Assert.IsTrue(visibleGlyphs.Any(glyph => glyph.Character == 'L' && glyph.PixelX == 3 * 16));
+        Assert.IsTrue(visibleGlyphs.Any(glyph => glyph.PixelX == 37 * 16 && glyph.PixelY == 32));
+        Assert.IsTrue(visibleGlyphs.Any(glyph => glyph.PixelX == 72 * 16 && glyph.PixelY == 32));
+        Assert.HasCount(3, visibleBackdrop.Rectangles);
+        Assert.IsNotNull(((World2D)Field("_world").GetValue(visible)!).Player.SelectedGear);
+
+        var sound = new SilentSound();
+        var (hidden, _) = await CreateLoopAsync("Parallax", sound, new HiddenHudProvider());
+        var world = (World2D)Field("_world").GetValue(hidden)!;
+        Assert.IsFalse(world.ShowHud);
+        var hiddenGlyphs = new List<Glyph>();
+        var hiddenBackdrop = new LightingFrame();
+        Method("AddHud").Invoke(hidden, [hiddenGlyphs, hiddenBackdrop]);
+        Assert.IsEmpty(hiddenGlyphs);
+        Assert.IsEmpty(hiddenBackdrop.Rectangles);
+
+        Field("_showFpsOverlay").SetValue(hidden, true);
+        Method("AddDebugOverlays").Invoke(hidden, [hiddenGlyphs, hiddenBackdrop]);
+        Assert.IsNotEmpty(hiddenGlyphs);
+        Assert.AreEqual(0, ((UILabel)Field("_fpsLabel").GetValue(hidden)!).Row);
+
+        var timer = (WorldTimer)Field("_worldTimer").GetValue(hidden)!;
+        timer.Advance(55);
+        await (Task)Method("OnPlayingFrameAsync").Invoke(hidden, [0.1])!;
+        Assert.AreEqual(9.9, timer.RemainingSeconds, 1e-9);
+        Assert.Contains("TimerTick", sound.Played);
+        hidden.OnKeyDown("Tab");
+        await (Task)Method("OnPlayingFrameAsync").Invoke(hidden, [0.1])!;
+        Assert.AreEqual("Playing", Field("_mode").GetValue(hidden)!.ToString());
+        Assert.AreEqual(9.8, timer.RemainingSeconds, 1e-9);
+        Assert.DoesNotContain("GearRingOpenWoosh", sound.Played);
+        hidden.OnKeyUp("Tab");
+        timer.Advance(9.8);
+        await (Task)Method("OnPlayingFrameAsync").Invoke(hidden, [0.1])!;
+        Assert.AreEqual("TimeUp", Field("_mode").GetValue(hidden)!.ToString());
+    }
+
+    [TestMethod]
+    public async Task GearWheel_OpensWithHudAndPlayerAndGearSlots()
+    {
+        var (loop, _) = await CreateLoopAsync("Parallax");
+        var world = (World2D)Field("_world").GetValue(loop)!;
+        Assert.IsTrue(world.ShowHud);
+        Assert.IsNotNull(world.Player.Sprite);
+        Assert.IsNotEmpty(world.Player.Gear);
+        loop.OnKeyDown("Tab");
+        await (Task)Method("OnPlayingFrameAsync").Invoke(loop, [0.1])!;
+        Assert.AreEqual("GearRing", Field("_mode").GetValue(loop)!.ToString());
+    }
+
+    [TestMethod]
+    public async Task GearWheel_DoesNotOpenWithoutGearSlots()
+    {
+        var (loop, _) = await CreateLoopAsync("Parallax");
+        var world = (World2D)Field("_world").GetValue(loop)!;
+        world.Player.Gear.Clear();
+        loop.OnKeyDown("Tab");
+        await (Task)Method("OnPlayingFrameAsync").Invoke(loop, [0.1])!;
+        Assert.AreEqual("Playing", Field("_mode").GetValue(loop)!.ToString());
+    }
+
+    private sealed class PlayerlessVisibleHudProvider : IAssetFileProvider
+    {
+        private readonly DiskAssetFileProvider _disk = new();
+
+        public async Task<string?> TryReadTextAsync(string relativePath)
+        {
+            var content = await _disk.TryReadTextAsync(relativePath);
+            return relativePath == "Assets/Worlds/Amiga/Amiga_settings.ini"
+                ? content?.Replace("HUD = false", "HUD = true", StringComparison.Ordinal)
+                : content;
+        }
+    }
+
+    [TestMethod]
+    public async Task PlayerlessWorld_WithHudEnabledStillOmitsPlayerAndGearBoxes()
+    {
+        var (loop, _) = await CreateLoopAsync("Amiga", provider: new PlayerlessVisibleHudProvider());
+        var world = (World2D)Field("_world").GetValue(loop)!;
+        Assert.IsTrue(world.ShowHud);
+        Assert.IsNull(world.Player.Sprite);
+        var glyphs = new List<Glyph>();
+        var backdrop = new LightingFrame();
+        Method("AddHud").Invoke(loop, [glyphs, backdrop]);
+        Assert.IsEmpty(glyphs);
+        Assert.IsEmpty(backdrop.Rectangles);
+        Assert.IsNotEmpty(world.Player.Gear);
+        loop.OnKeyDown("Tab");
+        await (Task)Method("OnPlayingFrameAsync").Invoke(loop, [0.1])!;
+        Assert.AreEqual("Playing", Field("_mode").GetValue(loop)!.ToString());
     }
 
     // Lighting crosses the interop boundary as CanvasBridge's private, flattened LightingArrays
@@ -189,14 +305,14 @@ public sealed class GameLoopFrameTests
         await (Task)Method("OnPlayingFrameAsync").Invoke(loop, [0.25])!;
         await (Task)Method("OnPlayingFrameAsync").Invoke(loop, [0.25])!;
         await (Task)Method("OnPlayingFrameAsync").Invoke(loop, [0.5])!;
-        CollectionAssert.AreEqual(new[] { "TimerTick", "TimerTock", "TimerTick" },
+        CollectionAssert.AreEqual(TickTockTick,
             sound.Played.Where(name => name.StartsWith("Timer")).ToArray());
 
         timer.Advance(timer.RemainingSeconds - 0.1);
         sound.Played.Clear();
         await (Task)Method("OnPlayingFrameAsync").Invoke(loop, [0.1])!;
         Assert.AreEqual("TimeUp", Field("_mode").GetValue(loop)!.ToString());
-        CollectionAssert.AreEqual(new[] { "GameOverWoosh" }, sound.Played.ToArray());
+        CollectionAssert.AreEqual(GameOverWoosh, sound.Played.ToArray());
     }
 
     [TestMethod]
@@ -208,7 +324,7 @@ public sealed class GameLoopFrameTests
         var timer = (WorldTimer)Field("_worldTimer").GetValue(loop)!;
         timer.Advance(55);
         await (Task)Method("OnPlayingFrameAsync").Invoke(loop, [0.01])!;
-        CollectionAssert.AreEqual(new[] { "TimerTick" }, sound.Played.Where(name => name.StartsWith("Timer")).ToArray());
+        CollectionAssert.AreEqual(Tick, sound.Played.Where(name => name.StartsWith("Timer")).ToArray());
         var remaining = timer.RemainingSeconds;
         var mode = Field("_mode");
         mode.SetValue(loop, Enum.Parse(mode.FieldType, "ConfirmExit"));
@@ -230,7 +346,7 @@ public sealed class GameLoopFrameTests
         Field("_worldTimer").SetValue(loop, new WorldTimer(5));
         await (Task)Method("OnPlayingFrameAsync").Invoke(loop, [0.01])!;
         await (Task)Method("OnPlayingFrameAsync").Invoke(loop, [1.5])!;
-        CollectionAssert.AreEqual(new[] { "TimerTick", "TimerTock" },
+        CollectionAssert.AreEqual(TickTock,
             sound.Played.Where(name => name.StartsWith("Timer")).ToArray());
     }
 

@@ -213,8 +213,10 @@ The live game state and the entity types that make it up.
     Playerless worlds omit the unnamed player placement and set `CameraTarget = true` on another
     physics body. A null `Player.Sprite` identifies an unspawned player, which is not added to
     `Objects`. Ordinary physics and animation continue without player input, equipment, actions or
-    the player HUD; Escape/exit and debug overlays remain available. A playerless main world cannot
-    set a timer. There is no separate mode.
+    the player HUD; Escape/exit and debug overlays remain available. `[World] HUD = false` hides all
+    player, gear and timer boxes and prevents opening the gear wheel; other gear actions and the timer
+    remain active. HUD visibility does not affect timer validity: a main world needs a player to set
+    a timer, but a playerless sub-world can inherit one. There is no separate mode.
 - **`WorldTimer`** - optional countdown loaded by `World2D.LoadAsync` from `[World] Timer` after
   strict `mm:ss` validation. Tracks duration, remaining/elapsed gameplay seconds and expiry, and
   formats remaining time with leading zeros and whole-second ceiling. `GameLoop` retains the main
@@ -489,8 +491,9 @@ The live game state and the entity types that make it up.
   hanging) choice, `Player2D.Stance`, toggled by input on the ground only and forced back to `Walk`
   whenever airborne without a climb/hang grip - and its pose, the resolved sprite state
   (`Player2D.ResolvedPose`, derived by `UpdatePose` from stance, situation and equipment: Climb,
-  Hang/Clamber, Swim, or Jump while airborne, potentially replaced by an item pose). It engages
-  climbing/hanging (via `IClimberBody`/`IHangerBody`, generically) from the previous frame's
+  Hang/Clamber, Swim, or Jump while airborne, potentially replaced by an item pose). The player
+  placement's optional `AllowedMovement` and equipped item's restrictions both gate controls. It
+  engages climbing/hanging (via `IClimberBody`/`IHangerBody`, generically) from the previous frame's
   `IsTouchingClimbable`/`IsTouchingHangable` (set by `CollisionSystem`): climbing requires a
   deliberate up/down key press while touching a climbable surface (grabbable from any side,
   including mid-air) and while already standing (`Stance == "Walk"` - a crawling player must
@@ -537,10 +540,11 @@ The live game state and the entity types that make it up.
   bottom contact with the hazard reaching its `KillImpactSpeed`, which takes the killer's
   `StompDamage` off the hazard's health (a survivor bounces the killer off); a thrown
   `ThrowableObject2D` is never hurt by a hazard but hurts a killable one on a fresh contact at its
-  `HitSpeed`, and a loose one is picked up by a collector touching it; thrown objects coming to rest
-  land or are used up first. Before landing, `CollisionSystem` queues a throwable's `HitSound` for
-  meaningful physical contacts and world-edge impacts, separately from hazard damage; passable
-  overlaps do not produce impact sounds; impact speeds being stored per contact side so a side hit
+  `HitSpeed`; an ordinary dynamic object can opt into impact damage at its own speed threshold.
+  A loose throwable is picked up by a collector touching it; thrown objects coming to rest land or are
+  used up first. `CollisionSystem` queues a dynamic object's or throwable's `HitSound` for meaningful
+  physical contacts and world-edge impacts, separately from hazard damage and before throwable landing;
+  passable overlaps do not produce impact sounds; impact speeds are stored per contact side so a side hit
   never reads as a landing; detection history only; fall damage = the player's highest non-hazard
   bottom-contact impact speed this step reaching `Player2D.FallDamageImpactSpeed`, checked by
   `ResolveFallDamage` right after hazards/collectables; while `Player2D.Recovery.IsActive`
@@ -956,10 +960,11 @@ death and portal effects during Playing do. A new main-world load resets it, whi
    applies gravity to affected bodies; and integrates every moving body's position from its
    accumulated forces) and then `CollisionSystem.Resolve` (resolves overlaps: moving bodies against
    solid terrain and world bounds, moving bodies against each other, hazard/collectable contact -
-   including collector pickups (collectables and loose throwables), killer/killable stomp contacts
-   and thrown-object hits on killable hazards (both through `InteractionHandler.DamageHazard`), each
-   of which may spawn a cosmetic `EffectInstance2D` - and any `IClimberBody`/`IHangerBody`'s
-   `IsTouchingClimbable`/`IsTouchingHangable` contact against `IsClimbable`/`IsHangable` terrain,
+   including collector pickups (collectables and loose throwables), killer/killable stomp contacts,
+   thrown-object hits and opt-in dynamic-object impacts on killable hazards (through
+   `InteractionHandler.DamageHazard`), each of which may spawn a cosmetic `EffectInstance2D` - and
+   any `IClimberBody`/`IHangerBody`'s `IsTouchingClimbable`/`IsTouchingHangable` contact against
+   `IsClimbable`/`IsHangable` terrain,
    both speed-gated, with hanging additionally requiring hands at surface level or an existing grip
    within reach) once per fixed step - not once for the whole frame - so a large catch-up delta
    can't let a body integrate several times before ever being collision-checked. Collectable pickup

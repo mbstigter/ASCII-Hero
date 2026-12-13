@@ -221,7 +221,11 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
         return item;
     }
 
-    public bool AllowsMovement(string movement) => Equipment?.AllowedMovement.Contains(movement) ?? true;
+    /// <summary>Optional placement-specific movement allow-list; equipment may restrict it further.</summary>
+    public IReadOnlySet<string>? AllowedMovement { get; set; }
+
+    public bool AllowsMovement(string movement) =>
+        (AllowedMovement?.Contains(movement) ?? true) && (Equipment?.AllowedMovement.Contains(movement) ?? true);
 
     private bool CanEquip(EquipmentDefinition equipment)
     {

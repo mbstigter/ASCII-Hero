@@ -39,6 +39,35 @@ public sealed class WorldTimerTests
     {
         var world = await World2D.LoadAsync(new SettingsProvider("[World]\n"), "Enemies");
         Assert.IsNull(world.Timer);
+        Assert.IsTrue(world.ShowHud);
+    }
+
+    [TestMethod]
+    [DataRow("true", true)]
+    [DataRow("FALSE", false)]
+    public async Task HudSetting_LoadsExplicitValue(string setting, bool expected)
+    {
+        var world = await World2D.LoadAsync(new SettingsProvider($"[World]\nHUD = {setting}\n"), "Enemies");
+        Assert.AreEqual(expected, world.ShowHud);
+    }
+
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("off")]
+    public async Task InvalidHudSetting_IsRejected(string setting)
+    {
+        var error = await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(new SettingsProvider($"[World]\nHUD = {setting}\n"), "Enemies"));
+        Assert.Contains("[World] HUD", error.Message);
+    }
+
+    [TestMethod]
+    [DataRow("Amiga")]
+    [DataRow("Atari")]
+    [DataRow("Breakout")]
+    public async Task DemoWorld_HidesHud(string worldName)
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), worldName);
+        Assert.IsFalse(world.ShowHud);
     }
 
     [TestMethod]
@@ -59,6 +88,7 @@ public sealed class WorldTimerTests
         Assert.IsNull(world.Player.Sprite);
         Assert.IsNotNull(world.Timer);
         Assert.AreEqual(65, world.Timer.DurationSeconds);
+        Assert.IsFalse(world.ShowHud);
     }
 
     [TestMethod]

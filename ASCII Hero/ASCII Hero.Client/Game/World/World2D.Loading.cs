@@ -112,6 +112,14 @@ public partial class World2D
         world.StartingLives = IniValueParser.TryParseInt(settings.TryGetValue("World", "Lives"), out var startingLives) && startingLives > 0
             ? startingLives
             : GameDefaults.PlayerStartingLives;
+        if (settings.TryGetValue("World", "HUD") is { } hudText)
+        {
+            if (!bool.TryParse(hudText, out var showHud))
+            {
+                throw new FormatException($"World '{worldName}' [World] HUD must be true or false.");
+            }
+            world.ShowHud = showHud;
+        }
         var timerText = settings.TryGetValue("World", "Timer");
         if (timerText is not null)
         {
@@ -666,8 +674,20 @@ public partial class World2D
 
         var isPlayer = kind == "Player" && section.Text("Entry") is null;
         var isHazard = kind is "StaticHazard" or "KinematicHazard" or "DynamicHazard";
+        if (kind != "DynamicObject" && (section.Values.ContainsKey("ImpactDamage") || section.Values.ContainsKey("ImpactHitSpeed")))
+        {
+            throw section.Error("requires a DynamicObject to use impact damage settings");
+        }
+        if (section.Values.ContainsKey("ImpactHitSpeed") && !section.Values.ContainsKey("ImpactDamage"))
+        {
+            throw section.Error("requires 'ImpactDamage' when 'ImpactHitSpeed' is set");
+        }
+        if (!isPlayer && section.Values.ContainsKey("AllowedMovement"))
+        {
+            throw section.Error("requires an unnamed Player to use 'AllowedMovement'");
+        }
         RequireSoundKind("CollectSound", kind is "Collectable" or "ThrowableObject");
-        RequireSoundKind("HitSound", kind == "ThrowableObject");
+        RequireSoundKind("HitSound", kind is "DynamicObject" or "ThrowableObject");
         RequireSoundKind("OperateSound", kind is "Switch" or "Gate" or "Device" or "FlowZone" or "KinematicObject");
         RequireSoundKind("HurtSound", isPlayer || isHazard);
         RequireSoundKind("KillSound", isPlayer || isHazard);
@@ -935,7 +955,12 @@ public partial class World2D
                 break;
 
             case "DynamicObject":
-                var dynamicObject = new DynamicObject2D();
+                var dynamicObject = new DynamicObject2D
+                {
+                    ImpactDamage = section.FiniteNonNegativeNumber("ImpactDamage"),
+                    ImpactHitSpeed = section.FiniteNonNegativeNumber("ImpactHitSpeed") ?? GameDefaults.DefaultThrowableHitSpeed,
+                    HitSoundName = section.Text("HitSound"),
+                };
                 dynamicObject.Spawn(sprite, clipName, frameIndex, position, initialVelocity, span);
                 ConfigureDynamicPatrol(world, dynamicObject, section);
                 body = dynamicObject;
@@ -1221,6 +1246,15 @@ public partial class World2D
         player.MotorForceMultiplier = section.Number("MotorForceMultiplier") ?? player.MotorForceMultiplier;
         player.WalkSpeed = section.Number("WalkSpeed") ?? player.WalkSpeed;
         player.CrawlSpeed = section.Number("CrawlSpeed") ?? player.CrawlSpeed;
+        if (section.Values.TryGetValue("AllowedMovement", out var movementText))
+        {
+            var movements = new HashSet<string>(movementText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), StringComparer.OrdinalIgnoreCase);
+            if (movements.Count == 0 || movements.Any(movement => !Player2D.RequiredPoses.Contains(movement, StringComparer.OrdinalIgnoreCase)))
+            {
+                throw section.Error("requires 'AllowedMovement' to list known movement names");
+            }
+            player.AllowedMovement = movements;
+        }
         player.FallDamage = section.FiniteNonNegativeNumber("FallDamage") ?? GameDefaults.DefaultFallDamage;
         player.FallDamageImpactSpeed = section.NonNegativeNumber("FallDamageImpactSpeed") ?? GameDefaults.DefaultFallDamageImpactSpeed;
         player.StompDamage = section.FiniteNonNegativeNumber("StompDamage") ?? GameDefaults.DefaultStompDamage;
