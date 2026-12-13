@@ -178,6 +178,93 @@ public sealed class LightBarTests
     }
 
     [TestMethod]
+    public async Task PatrollingSlabsAndPillars_RunAClockwisePinwheelWithoutCrossingEachOther()
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "LightBars");
+        var movers = world.Objects.OfType<KinematicObject2D>().ToArray();
+        Assert.HasCount(4, movers);
+        var slabs = movers.Where(mover => mover.Size.X > mover.Size.Y).OrderBy(mover => mover.Position.Y).ToArray();
+        var pillars = movers.Where(mover => mover.Size.X < mover.Size.Y).OrderByDescending(mover => mover.Position.X).ToArray();
+        Assert.HasCount(2, slabs);
+        Assert.HasCount(2, pillars);
+        // Clockwise from the top left: high slab, right pillar, low slab, left pillar.
+        var clockwise = new[] { slabs[0], pillars[0], slabs[1], pillars[1] };
+        var start = clockwise.Select(mover => mover.Position).ToArray();
+
+        Assert.IsTrue(world.Objects.OfType<Switch2D>().Single().Operate(world));
+        var swept = clockwise.Select(mover => (Left: mover.Position.X, Top: mover.Position.Y,
+            Right: mover.Position.X + mover.Size.X, Bottom: mover.Position.Y + mover.Size.Y)).ToArray();
+        for (var step = 0; step < 60 * 120; step++)
+        {
+            for (var index = 0; index < clockwise.Length; index++)
+            {
+                clockwise[index].Move(1.0 / 60);
+                var (left, top, right, bottom) = swept[index];
+                swept[index] = (Math.Min(left, clockwise[index].Position.X), Math.Min(top, clockwise[index].Position.Y),
+                    Math.Max(right, clockwise[index].Position.X + clockwise[index].Size.X),
+                    Math.Max(bottom, clockwise[index].Position.Y + clockwise[index].Size.Y));
+            }
+            if (step == 0)
+            {
+                Assert.IsGreaterThan(start[0].X, clockwise[0].Position.X);
+                Assert.IsGreaterThan(start[1].Y, clockwise[1].Position.Y);
+                Assert.IsLessThan(start[2].X, clockwise[2].Position.X);
+                Assert.IsLessThan(start[3].Y, clockwise[3].Position.Y);
+            }
+        }
+
+        // Each piece touches a wall (or the ceiling or floor) at one end of its route and stops where the
+        // next piece's route begins. A patrol turns slightly before its bound, so the extents allow some slack.
+        Assert.AreEqual(2, swept[0].Left, 0.25);
+        Assert.AreEqual(32, swept[0].Right, 0.25);
+        Assert.AreEqual(1, swept[1].Top, 0.25);
+        Assert.AreEqual(15, swept[1].Bottom, 0.25);
+        Assert.AreEqual(8, swept[2].Left, 0.25);
+        Assert.AreEqual(38, swept[2].Right, 0.25);
+        Assert.AreEqual(5, swept[3].Top, 0.25);
+        Assert.AreEqual(19, swept[3].Bottom, 0.25);
+        for (var first = 0; first < swept.Length; first++)
+        {
+            for (var second = first + 1; second < swept.Length; second++)
+            {
+                var overlapX = Math.Min(swept[first].Right, swept[second].Right) - Math.Max(swept[first].Left, swept[second].Left);
+                var overlapY = Math.Min(swept[first].Bottom, swept[second].Bottom) - Math.Max(swept[first].Top, swept[second].Top);
+                Assert.IsFalse(overlapX > 0.05 && overlapY > 0.05, $"Paths of movers {first} and {second} cross.");
+            }
+        }
+    }
+
+    [TestMethod]
+    public async Task PatrolButton_SitsInTheMiddleOfTheWalkwayAndStartsAndStopsAllFourMovers()
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "LightBars");
+        var button = world.Objects.OfType<Switch2D>().Single();
+        var walkway = world.Objects.Single(body => body is StaticObject2D && body.Position.Y == 12 && body.Size.X == 24);
+        Assert.AreEqual(walkway.Position.Y - 2, button.Position.Y);
+        Assert.AreEqual(walkway.Position.X + walkway.Size.X / 2.0, button.Position.X + button.Size.X / 2.0, 1);
+        var movers = world.Objects.OfType<KinematicObject2D>().ToArray();
+        Assert.HasCount(4, movers);
+        CollectionAssert.AreEquivalent(movers, button.Targets.ToArray());
+
+        var start = movers.Select(mover => mover.Position).ToArray();
+        foreach (var mover in movers)
+        {
+            mover.Move(1);
+        }
+        CollectionAssert.AreEqual(start, movers.Select(mover => mover.Position).ToArray());
+
+        Assert.IsTrue(button.Operate(world));
+        foreach (var mover in movers)
+        {
+            mover.Move(0.5);
+        }
+        Assert.IsTrue(movers.Select((mover, index) => !mover.Position.Equals(start[index])).All(moved => moved));
+
+        Assert.IsTrue(button.Operate(world));
+        Assert.IsTrue(movers.All(mover => !mover.IsRunning));
+    }
+
+    [TestMethod]
     public async Task PlacementsSharingAsset_ValidateOnlyTheirOwnClipSpans()
     {
         var world = await World2D.LoadAsync(new WideBarProvider(), "LightBars");
