@@ -1,11 +1,11 @@
-NNN
-N N
-NNN
+.NNN.
+NN.NN
+.NNN.
 //end
- M 
- M 
- M 
+..M..
+.M.M.
+..M..
 //end
-   
- L 
-   
+.....
+..L..
+.....

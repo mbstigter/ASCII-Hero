@@ -14,6 +14,11 @@ changes gravity or the player's walk speed changes these numbers too.
 - So design animated objects with that corner in mind. An object that should grow **left or up**
   cannot move its corner: author every frame at full size and leave the not-yet-extended cells
   empty. Then mark the top-left cell of the full-size sprite.
+- To make a forest, use `Asset = Tree` with `Clip = small_green`, `medium_green`, `large_green` or
+  `round_green`; replace `green` with `brown` for autumn colors. Use `Kind = BackgroundDecoration`
+  for scenery the player can walk in front of. Each tree has a three-cell trunk by default; `Span`
+  sets its total height and changes the trunk without stretching the canopy. Minimum spans are 5,
+  6, 7 and 8 respectively. Place taller trees higher so their trunks still meet the ground.
 
 ## The player
 

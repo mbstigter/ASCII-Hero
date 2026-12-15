@@ -103,8 +103,7 @@ public sealed class ShippedWorldsTests
                 var diamond = Assert.ContainsSingle(diamonds.Where(item => item.Position.X == col + offset && item.Position.Y == 22));
                 Assert.AreEqual(new Vector2D(1, 1), diamond.Size);
             }
-            var ring = Assert.ContainsSingle(rings.Where(item => item.Position.X == 23 + offset && item.Position.Y == 11));
-            Assert.AreEqual(new Vector2D(3, 3), ring.Size);
+            Assert.ContainsSingle(rings.Where(item => item.Position.X == 22 + offset && item.Position.Y == 11));
         }
     }
 

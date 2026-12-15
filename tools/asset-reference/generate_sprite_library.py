@@ -24,7 +24,7 @@ categories = [
 	('Creatures', ['Snake', 'Bird/Cardinal', 'Bird/Lovebird', 'Bird/Silvereye',
 		'Fish/Bluetang', 'Fish/Emerald', 'Fish/Goldfish', 'Fish/Piranha',
 		'Insect/BlackAnt', 'Insect/FireAnt', 'Insect/Killerbee']),
-	('Plants & foliage', ['Plant', 'Flower', 'Grass', 'WallPlant']),
+	('Plants & foliage', ['Plant', 'Flower', 'Grass', 'WallPlant', 'Tree']),
 	('Traps & weapons', ['Spike', 'Chainsaw', 'Laser']),
 	('Switches, gates, devices', ['Button', 'Lever', 'Door', 'Hatch', 'Portal', 'Fan', 'Conveyor', 'Light', 'Light/WallLamp', 'Light/LightBar']),
 	('Pickups & equipment', ['Diamond', 'Ring', 'Key', 'HealthPack', 'Light/Torch', 'Light/Flashlight', 'JetPack', 'JetFuel', 'LampOil', 'Battery']),

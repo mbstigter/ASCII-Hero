@@ -2098,7 +2098,7 @@ Density = 1.1
 Friction = 0.9
 Restitution = 0.85
 Hardness = 1
-ForegroundColor = K
+ForegroundColor = 2
 Character = ▓
 
 [Steel]

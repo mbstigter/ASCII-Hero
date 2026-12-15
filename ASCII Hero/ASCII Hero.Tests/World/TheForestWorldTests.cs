@@ -1,0 +1,86 @@
+using ASCII_Hero.Client.Game.Assets;
+using ASCII_Hero.Client.Game.World;
+
+namespace ASCII_Hero.Tests.World;
+
+[TestClass]
+public sealed class TheForestWorldTests
+{
+    [TestMethod]
+    public async Task Forest_HasEarthFloorAndGroundedGrovesOfEveryGreenTree()
+    {
+        var provider = new DiskAssetFileProvider();
+        Assert.Contains("TheForest", await WorldCatalog.LoadWorldNamesAsync(provider));
+        var summary = await WorldCatalog.LoadAsync(provider, "TheForest");
+        Assert.AreEqual("The Forest", summary.Title);
+        Assert.HasCount(1, summary.ThumbnailFrames);
+
+        var world = await World2D.LoadAsync(provider, "TheForest");
+        Assert.AreEqual(240, world.WidthCells);
+        Assert.AreEqual(25, world.HeightCells);
+        var floor = Assert.ContainsSingle(world.Objects.OfType<StaticObject2D>());
+        Assert.AreEqual("Earth", floor.MaterialName);
+        Assert.AreEqual(new Vector2D(0, 21), floor.Position);
+        Assert.AreEqual(new Vector2D(240, 4), floor.Size);
+        Assert.IsFalse(floor.IsPassable);
+        Assert.AreEqual(floor.Position.Y, world.Player.Bottom);
+        var finish = Assert.ContainsSingle(world.Objects.OfType<Collectable2D>());
+        Assert.AreEqual(CollectableType.WorldEnd, finish.Type);
+        Assert.AreEqual(floor.Position.Y, finish.Bottom);
+
+        var trees = world.Decorations.OrderBy(tree => tree.Position.X).ToArray();
+        Assert.HasCount(24, trees);
+        Assert.IsTrue(trees.All(tree => tree is BackgroundDecoration2D && tree.Sprite.Name == "Tree"));
+        var expectedCanopies = new Dictionary<string, int>
+        {
+            ["small_green"] = 4, ["medium_green"] = 5, ["large_green"] = 6, ["round_green"] = 7,
+        };
+        var combinations = new HashSet<(string Clip, int TrunkHeight)>();
+        var groups = new List<int>();
+        var groupSize = 0;
+        for (var index = 0; index < trees.Length; index++)
+        {
+            var tree = trees[index];
+            Assert.AreEqual(floor.Position.Y, tree.Bottom);
+            Assert.IsGreaterThanOrEqualTo(0, tree.Position.X);
+            Assert.IsLessThanOrEqualTo(240, tree.Right);
+            Assert.IsTrue(expectedCanopies.TryGetValue(tree.Clip.Name, out var canopyHeight));
+            var trunkHeight = tree.Frame.Height - canopyHeight;
+            Assert.IsTrue(trunkHeight is 2 or 3);
+            combinations.Add((tree.Clip.Name, trunkHeight));
+            if (index > 0 && tree.Position.X - trees[index - 1].Right >= 10)
+            {
+                groups.Add(groupSize);
+                groupSize = 0;
+            }
+            groupSize++;
+        }
+        groups.Add(groupSize);
+        Assert.HasCount(4, groups);
+        Assert.IsTrue(groups.All(count => count is >= 5 and <= 9));
+        foreach (var clip in expectedCanopies.Keys)
+        {
+            Assert.Contains((clip, 2), combinations);
+            Assert.Contains((clip, 3), combinations);
+        }
+    }
+
+    [TestMethod]
+    public async Task Forest_UsesTheSameTimeOfDayParallaxAsParallaxWorld()
+    {
+        var provider = new DiskAssetFileProvider();
+        var forest = await World2D.LoadAsync(provider, "TheForest");
+        var original = await World2D.LoadAsync(provider, "Parallax");
+        Assert.HasCount(4, forest.ParallaxVariants);
+        foreach (var expected in original.ParallaxVariants)
+        {
+            var actual = forest.ParallaxVariants.Single(layer => layer.Clip == expected.Clip);
+            Assert.AreEqual(expected.Width, actual.Width);
+            Assert.AreEqual(expected.Height, actual.Height);
+            Assert.AreEqual(expected.Speed, actual.Speed);
+            Assert.AreEqual(expected.Drift, actual.Drift);
+            Assert.AreEqual(expected.FrameDurationSeconds, actual.FrameDurationSeconds);
+            Assert.AreEqual(expected.Frames.Count, actual.Frames.Count);
+        }
+    }
+}

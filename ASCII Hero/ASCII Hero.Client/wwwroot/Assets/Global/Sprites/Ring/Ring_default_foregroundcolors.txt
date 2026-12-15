@@ -1,7 +1,31 @@
-NNN
-N N
-NNN
+.NNN.
+NN.NN
+.NNN.
 //end
- M 
- M 
- M 
+..N..
+.N.N.
+..N..
+//end
+..N..
+..N..
+..N..
+//end
+..M..
+.M.M.
+..M..
+//end
+.MMM.
+MM.MM
+.MMM.
+//end
+..M..
+.M.M.
+..M..
+//end
+..N..
+..N..
+..N..
+//end
+..N..
+.N.N.
+..N..
