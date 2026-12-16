@@ -34,6 +34,8 @@ on top.
 - **Platforms and collision.** Solid terrain supports the player and blocks passage, while moving
   platforms carry riders. Surface grip affects footing and movement, making slippery surfaces and
   movable objects part of the platforming challenge.
+- **Attacking hazards.** Some patrolling walkers and fliers chase a nearby player beyond their normal
+  route, then return after the player escapes. Climbing can evade walkers; fliers can pursue vertically.
 - **Camera and scrolling.** The camera follows movement smoothly in both horizontal and vertical
   directions. Continuous scrolling preserves the sense of motion through the world without snapping
   to the character grid.
@@ -71,6 +73,5 @@ on top.
 
 ## Planned / future work
 
-- **Chasing enemies.** Enemies that chase the player are still to design.
 - **Enhance sprites**, especially crawling and clambering, which currently feel underdeveloped
   compared to walking and hanging.

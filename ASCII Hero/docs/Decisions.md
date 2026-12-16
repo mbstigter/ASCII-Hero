@@ -433,6 +433,11 @@ architectural rules, and [Structure.md](Structure.md) describes the components a
   hazards still push into the player, strong bodies shove light obstacles aside, and walls or heavy
   obstacles turn it back. `KinematicObject2D` patrols differently: acceleration-limited prescribed
   velocity, no forces.
+- **Dynamic hazards may pursue the player.** `Attacker` opts a patrolling hazard into pursuit.
+  Centre-to-centre distance counts a vertical cell twice as much as a horizontal one; the larger
+  retreat range provides hysteresis. Chase supplies targets to the existing patrol motor; after
+  retreat, normal patrol drives each axis back toward its range, respecting force caps and
+  `PatrolStayOnPlatform`. Hazards do not pathfind or jump, and defeated hazards do not pursue.
 - **Player state is four counters: Lives, Health, Rings and Score.** Health is a 0-1 bar for the
   current life (HUD bar); Lives, Rings and Score are shown in the HUD text. Ordinary (non-fatal)
   hazard contact removes the hazard's `Damage` (placement key, default 1 = whole bar; e.g. 0.2 toxic

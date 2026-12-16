@@ -181,6 +181,12 @@ behind as a permanent "already used" marker, for example a lit checkpoint.
 - **Tunable feel** with `PatrolForceMultiplierX`/`Y`, cruise speed keys and `PatrolMaxForceX`/`Y`
   force caps.
 - **Flying enemies** by giving a hazard vertical force with `PatrolMaxForceY`; gravity stays on.
+- **Attacking hazards.** A patrolling dynamic hazard can set `Attacker = true` to chase a nearby
+  player, even beyond its patrol bounds, and return to patrol when the player escapes. `AttackRange`
+  defaults to 8 character widths; `RetreatRange` defaults to 1.25 times that distance. The distance
+  calculation accounts for character cells being twice as tall as they are wide, so one row counts
+  as two character widths. Walkers chase horizontally; fliers can also chase vertically. A hazard
+  configured to stay on its platform remains limited to that platform.
 - **Automatic facing.** Hazards turn to face their direction of travel and play their
   `move_left`/`move_right` clips.
 - **Stompable enemies.** A killable hazard is squashed when the player lands on top hard enough
@@ -325,7 +331,7 @@ Climbable and hangable surfaces are ordinary terrain objects marked with `Climba
 
 ## Known limitations and planned work
 
-- Hazards have no chase behavior yet.
+- Attacking hazards do not use line of sight, jump, or navigate around obstacles when chasing.
 - Kinematic objects patrol between bounds (braking smoothly at each end) or move at constant
   velocity. Arbitrary movement paths are not supported yet.
 - Running surfaces (conveyors, running ropes) only move in a straight line (Left, Right, Up or

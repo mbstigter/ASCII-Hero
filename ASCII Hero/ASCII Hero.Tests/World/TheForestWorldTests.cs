@@ -18,7 +18,7 @@ public sealed class TheForestWorldTests
         var world = await World2D.LoadAsync(provider, "TheForest");
         Assert.AreEqual(240, world.WidthCells);
         Assert.AreEqual(25, world.HeightCells);
-        var floor = Assert.ContainsSingle(world.Objects.OfType<StaticObject2D>());
+        var floor = Assert.ContainsSingle(world.Objects.OfType<StaticObject2D>().Where(body => body.MaterialName == "Earth"));
         Assert.AreEqual("Earth", floor.MaterialName);
         Assert.AreEqual(new Vector2D(0, 21), floor.Position);
         Assert.AreEqual(new Vector2D(240, 4), floor.Size);

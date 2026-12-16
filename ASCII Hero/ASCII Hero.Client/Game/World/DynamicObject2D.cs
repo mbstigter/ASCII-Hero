@@ -12,8 +12,7 @@ namespace ASCII_Hero.Client.Game.World;
 /// is contributed as a mass-scaled force, summed by
 /// <see cref="Physics.PhysicsSystem.StepMovingBodyWithForces"/> alongside gravity, consistent with
 /// every other non-player body's force-based movement rather than direct velocity assignment.
-/// Chase behavior does not exist yet. <see cref="DynamicHazard2D"/> extends this with hazard
-/// capabilities.
+/// <see cref="DynamicHazard2D"/> extends this with hazard and optional pursuit capabilities.
 /// </summary>
 public class DynamicObject2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected, IPatrolBody, IPosedBody
 {
@@ -56,6 +55,9 @@ public class DynamicObject2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAf
     /// separate "diagonal mode" needed.
     /// </summary>
     public Vector2D PatrolForce { get; private set; }
+
+    /// <summary>Optional world-space targets that temporarily replace patrol on each axis.</summary>
+    protected virtual (double? X, double? Y) GetPatrolTarget() => (null, null);
 
     /// <summary>
     /// "Muscle power" - the mass-scaled force gain this body applies to converge its velocity
@@ -301,15 +303,31 @@ public class DynamicObject2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAf
             FollowSupportExtentX();
         }
 
+        var target = GetPatrolTarget();
+
         if (PatrolMinX.HasValue && PatrolMaxX.HasValue)
         {
             var surfaceVelocityX = GetSurfaceVelocityX();
-            UpdateBlockedTurn(
-                PatrolMinX.Value, PatrolMaxX.Value, Velocity.X - surfaceVelocityX, PatrolCruiseSpeedX,
-                positiveSide: Physics.ContactType.SurfaceRight, negativeSide: Physics.ContactType.SurfaceLeft,
-                ref _patrolMovingRight, ref _patrolBlockedSecondsX, deltaSeconds);
+            if (target.X.HasValue)
+            {
+                _patrolBlockedSecondsX = 0.0;
+            }
+            else
+            {
+                UpdateBlockedTurn(
+                    PatrolMinX.Value, PatrolMaxX.Value, Velocity.X - surfaceVelocityX, PatrolCruiseSpeedX,
+                    positiveSide: Physics.ContactType.SurfaceRight, negativeSide: Physics.ContactType.SurfaceLeft,
+                    ref _patrolMovingRight, ref _patrolBlockedSecondsX, deltaSeconds);
+            }
             var wasMovingRight = _patrolMovingRight;
-            var axisTargetX = ResolveAxisTargetVelocity(Position.X, PatrolMinX.Value, PatrolMaxX.Value, PatrolCruiseSpeedX, ref _patrolMovingRight);
+            var targetX = target.X ?? 0.0;
+            if (target.X.HasValue && PatrolStayOnPlatform)
+            {
+                targetX = Math.Clamp(targetX, PatrolMinX.Value, PatrolMaxX.Value);
+            }
+            var axisTargetX = target.X.HasValue
+                ? ResolveAxisTargetVelocity(Position.X, targetX, targetX, PatrolCruiseSpeedX, ref _patrolMovingRight)
+                : ResolveAxisTargetVelocity(Position.X, PatrolMinX.Value, PatrolMaxX.Value, PatrolCruiseSpeedX, ref _patrolMovingRight);
             if (_patrolMovingRight != wasMovingRight)
             {
                 _patrolBlockedSecondsX = 0.0;
@@ -343,12 +361,21 @@ public class DynamicObject2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAf
 
         if (PatrolMinY.HasValue && PatrolMaxY.HasValue)
         {
-            UpdateBlockedTurn(
-                PatrolMinY.Value, PatrolMaxY.Value, Velocity.Y, PatrolCruiseSpeedY,
-                positiveSide: Physics.ContactType.SurfaceBottom, negativeSide: Physics.ContactType.SurfaceTop,
-                ref _patrolMovingDown, ref _patrolBlockedSecondsY, deltaSeconds);
+            if (target.Y.HasValue)
+            {
+                _patrolBlockedSecondsY = 0.0;
+            }
+            else
+            {
+                UpdateBlockedTurn(
+                    PatrolMinY.Value, PatrolMaxY.Value, Velocity.Y, PatrolCruiseSpeedY,
+                    positiveSide: Physics.ContactType.SurfaceBottom, negativeSide: Physics.ContactType.SurfaceTop,
+                    ref _patrolMovingDown, ref _patrolBlockedSecondsY, deltaSeconds);
+            }
             var wasMovingDown = _patrolMovingDown;
-            var targetVelocityY = ResolveAxisTargetVelocity(Position.Y, PatrolMinY.Value, PatrolMaxY.Value, PatrolCruiseSpeedY, ref _patrolMovingDown);
+            var targetVelocityY = target.Y is { } targetY
+                ? ResolveAxisTargetVelocity(Position.Y, targetY, targetY, PatrolCruiseSpeedY, ref _patrolMovingDown)
+                : ResolveAxisTargetVelocity(Position.Y, PatrolMinY.Value, PatrolMaxY.Value, PatrolCruiseSpeedY, ref _patrolMovingDown);
             if (_patrolMovingDown != wasMovingDown)
             {
                 _patrolBlockedSecondsY = 0.0;

@@ -674,6 +674,10 @@ public partial class World2D
 
         var isPlayer = kind == "Player" && section.Text("Entry") is null;
         var isHazard = kind is "StaticHazard" or "KinematicHazard" or "DynamicHazard";
+        if (kind != "DynamicHazard" && new[] { "Attacker", "AttackRange", "RetreatRange" }.Any(key => section.Text(key) is not null))
+        {
+            throw section.Error("requires a DynamicHazard to use attacker settings");
+        }
         if (kind != "DynamicObject" && (section.Values.ContainsKey("ImpactDamage") || section.Values.ContainsKey("ImpactHitSpeed")))
         {
             throw section.Error("requires a DynamicObject to use impact damage settings");
@@ -1003,6 +1007,22 @@ public partial class World2D
                 };
                 dynamicHazard.Spawn(sprite, clipName, frameIndex, position, initialVelocity, span);
                 ConfigureDynamicPatrol(world, dynamicHazard, section);
+                var attackerText = section.Text("Attacker");
+                if (attackerText is not null && !bool.TryParse(attackerText, out _))
+                {
+                    throw section.Error("requires 'Attacker' to be true or false");
+                }
+                dynamicHazard.Attacker = section.Flag("Attacker");
+                dynamicHazard.AttackRange = section.FiniteNonNegativeNumber("AttackRange") ?? GameDefaults.DefaultAttackRange;
+                dynamicHazard.RetreatRange = section.FiniteNonNegativeNumber("RetreatRange") ?? dynamicHazard.AttackRange * GameDefaults.DefaultRetreatRangeMultiplier;
+                if (dynamicHazard.AttackRange <= 0 || !double.IsFinite(dynamicHazard.RetreatRange) || dynamicHazard.RetreatRange <= dynamicHazard.AttackRange)
+                {
+                    throw section.Error("requires a positive 'AttackRange' and a finite 'RetreatRange' greater than 'AttackRange'");
+                }
+                if (dynamicHazard.Attacker && !dynamicHazard.IsPatrolling)
+                {
+                    throw section.Error("requires a patrol when 'Attacker' is true");
+                }
                 body = dynamicHazard;
                 break;
 

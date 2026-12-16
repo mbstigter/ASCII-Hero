@@ -978,6 +978,10 @@ public class PhysicsSystem
         // the same way, alongside gravity, before the single acceleration/integration step below.
         if (body is IPatrolBody patrolBody)
         {
+            if (body is DynamicHazard2D hazard)
+            {
+                hazard.UpdatePursuit(world.Player.Sprite is null ? null : world.Player);
+            }
             patrolBody.UpdatePatrolDirection(world.Gravity, deltaSeconds);
             netForce += patrolBody.PatrolForce;
         }

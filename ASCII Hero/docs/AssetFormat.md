@@ -1287,6 +1287,21 @@ standing on such a solid (spawning, falling) the last range stays in effect: ini
 / `PatrolMaxX` if given, otherwise the full world width. It follows a single solid, so a platform
 tiled from several pieces is patrolled one piece at a time.
 
+**Attacking hazards:** A patrolling `DynamicHazard` may set `Attacker = true` (default `false`)
+so it chases the player within `AttackRange` (default `8`). Distance is between body centres in
+character widths: `sqrt(dx*dx + 4*dy*dy)`, so one row counts as two columns. It gives up when the
+player is farther away than `RetreatRange` (default `AttackRange * 1.25`), returns to its patrol
+area, and can detect the player again while returning. Both ranges must be finite, `AttackRange`
+positive and `RetreatRange` greater than `AttackRange`. An attacker requires a patrol.
+
+Chasing may take it beyond its patrol bounds; `PatrolStayOnPlatform` still limits horizontal
+movement to the current support. Walkers pursue horizontally and fall normally; fliers use their
+existing vertical speed and force settings to pursue vertically. The existing patrol speeds and
+forces also control pursuit and return. After retreat, normal patrol brings each axis back toward
+its route, so a flier can patrol horizontally while returning to its height. A blocked attacker keeps
+trying until the player escapes; there is no line-of-sight check, jumping or pathfinding. A hazard
+unable to return because of terrain does not teleport.
+
 A `Kind = KinematicObject` or `Kind = KinematicHazard` placement (e.g. a moving platform or saw
 blade) may likewise patrol, switched on and bounded by exactly the same rules as `DynamicHazard`
 above: `PatrolMinX`/`PatrolMaxX` patrol it horizontally, `PatrolMinY`/`PatrolMaxY` vertically, and

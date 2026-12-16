@@ -173,6 +173,12 @@ public static class GameDefaults
     /// </summary>
     public const double PatrolCruiseSpeed = 6.0;
 
+    /// <summary>Default player detection distance in character widths for an attacking hazard.</summary>
+    public const double DefaultAttackRange = 8.0;
+
+    /// <summary>Default retreat distance as a multiple of the attack range.</summary>
+    public const double DefaultRetreatRangeMultiplier = 1.25;
+
     /// <summary>
     /// How close (in world cells) a patrolling body's leading edge must get to a patrol bound
     /// before turning around, so it reverses just shy of the bound rather than oscillating exactly
