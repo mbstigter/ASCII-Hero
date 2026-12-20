@@ -49,6 +49,60 @@ public sealed class AttackerTests
     }
 
     [TestMethod]
+    [DataRow(1.0)]
+    [DataRow(3.0)]
+    public void Chase_AimsBodyCentreAtPlayerHead_RegardlessOfPlayerHeight(double playerHeight)
+    {
+        var hazard = CreateAttacker(maxForceY: 1.5);
+        hazard.Size = new Vector2D(4, 3);
+        var player = new Player2D { Position = new Vector2D(15, 12), Size = new Vector2D(3, playerHeight) };
+
+        Update(hazard, player);
+
+        Assert.AreEqual(1.0, hazard.MoveIntentX);
+        var expectedForceY = (player.Position.Y - hazard.Size.Y / 2 - hazard.Position.Y)
+            * GameDefaults.PatrolLevelSpringGain * hazard.PatrolForceMultiplierY;
+        Assert.AreEqual(expectedForceY, hazard.PatrolForce.Y, 1e-10);
+    }
+
+    [TestMethod]
+    public async Task ForestBird_ChasesStationaryPlayerWithoutWingFloorBobbing()
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "TheForest");
+        var bird = world.Objects.OfType<DynamicHazard2D>().Single(body => body.Sprite.Name == "Bird/Raven");
+        var floor = world.Objects.Single(body => body.MaterialName == "Earth");
+        world.Objects.RemoveAll(body => body != world.Player && body != bird && body != floor);
+        var physics = new PhysicsSystem();
+        var collision = new CollisionSystem();
+        var input = new InputState();
+        physics.Reset(input);
+        var minimumY = double.PositiveInfinity;
+        var maximumY = double.NegativeInfinity;
+        for (var i = 0; i < 600; i++)
+        {
+            world.Player.Position = new Vector2D(140, 18);
+            world.Player.Velocity = Vector2D.Zero;
+            // Keep horizontal separation to isolate vertical pursuit from player contact.
+            bird.Position = new Vector2D(150, bird.Position.Y);
+            bird.AdvanceAnimation(Step);
+            physics.Step(world, input, Step);
+            collision.Resolve(world, Step);
+
+            Assert.IsFalse(bird.HasSurfaceContactWith(floor));
+            Assert.IsFalse(bird.HasSurfaceContactWith(world.Player));
+            if (i > 300)
+            {
+                minimumY = Math.Min(minimumY, bird.Position.Y);
+                maximumY = Math.Max(maximumY, bird.Position.Y);
+            }
+        }
+
+        Assert.IsGreaterThan(16.0, minimumY);
+        Assert.IsLessThan(18.0, maximumY);
+        Assert.IsLessThan(0.001, maximumY - minimumY);
+    }
+
+    [TestMethod]
     public void ChaseOutsideRoute_ReturnsAndCanReacquire()
     {
         var hazard = CreateAttacker();
@@ -162,17 +216,23 @@ public sealed class AttackerTests
     public async Task Forest_ContainsSeparatedAttackersAndClimbableEscape()
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "TheForest");
-        var snake = world.Objects.OfType<DynamicHazard2D>().Single(body => body.Sprite.Name == "Snake");
-        var bird = world.Objects.OfType<DynamicHazard2D>().Single(body => body.Sprite.Name == "Bird/Silvereye");
+        var scorpion = world.Objects.OfType<DynamicHazard2D>().Single(body => body.Sprite.Name == "Scorpion");
+        var bird = world.Objects.OfType<DynamicHazard2D>().Single(body => body.Sprite.Name == "Bird/Raven");
         var pipe = world.Objects.OfType<StaticObject2D>().Single(body => body.Sprite.Name == "Pipe");
-        Assert.IsTrue(snake.Attacker && bird.Attacker);
-        Assert.AreEqual(8.0, snake.AttackRange);
-        Assert.AreEqual(10.0, snake.RetreatRange);
-        Assert.IsLessThan(bird.PatrolMinX!.Value, snake.PatrolMaxX!.Value);
+        var material = world.Materials.Get("Scorpion");
+        Assert.AreEqual("Scorpion", scorpion.MaterialName);
+        Assert.AreEqual(material.Density, scorpion.Density);
+        Assert.AreEqual(material.Friction, scorpion.Friction);
+        Assert.AreEqual(material.Restitution, scorpion.Restitution);
+        Assert.AreEqual(material.Hardness, scorpion.Hardness);
+        Assert.IsTrue(scorpion.Attacker && bird.Attacker);
+        Assert.AreEqual(8.0, scorpion.AttackRange);
+        Assert.AreEqual(10.0, scorpion.RetreatRange);
+        Assert.IsLessThan(bird.PatrolMinX!.Value, scorpion.PatrolMaxX!.Value);
         Assert.IsTrue(pipe.IsPassable && pipe.IsClimbable);
         Assert.AreEqual(21.0, pipe.Bottom);
         Assert.IsGreaterThan(5.0, pipe.Size.Y);
-        Assert.AreEqual(0.0, snake.PatrolMaxForceY);
+        Assert.AreEqual(0.0, scorpion.PatrolMaxForceY);
         Assert.IsGreaterThan(1.0, bird.PatrolMaxForceY);
         Assert.AreEqual(13.0, bird.Position.Y);
         Assert.AreEqual(14.0, bird.AttackRange);
@@ -183,18 +243,18 @@ public sealed class AttackerTests
     [DataRow(40.0, true)]
     [DataRow(60.0, false)]
     [DataRow(60.0, true)]
-    public async Task ForestSnake_AfterChaseReturnsPastEitherEdgeIntoPatrol(double outsideX, bool initialDirectionRight)
+    public async Task ForestScorpion_AfterChaseReturnsPastEitherEdgeIntoPatrol(double outsideX, bool initialDirectionRight)
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "TheForest");
-        var snake = world.Objects.OfType<DynamicHazard2D>().Single(body => body.Sprite.Name == "Snake");
-        snake.SetPatrol(
+        var scorpion = world.Objects.OfType<DynamicHazard2D>().Single(body => body.Sprite.Name == "Scorpion");
+        scorpion.SetPatrol(
             patrolMinX: 45, patrolMaxX: 55, cruiseSpeedX: 6,
             patrolMinY: null, patrolMaxY: null, cruiseSpeedY: 6,
             initialDirectionRight: initialDirectionRight);
-        world.Player.Position = snake.Position;
-        snake.UpdatePursuit(world.Player);
-        snake.Position = new Vector2D(outsideX, 18);
-        snake.Velocity = Vector2D.Zero;
+        world.Player.Position = scorpion.Position;
+        scorpion.UpdatePursuit(world.Player);
+        scorpion.Position = new Vector2D(outsideX, 18);
+        scorpion.Velocity = Vector2D.Zero;
         world.Player.Position = new Vector2D(100, 18);
         var physics = new PhysicsSystem();
         var collision = new CollisionSystem();
@@ -209,15 +269,15 @@ public sealed class AttackerTests
             physics.Step(world, input, Step);
             collision.Resolve(world, Step);
             world.ApplyPendingRemovals();
-            if (Math.Abs(snake.Position.X - edge) < 0.2 && snake.Velocity.X * direction > 1.0)
+            if (Math.Abs(scorpion.Position.X - edge) < 0.2 && scorpion.Velocity.X * direction > 1.0)
             {
                 crossedEdgeAtSpeed = true;
             }
-            enteredInterior |= snake.Position.X > 47 && snake.Position.X < 53;
+            enteredInterior |= scorpion.Position.X > 47 && scorpion.Position.X < 53;
         }
 
-        Assert.IsTrue(crossedEdgeAtSpeed, "The snake should not hesitate at the patrol boundary.");
-        Assert.IsTrue(enteredInterior, $"The snake stopped at X={snake.Position.X} instead of returning to its route.");
+        Assert.IsTrue(crossedEdgeAtSpeed, "The scorpion should not hesitate at the patrol boundary.");
+        Assert.IsTrue(enteredInterior, $"The scorpion stopped at X={scorpion.Position.X} instead of returning to its route.");
     }
 
     [TestMethod]
@@ -226,7 +286,7 @@ public sealed class AttackerTests
     public async Task ForestBird_AfterChaseReturnsPastEitherEdgeIntoPatrol(double outsideX)
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "TheForest");
-        var bird = world.Objects.OfType<DynamicHazard2D>().Single(body => body.Sprite.Name == "Bird/Silvereye");
+        var bird = world.Objects.OfType<DynamicHazard2D>().Single(body => body.Sprite.Name == "Bird/Raven");
         world.Player.Position = bird.Position;
         bird.UpdatePursuit(world.Player);
         bird.Position = new Vector2D(outsideX, 18);
@@ -260,9 +320,9 @@ public sealed class AttackerTests
     public async Task ForestBird_PhysicsMovesDownTowardPlayer()
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "TheForest");
-        var bird = world.Objects.OfType<DynamicHazard2D>().Single(body => body.Sprite.Name == "Bird/Silvereye");
+        var bird = world.Objects.OfType<DynamicHazard2D>().Single(body => body.Sprite.Name == "Bird/Raven");
         var controlWorld = await World2D.LoadAsync(new DiskAssetFileProvider(), "TheForest");
-        var controlBird = controlWorld.Objects.OfType<DynamicHazard2D>().Single(body => body.Sprite.Name == "Bird/Silvereye");
+        var controlBird = controlWorld.Objects.OfType<DynamicHazard2D>().Single(body => body.Sprite.Name == "Bird/Raven");
         controlBird.Attacker = false;
         world.Player.Position = new Vector2D(bird.Position.X, 18);
         controlWorld.Player.Position = world.Player.Position;

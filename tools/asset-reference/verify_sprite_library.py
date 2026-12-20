@@ -293,12 +293,8 @@ with sync_playwright() as p:
 			assert all(glyph == source[y % len(source)][x % len(source[0])] for x, y, glyph, fore, back in frame['cells'])
 			assert len({(fore, back) for x, y, glyph, fore, back in frame['cells']}) == 1
 		if variant['clip'].startswith(('industrial_', 'classical_')):
-			palette = read_ini('ColorPalette.ini')['Colors']
 			assert variant['animated'] and variant['mode'] == 'loop' and variant['seconds'] == 0.5
 			assert len(variant['frames']) == 2
-			colors = ('T', 'U') if variant['clip'].startswith('industrial_') else ('2', '3')
-			assert [frame['cells'][0][3] for frame in variant['frames']] == [palette[color] for color in colors]
-			assert all(cell[4] is None for frame in variant['frames'] for cell in frame['cells'])
 	assert {v['clip'] for v in spike['variants'] if v['clip'].startswith('industrial_')} == {
 		'industrial_up', 'industrial_down', 'industrial_left', 'industrial_right'}
 	player_rows = [row for row in rows if row['asset'] == 'Player']

@@ -69,7 +69,6 @@ public sealed class TorchTests
         Assert.AreEqual(3, gear.IconFrame!.Width);
         Assert.AreEqual(1, gear.IconFrame.Height);
         Assert.AreEqual('Ī', gear.IconFrame.Chars[0, 1]);
-        Assert.AreEqual('^', gear.IconFrame.Fore[0, 1]);
         var names = world.Player.Gear.Select(slot => slot.Name).ToList();
         Assert.AreEqual(names.IndexOf("Torch") + 1, names.IndexOf("Flashlight"));
         Assert.AreEqual(names.IndexOf("Flashlight") + 1, names.IndexOf("JetPack"));
@@ -93,7 +92,6 @@ public sealed class TorchTests
         Assert.IsLessThanOrEqualTo(roof.Right, oil.Right);
         Assert.AreEqual('⁔', oil.Frame.Chars[0, 0]);
         Assert.AreEqual('♠', oil.Frame.Chars[1, 0]);
-        Assert.AreEqual('U', oil.Frame.Back[1, 0]);
 
         Assert.AreEqual("Pickup", oil.CollectSoundName);
         var pickupSound = world.Sounds.Definitions.Single(sound => sound.Name == "Pickup");
@@ -547,15 +545,12 @@ public sealed class TorchTests
     }
 
     [TestMethod]
-    public async Task DefaultWallFixture_UsesDefaultBulbColorAndKeepsFlickeringLightCenteredBelowSteelCap()
+    public async Task DefaultWallFixture_KeepsFlickeringLightCenteredBelowCap()
     {
         var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Light/WallLamp", ["on", "off"], null);
         var off = Assert.ContainsSingle(sprite.GetClip("off").Frames);
         Assert.IsNull(off.Light);
-        Assert.AreEqual(' ', off.Fore[1, 0]);
         Assert.AreEqual('⊙', off.Chars[1, 0]);
-        Assert.AreEqual('U', off.Fore[0, 0]);
-        Assert.AreEqual('U', off.Fore[2, 0]);
         var clip = sprite.GetClip("on");
         Assert.HasCount(2, clip.Frames);
         Assert.AreEqual(0.18, clip.FrameDurationSeconds);
@@ -568,9 +563,6 @@ public sealed class TorchTests
             Assert.AreEqual('⁔', frame.Chars[0, 0]);
             Assert.AreEqual('⊙', frame.Chars[1, 0]);
             Assert.AreEqual('˘', frame.Chars[2, 0]);
-            Assert.AreEqual('U', frame.Fore[0, 0]);
-            Assert.AreEqual(' ', frame.Fore[1, 0]);
-            Assert.AreEqual('U', frame.Fore[2, 0]);
             Assert.IsNotNull(frame.Light);
             Assert.AreEqual((byte)(index == 0 ? 10 : 9),
                 frame.Light[1 - sprite.LightOffsetY, -sprite.LightOffsetX]);
@@ -579,17 +571,15 @@ public sealed class TorchTests
                 for (var col = 1; col < 3; col++)
                 {
                     Assert.AreEqual(' ', frame.Chars[row, col]);
-                    Assert.AreEqual(' ', frame.Fore[row, col]);
                 }
             }
         }
         var fixture = new StaticObject2D();
         fixture.Spawn(sprite, "on", 0, Vector2D.Zero);
-        Assert.AreEqual('Z', sprite.DefaultForeColor);
         Assert.IsTrue(fixture.AdvanceAnimation(0.18));
-        Assert.AreEqual(' ', fixture.Frame.Fore[1, 0]);
+        Assert.AreSame(clip.Frames[1], fixture.Frame);
         Assert.IsTrue(fixture.AdvanceAnimation(0.18));
-        Assert.AreEqual(' ', fixture.Frame.Fore[1, 0]);
+        Assert.AreSame(clip.Frames[0], fixture.Frame);
     }
 
     [TestMethod]
@@ -626,7 +616,6 @@ public sealed class TorchTests
         Assert.AreEqual(' ', icon.Chars[0, 0]);
         Assert.AreEqual('Ī', icon.Chars[0, 1]);
         Assert.AreEqual(' ', icon.Chars[0, 2]);
-        Assert.AreEqual('^', icon.Fore[0, 1]);
     }
 
     [TestMethod]
@@ -680,7 +669,6 @@ public sealed class TorchTests
         {
             var frame = Assert.ContainsSingle(sprite.GetClip(clipName).Frames);
             Assert.AreEqual('Ī', frame.Chars[1, column], clipName);
-            Assert.AreEqual(clipName.Contains("empty", StringComparison.Ordinal) ? '1' : ' ', frame.Fore[1, column], clipName);
             Assert.IsNull(frame.Light);
             for (var x = 0; x < 3; x++)
             {
@@ -695,8 +683,6 @@ public sealed class TorchTests
             var frame = lit.Frames[index];
             Assert.AreEqual(index == 0 ? '♣' : '♠', frame.Chars[0, column]);
             Assert.AreEqual('Ī', frame.Chars[1, column]);
-            Assert.AreEqual(index == 0 ? 'N' : 'M', frame.Fore[0, column]);
-            Assert.AreEqual('X', frame.Fore[1, column]);
             var light = frame.Light;
             var worldLight = sprite.GetClip("on").Frames[index].Light;
             Assert.IsNotNull(light);

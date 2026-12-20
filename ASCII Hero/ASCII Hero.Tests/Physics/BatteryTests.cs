@@ -28,12 +28,10 @@ public sealed class BatteryTests
         Assert.AreEqual("Battery", battery.SupplyType);
         Assert.AreEqual(240, battery.SupplyAmount);
         Assert.AreEqual('‼', battery.Frame.Chars[0, 0]);
-        Assert.AreEqual('M', battery.Sprite.DefaultForeColor);
-        Assert.AreEqual('Z', battery.Sprite.DefaultBackColor);
         var glyph = Assert.ContainsSingle(new WorldRenderer { CellWidthPixels = 1, CellHeightPixels = 1 }
             .BuildFrame(world, new Camera(), 124, 25).Where(g => g.Character == '‼' && g.PixelX == 92 && g.PixelY == 6));
-        Assert.AreEqual(world.Palette.TryGetColor('M'), glyph.ForeColor);
-        Assert.AreEqual(world.Palette.TryGetColor('Z'), glyph.BackColor);
+        Assert.AreEqual(world.Palette.TryGetColor(battery.Sprite.DefaultForeColor!.Value), glyph.ForeColor);
+        Assert.AreEqual(world.Palette.TryGetColor(battery.Sprite.DefaultBackColor!.Value), glyph.BackColor);
 
         world.DrainPendingSounds();
         InteractionHandler.OnCollected(world, world.Player, battery);

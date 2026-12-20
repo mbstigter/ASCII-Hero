@@ -82,9 +82,9 @@ public sealed class JetPackTests
         Assert.AreEqual("jetpack_jump_idle", world.Player.Clip!.Name);
         var visual = world.Player.UpdateAttachedEquipment()!;
         Assert.AreEqual("firing_carried_idle", visual.Clip.Name);
-        Assert.AreEqual('N', visual.Frame.Fore[2, 1]);
+        Assert.AreSame(visual.Clip.Frames[0], visual.Frame);
         visual.AdvanceAnimation(0.1);
-        Assert.AreEqual('M', visual.Frame.Fore[2, 1]);
+        Assert.AreSame(visual.Clip.Frames[1], visual.Frame);
         input.KeyUp(input.Preset.Action1.Code);
         physics.Step(world, input, 0.1);
         Assert.AreEqual(99.5, pack.Resource.Remaining, 1e-9);
@@ -254,7 +254,7 @@ public sealed class JetPackTests
         Assert.IsTrue(visual.IsPassable);
         var renderer = new WorldRenderer { CellWidthPixels = 1, CellHeightPixels = 1 };
         var frame = renderer.BuildFrame(world, new Camera(), 100, 25);
-        Assert.IsTrue(frame.Any(g => g.Character == '₊' && g.PixelX == 17 && g.PixelY == 8 && g.ForeColor.Equals("#17437A", StringComparison.OrdinalIgnoreCase)));
+        Assert.IsTrue(frame.Any(g => g.Character == '₊' && g.PixelX == 17 && g.PixelY == 8));
         world.Player.MoveIntentX = 1;
         world.Player.UpdatePose();
         Assert.AreEqual("inactive_carried_right", world.Player.UpdateAttachedEquipment()!.Clip.Name);

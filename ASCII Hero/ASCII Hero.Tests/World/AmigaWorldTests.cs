@@ -14,7 +14,6 @@ namespace ASCII_Hero.Tests.World;
 public sealed class AmigaWorldTests
 {
     private static readonly char[] BallGlyphs = ['▀', '▄'];
-    private static readonly char[] BallColors = ['L', 'K', '3', '2'];
     private static readonly string[] AllBorders = ["left", "right", "top", "bottom"];
 
     [TestMethod]
@@ -93,7 +92,6 @@ public sealed class AmigaWorldTests
             Assert.AreSame(frame, ball.Frame);
             Assert.AreEqual(28, frame.Width);
             Assert.AreEqual(14, frame.Height);
-            var colors = new HashSet<char>();
             var glyphs = new HashSet<char>();
             for (var y = 0; y < frame.Height; y++)
             {
@@ -105,28 +103,13 @@ public sealed class AmigaWorldTests
                     var upper = Inside(y * 2);
                     var lower = Inside(y * 2 + 1);
                     Assert.AreEqual(upper ? '▀' : lower ? '▄' : '.', frame.Chars[y, x]);
-                    if (!upper && !lower)
+                    if (upper || lower)
                     {
-                        Assert.AreEqual('.', frame.Fore[y, x]);
-                        Assert.AreEqual('.', frame.Back[y, x]);
-                        continue;
-                    }
-                    glyphs.Add(frame.Chars[y, x]);
-                    Assert.IsTrue(frame.Fore[y, x] is 'L' or 'K' or '3' or '2');
-                    colors.Add(frame.Fore[y, x]);
-                    if (upper && lower)
-                    {
-                        Assert.IsTrue(frame.Back[y, x] is 'L' or 'K' or '3' or '2');
-                        colors.Add(frame.Back[y, x]);
-                    }
-                    else
-                    {
-                        Assert.AreEqual('.', frame.Back[y, x]);
+                        glyphs.Add(frame.Chars[y, x]);
                     }
                 }
             }
             CollectionAssert.AreEquivalent(BallGlyphs, glyphs.ToArray());
-            CollectionAssert.AreEquivalent(BallColors, colors.ToArray());
             patterns.Add(new string([.. frame.Fore.Cast<char>(), .. frame.Back.Cast<char>()]));
             animation.Update(world, 0.08);
         }

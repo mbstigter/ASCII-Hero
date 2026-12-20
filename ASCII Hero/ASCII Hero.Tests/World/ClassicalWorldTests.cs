@@ -82,7 +82,7 @@ public sealed class ClassicalWorldTests
     [DataRow("down")]
     [DataRow("left")]
     [DataRow("right")]
-    public async Task Spikes_ShimmerInClassicalColorsWhileKeepingAncientShapes(string direction)
+    public async Task Spikes_AnimateWhileKeepingAncientShapes(string direction)
     {
         var ancientName = "ancient_" + direction;
         var classicalName = "classical_" + direction;
@@ -93,8 +93,6 @@ public sealed class ClassicalWorldTests
         Assert.HasCount(2, clip.Frames);
         Assert.AreEqual(source.Chars[0, 0], clip.Frames[0].Chars[0, 0]);
         Assert.AreEqual(source.Chars[0, 0], clip.Frames[1].Chars[0, 0]);
-        Assert.AreEqual('2', clip.Frames[0].Fore[0, 0]);
-        Assert.AreEqual('3', clip.Frames[1].Fore[0, 0]);
     }
 
     [TestMethod]

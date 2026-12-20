@@ -121,8 +121,7 @@ public sealed class TimedHazardTests
             Assert.AreEqual(reference.Width, frame.Width);
             Assert.AreEqual(reference.Height, frame.Height);
             Assert.AreEqual(reference.Chars[0, 0], frame.Chars[0, 0]);
-            Assert.AreEqual(index % 2 == 0 ? 'T' : 'U', frame.Fore[0, 0]);
-            Assert.AreEqual(sprite.EmptyChar, frame.Back[0, 0]);
+            Assert.AreSame(clip.Frames[index % clip.Frames.Count], frame);
             Assert.AreEqual("Steel", hazard.MaterialName);
             Assert.IsTrue(hazard.IsHarmful);
             CollectionAssert.AreEqual(originalRects, hazard.CollisionRects.ToArray());

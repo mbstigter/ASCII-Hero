@@ -21,8 +21,8 @@ interface_name = interface['defaults']['foreground'].lower()
 fallback = interface[interface_name][interface_name + 'normal']
 categories = [
 	('Player', ['Player']),
-	('Creatures', ['Snake', 'Bird/Cardinal', 'Bird/Lovebird', 'Bird/Silvereye',
-		'Fish/Bluetang', 'Fish/Emerald', 'Fish/Goldfish', 'Fish/Piranha',
+	('Creatures', ['Snake', 'Scorpion', 'Bird/Cardinal', 'Bird/Lovebird', 'Bird/Raven', 'Bird/Silvereye',
+		'Fish/Bluetang', 'Fish/Emerald', 'Fish/Goldfish', 'Fish/Piranha', 'Fish/Shark',
 		'Insect/BlackAnt', 'Insect/FireAnt', 'Insect/Killerbee']),
 	('Plants & foliage', ['Plant', 'Flower', 'Grass', 'WallPlant', 'Tree']),
 	('Traps & weapons', ['Spike', 'Chainsaw', 'Laser']),

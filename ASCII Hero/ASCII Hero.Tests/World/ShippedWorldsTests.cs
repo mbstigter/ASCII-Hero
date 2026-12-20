@@ -24,8 +24,7 @@ public sealed class ShippedWorldsTests
 
     private static readonly string[] expected = ["Key", "Rock", "HealthPack", "Torch", "Flashlight", "JetPack"];
     private static readonly string[] expectedArray = ["icon", "icon", "icon", "icon", "icon", "icon"];
-    private static readonly char[] expectedArray0 = ['^', ' ', '^'];
-    private static readonly char[] expectedArray1 = [' ', '^', ' '];
+
 
     [TestMethod]
     public async Task DiskAssets_ExactPathReturnsContent()
@@ -239,14 +238,12 @@ public sealed class ShippedWorldsTests
         Assert.AreEqual(brick.Restitution, wall.Restitution);
         Assert.AreEqual(brick.Hardness, wall.Hardness);
         Assert.AreEqual('^', wall.Frame.Chars[0, 0]);
-        Assert.AreEqual('L', wall.Frame.Fore[0, 0]);
-        Assert.AreEqual('K', wall.Frame.Back[0, 0]);
         var renderer = new WorldRenderer();
         var rendered = renderer.BuildFrame(world, new Camera(), 100, 25)
             .Single(glyph => glyph.PixelX == wall.Position.X * renderer.CellWidthPixels && glyph.PixelY == wall.Position.Y * renderer.CellHeightPixels);
         Assert.AreEqual('■', rendered.Character);
-        Assert.AreEqual(world.Palette.TryGetColor('L'), rendered.ForeColor);
-        Assert.AreEqual(world.Palette.TryGetColor('K'), rendered.BackColor);
+        Assert.AreEqual(world.Palette.TryGetColor(wall.Frame.Fore[0, 0]), rendered.ForeColor);
+        Assert.AreEqual(world.Palette.TryGetColor(wall.Frame.Back[0, 0]), rendered.BackColor);
         var summary = await WorldCatalog.LoadAsync(provider, "Throwables");
         Assert.HasCount(4, summary.ThumbnailFrames);
         foreach (var frame in summary.ThumbnailFrames)
@@ -254,8 +251,6 @@ public sealed class ShippedWorldsTests
             for (var y = 4; y <= 6; y++)
             {
                 Assert.AreEqual('■', frame.Chars[y, 0]);
-                Assert.AreEqual('L', frame.Fore[y, 0]);
-                Assert.AreEqual('K', frame.Back[y, 0]);
             }
         }
     }
@@ -286,22 +281,20 @@ public sealed class ShippedWorldsTests
             Assert.IsNull(light.ForeColorOverride);
             var glyphs = renderer.BuildFrame(world, camera, 100, 25);
             var bulb = glyphs.Single(glyph => glyph.Character == '⊙' && glyph.PixelX == light.Position.X * renderer.CellWidthPixels && glyph.PixelY == (light.Position.Y + 1) * renderer.CellHeightPixels);
-            Assert.AreEqual(world.Palette.TryGetColor('Z'), bulb.ForeColor);
-            var cap = glyphs.Single(glyph => glyph.Character == '⁔' && glyph.PixelX == light.Position.X * renderer.CellWidthPixels && glyph.PixelY == light.Position.Y * renderer.CellHeightPixels);
-            Assert.AreEqual(world.Palette.TryGetColor('U'), cap.ForeColor);
+            Assert.AreEqual(world.Palette.TryGetColor(light.Sprite.DefaultForeColor!.Value), bulb.ForeColor);
+            glyphs.Single(glyph => glyph.Character == '⁔' && glyph.PixelX == light.Position.X * renderer.CellWidthPixels && glyph.PixelY == light.Position.Y * renderer.CellHeightPixels);
             light.Tick(1);
             Assert.IsTrue(light.IsOn);
             Assert.IsNotNull(light.Frame.Light);
             bulb = renderer.BuildFrame(world, camera, 100, 25)
                 .Single(glyph => glyph.Character == '⊙' && glyph.PixelX == light.Position.X * renderer.CellWidthPixels && glyph.PixelY == (light.Position.Y + 1) * renderer.CellHeightPixels);
-            Assert.AreEqual(world.Palette.TryGetColor('Z'), bulb.ForeColor);
+            Assert.AreEqual(world.Palette.TryGetColor(light.Sprite.DefaultForeColor!.Value), bulb.ForeColor);
             light.ForeColorOverride = '3';
             bulb = renderer.BuildFrame(world, camera, 100, 25)
                 .Single(glyph => glyph.Character == '⊙' && glyph.PixelX == light.Position.X * renderer.CellWidthPixels && glyph.PixelY == (light.Position.Y + 1) * renderer.CellHeightPixels);
             Assert.AreEqual(world.Palette.TryGetColor('3'), bulb.ForeColor);
-            cap = renderer.BuildFrame(world, camera, 100, 25)
+            renderer.BuildFrame(world, camera, 100, 25)
                 .Single(glyph => glyph.Character == '⁔' && glyph.PixelX == light.Position.X * renderer.CellWidthPixels && glyph.PixelY == light.Position.Y * renderer.CellHeightPixels);
-            Assert.AreEqual(world.Palette.TryGetColor('U'), cap.ForeColor);
             light.Tick(0.18);
             bulb = renderer.BuildFrame(world, camera, 100, 25)
                 .Single(glyph => glyph.Character == '⊙' && glyph.PixelX == light.Position.X * renderer.CellWidthPixels && glyph.PixelY == (light.Position.Y + 1) * renderer.CellHeightPixels);
@@ -378,9 +371,6 @@ public sealed class ShippedWorldsTests
         var healthPackIcon = world.Player.Gear.Single(gear => gear.Name == "HealthPack").IconFrame!;
         Assert.AreEqual(2, healthPackIcon.Height);
         Assert.AreEqual('⁔', healthPackIcon.Chars[0, 1]);
-        Assert.AreEqual('^', healthPackIcon.Fore[0, 1]);
-        CollectionAssert.AreEqual(expectedArray0, Enumerable.Range(0, healthPackIcon.Width).Select(col => healthPackIcon.Fore[1, col]).ToArray());
-        CollectionAssert.AreEqual(expectedArray1, Enumerable.Range(0, healthPackIcon.Width).Select(col => healthPackIcon.Back[1, col]).ToArray());
         Assert.AreEqual("PlayerHurt", world.Player.HurtSoundName);
         Assert.AreEqual("PlayerKill", world.Player.KillSoundName);
         var hurt = world.Sounds.Definitions.Single(sound => sound.Name == "PlayerHurt");

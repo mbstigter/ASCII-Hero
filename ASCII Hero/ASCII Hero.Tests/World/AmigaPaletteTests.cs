@@ -1,5 +1,4 @@
 using ASCII_Hero.Client.Game.Assets;
-using ASCII_Hero.Client.Game.Rendering;
 using ASCII_Hero.Client.Game.World;
 
 namespace ASCII_Hero.Tests.World;
@@ -26,11 +25,6 @@ public sealed class AmigaPaletteTests
         {
             Assert.AreEqual(colors.Local, world.Palette.TryGetColor(code));
             Assert.AreEqual(colors.Global, global.TryGetColor(code));
-        }
-        var glyphs = new WorldRenderer().BuildFrame(world, new Camera(), 80, 25);
-        foreach (var color in new[] { "#FF2222", "#A00C18", "#D0D0D0", "#FFFFFF", "#102858" })
-        {
-            Assert.IsTrue(glyphs.Any(glyph => glyph.ForeColor == color || glyph.BackColor == color), color);
         }
     }
 

@@ -435,7 +435,8 @@ architectural rules, and [Structure.md](Structure.md) describes the components a
   velocity, no forces.
 - **Dynamic hazards may pursue the player.** `Attacker` opts a patrolling hazard into pursuit.
   Centre-to-centre distance counts a vertical cell twice as much as a horizontal one; the larger
-  retreat range provides hysteresis. Chase supplies targets to the existing patrol motor; after
+  retreat range provides hysteresis. Chase aims the hazard's centre at the top-centre of the player's
+  head through the existing patrol motor, without changing detection distances. After
   retreat, normal patrol drives each axis back toward its range, respecting force caps and
   `PatrolStayOnPlatform`. Hazards do not pathfind or jump, and defeated hazards do not pursue.
 - **Player state is four counters: Lives, Health, Rings and Score.** Health is a 0-1 bar for the

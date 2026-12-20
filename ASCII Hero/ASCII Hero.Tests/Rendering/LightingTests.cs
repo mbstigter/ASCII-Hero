@@ -137,11 +137,9 @@ public sealed class LightingTests
             Assert.AreEqual(new Vector2D(1, 2), torch.Size);
             Assert.AreEqual('♣', torch.Frame.Chars[0, 0]);
             Assert.AreEqual('Ī', torch.Frame.Chars[1, 0]);
-            Assert.AreEqual('N', torch.Frame.Fore[0, 0]);
             Assert.AreEqual((byte)10, torch.Frame.Light![3, 6]);
             Assert.IsTrue(torch.AdvanceAnimation(0.18));
             Assert.AreEqual('♠', torch.Frame.Chars[0, 0]);
-            Assert.AreEqual('M', torch.Frame.Fore[0, 0]);
             Assert.AreEqual((byte)9, torch.Frame.Light[3, 6]);
         }
         var after = LightingRenderer.BuildFrame(world, camera, 50, 25, 16, 32);

@@ -1294,8 +1294,10 @@ player is farther away than `RetreatRange` (default `AttackRange * 1.25`), retur
 area, and can detect the player again while returning. Both ranges must be finite, `AttackRange`
 positive and `RetreatRange` greater than `AttackRange`. An attacker requires a patrol.
 
-Chasing may take it beyond its patrol bounds; `PatrolStayOnPlatform` still limits horizontal
-movement to the current support. Walkers pursue horizontally and fall normally; fliers use their
+Chase movement aims the hazard's centre at the top-centre of the player's head; detection and
+retreat still measure centre-to-centre distances. Chasing may take it beyond its patrol bounds;
+`PatrolStayOnPlatform` still limits horizontal movement to the current support.
+Walkers pursue horizontally and fall normally; fliers use their
 existing vertical speed and force settings to pursue vertically. The existing patrol speeds and
 forces also control pursuit and return. After retreat, normal patrol brings each axis back toward
 its route, so a flier can patrol horizontally while returning to its height. A blocked attacker keeps

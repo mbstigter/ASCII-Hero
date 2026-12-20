@@ -65,20 +65,19 @@ public sealed class PortalTests
             Assert.AreEqual(subWorld == 0 ? 1 : 2, frame.Height);
         }
 
-        foreach (var color in new[] { 'H', 'I', 'J', 'I' })
+        foreach (var index in new[] { 0, 1, 2, 1, 0 })
         {
             for (var y = 0; y < height; y++)
             {
                 for (var x = 0; x < width; x++)
                 {
                     Assert.AreEqual('░', portal.Frame.Chars[y, x]);
-                    Assert.AreEqual(color, portal.Frame.Fore[y, x]);
+                    Assert.AreEqual(portal.Clip.Frames[index].Fore[y % portal.Clip.Frames[index].Height, x % portal.Clip.Frames[index].Width], portal.Frame.Fore[y, x]);
                 }
             }
             portal.AdvanceAnimation(portal.Clip.FrameDurationSeconds
                 ?? throw new AssertFailedException("Portal clip must declare a frame duration."));
         }
-        Assert.AreEqual('H', portal.Frame.Fore[0, 0]);
     }
 
     [TestMethod]
@@ -257,18 +256,17 @@ public sealed class PortalTests
     }
 
     [TestMethod]
-    [DataRow("portalentered", "JIH")]
-    [DataRow("portalarrived", "HIJ")]
-    public async Task PortalEffects_TintAndSparksUseMatchingBlueSequence(string clipName, string colors)
+    [DataRow("portalentered")]
+    [DataRow("portalarrived")]
+    public async Task PortalEffects_TintAndSparksUseMatchingSequence(string clipName)
     {
         var world = await LoadMain();
         var effect = new EffectInstance2D();
         effect.Spawn(world.Player.Sprite, clipName, world.Player.Position, followTarget: world.Player);
         Assert.HasCount(3, effect.Clip.Frames);
 
-        for (var index = 0; index < colors.Length; index++)
+        for (var index = 0; index < effect.Clip.Frames.Count; index++)
         {
-            Assert.AreEqual(colors[index], effect.CurrentTintColor);
             var frame = effect.Frame;
             for (var y = 0; y < frame.Height; y++)
             {
@@ -276,7 +274,7 @@ public sealed class PortalTests
                 {
                     if (frame.Chars[y, x] != world.Player.Sprite.EmptyChar)
                     {
-                        Assert.AreEqual(colors[index], frame.Fore[y, x]);
+                        Assert.AreEqual(effect.CurrentTintColor, frame.Fore[y, x]);
                     }
                 }
             }

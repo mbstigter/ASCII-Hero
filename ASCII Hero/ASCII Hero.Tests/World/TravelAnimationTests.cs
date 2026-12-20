@@ -233,9 +233,9 @@ public sealed class TravelAnimationTests
     }
 
     [TestMethod]
-    [DataRow("horizontal", 0, 1)]
-    [DataRow("vertical", 1, 0)]
-    public async Task StationaryChain_ShinesWithoutConveyorMovement(string clipName, int secondRow, int secondColumn)
+    [DataRow("horizontal")]
+    [DataRow("vertical")]
+    public async Task StationaryChain_ShinesWithoutConveyorMovement(string clipName)
     {
         var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Chain", [clipName], worldName: null);
         var clip = sprite.GetClip(clipName);
@@ -246,11 +246,9 @@ public sealed class TravelAnimationTests
         Assert.IsNotNull(clip.FrameDurationSeconds);
         var frameDuration = clip.FrameDurationSeconds.Value;
         Assert.HasCount(2, clip.Frames);
-        Assert.AreEqual('U', chain.Frame.Fore[0, 0]);
-        Assert.AreEqual('V', chain.Frame.Fore[secondRow, secondColumn]);
+        Assert.AreSame(clip.Frames[0], chain.Frame);
         chain.AdvanceAnimation(frameDuration);
-        Assert.AreEqual('V', chain.Frame.Fore[0, 0]);
-        Assert.AreEqual('U', chain.Frame.Fore[secondRow, secondColumn]);
+        Assert.AreSame(clip.Frames[1], chain.Frame);
         chain.AdvanceAnimation(frameDuration);
         Assert.AreSame(clip.Frames[0], chain.Frame);
     }

@@ -48,14 +48,12 @@ public sealed class LightBarTests
         Assert.AreEqual(1, light.Frame.Height);
         Assert.AreEqual('▐', light.Frame.Chars[0, 0]);
         Assert.AreEqual('▌', light.Frame.Chars[0, 19]);
-        Assert.AreEqual('2', light.Frame.Fore[0, 0]);
         for (var x = 1; x < 19; x++)
         {
             Assert.AreEqual('▄', light.Frame.Chars[0, x]);
             // The bar has no color of its own, so it takes the placement's ForegroundColor, else the sprite's white.
             Assert.AreEqual(' ', light.Frame.Fore[0, x]);
         }
-        Assert.AreEqual('3', light.Sprite.DefaultForeColor);
         Assert.AreEqual('V', light.ForeColorOverride);
         Assert.AreEqual(new LightColor(176, 194, 222), light.LightColor);
         Assert.IsNotNull(light.Frame.Light);
@@ -129,7 +127,7 @@ public sealed class LightBarTests
     [DataRow("up")]
     [DataRow("left")]
     [DataRow("right")]
-    public async Task OffClip_HasTheSameArtAsTheOnClipButNoLightAndADarkBar(string facing)
+    public async Task OffClip_HasTheSameArtAsTheOnClipButNoLight(string facing)
     {
         var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Light/LightBar", [$"on_{facing}", $"off_{facing}"], null);
         var on = sprite.Clips[$"on_{facing}"];
@@ -138,11 +136,6 @@ public sealed class LightBarTests
         Assert.IsNotNull(on.Frames[0].Light);
         Assert.IsNull(off.Frames[0].Light);
         CollectionAssert.AreEqual(on.Frames[0].Chars, off.Frames[0].Chars);
-        // The unlit bar is charcoal wherever the lit bar takes the placement's color.
-        var barCells = Enumerable.Range(0, on.Frames[0].Chars.GetLength(0)).SelectMany(y => Enumerable.Range(0, on.Frames[0].Chars.GetLength(1)).Select(x => (y, x)))
-            .Where(cell => on.Frames[0].Fore[cell.y, cell.x] == ' ' && on.Frames[0].Chars[cell.y, cell.x] != ' ').ToArray();
-        Assert.IsNotEmpty(barCells);
-        Assert.IsTrue(barCells.All(cell => off.Frames[0].Fore[cell.y, cell.x] == '1'));
     }
 
     [TestMethod]

@@ -297,8 +297,9 @@ The live game state and the entity types that make it up.
     `IPatrolBody` (see below - a body configured with both axes patrols diagonally), and implements
     `IPosedBody` to face (and animate through) its sprite's directional clips (e.g.
     `move_left`/`move_right`). An optional attacker detects the player and chases outside its patrol
-    bounds; after the player escapes, the existing patrol motor brings each axis back toward its route.
-    `PhysicsSystem` updates pursuit before the motor computes forces; collisions and force caps remain
+    bounds, aiming its centre at the top-centre of the player's head while detection and retreat use
+    centre-to-centre distances. After the player escapes, the existing patrol motor brings each axis
+    back toward its route. `PhysicsSystem` updates pursuit before the motor computes forces; collisions and force caps remain
     in effect.
   - `Collectable2D` - an item whose `MotionMode` is Static by default, Dynamic (it falls and
     settles, can sleep) with an optional `Motion = Dynamic` placement key, or `Attached` while held

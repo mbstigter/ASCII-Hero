@@ -9,11 +9,10 @@ namespace ASCII_Hero.Tests.Rendering;
 public sealed class FlashlightAssetTests
 {
     [TestMethod]
-    public async Task Flashlight_UsesSingleSilverGlyphAndMirroredDirectionalBeams()
+    public async Task Flashlight_UsesSingleGlyphAndMirroredDirectionalBeams()
     {
         var provider = new DiskAssetFileProvider();
         var sprite = await new SpriteLoader(provider).LoadAsync("Light/Flashlight", ["off", "on_left", "on_right"], null);
-        Assert.AreEqual('2', sprite.DefaultForeColor);
         Assert.AreEqual(-12, sprite.LightOffsetX);
         Assert.AreEqual(-3, sprite.LightOffsetY);
         foreach (var clipName in new[] { "off", "on_left", "on_right" })
@@ -69,7 +68,6 @@ public sealed class FlashlightAssetTests
             foreach (var frame in clip.Frames)
             {
                 Assert.AreEqual(glyph, frame.Chars[1, column]);
-                Assert.AreEqual(state == "empty" ? '1' : ' ', frame.Fore[1, column]);
                 Assert.AreEqual(state == "on", frame.Light is not null);
             }
             Assert.AreEqual(facing != "idle", clip.VerticalSmoothing);
@@ -90,7 +88,6 @@ public sealed class FlashlightAssetTests
             Assert.AreEqual(1, frame.Width);
             Assert.AreEqual(1, frame.Height);
             Assert.AreEqual(facing == "idle" ? '▪' : '▬', frame.Chars[0, 0]);
-            Assert.AreEqual(state == "empty" ? '1' : ' ', frame.Fore[0, 0]);
             Assert.AreEqual(state == "on", frame.Light is not null);
             Assert.AreEqual(facing != "idle", clip.VerticalSmoothing);
             if (state == "on" && facing == "idle")

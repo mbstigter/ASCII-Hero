@@ -71,7 +71,7 @@ public sealed class IndustrialWorldTests
         var camera = new Camera();
         var bulb = renderer.BuildFrame(world, camera, 100, 25)
             .Single(glyph => glyph.Character == '⊙' && glyph.PixelX == lamp.Position.X * renderer.CellWidthPixels && glyph.PixelY == (lamp.Position.Y + 1) * renderer.CellHeightPixels);
-        Assert.AreEqual(world.Palette.TryGetColor('Z'), bulb.ForeColor);
+        Assert.AreEqual(world.Palette.TryGetColor(lamp.Sprite.DefaultForeColor!.Value), bulb.ForeColor);
         lamp.ForeColorOverride = '3';
         bulb = renderer.BuildFrame(world, camera, 100, 25)
             .Single(glyph => glyph.Character == '⊙' && glyph.PixelX == lamp.Position.X * renderer.CellWidthPixels && glyph.PixelY == (lamp.Position.Y + 1) * renderer.CellHeightPixels);

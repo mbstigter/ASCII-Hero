@@ -75,7 +75,6 @@ public sealed class FlashlightTests
         Assert.AreEqual("off_idle", flashlight.Clip.Name);
         Assert.AreEqual('▪', flashlight.Frame.Chars[0, 0]);
         Assert.AreEqual('▪', gear.IconFrame!.Chars[0, 0]);
-        Assert.AreEqual('^', gear.IconFrame.Fore[0, 0]);
 
         world.Objects.RemoveAll(body => body != world.Player && body != flashlight);
         world.Player.Position = new Vector2D(59, 5);

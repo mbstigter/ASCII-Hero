@@ -35,7 +35,8 @@ public class DynamicHazard2D : DynamicObject2D, IHazardBody, IEffectTrigger, IKi
         var dx = player.Position.X + player.Size.X / 2 - Position.X - Size.X / 2;
         var dy = player.Position.Y + player.Size.Y / 2 - Position.Y - Size.Y / 2;
         var distance = Math.Sqrt(dx * dx + 4 * dy * dy);
-        _playerTarget = new Vector2D(Position.X + dx, Position.Y + dy);
+        // Aim this body's centre at the top of the player's head; detection remains centre-to-centre.
+        _playerTarget = new Vector2D(Position.X + dx, player.Position.Y - Size.Y / 2);
         _isChasing = _isChasing ? distance <= RetreatRange : distance <= AttackRange;
     }
 
