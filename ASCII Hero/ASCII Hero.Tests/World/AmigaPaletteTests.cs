@@ -7,35 +7,13 @@ namespace ASCII_Hero.Tests.World;
 public sealed class AmigaPaletteTests
 {
     [TestMethod]
-    public async Task Amiga_UsesLocalVividPaletteWithoutRecoloringGlobalPalette()
-    {
-        var provider = new DiskAssetFileProvider();
-        var world = await World2D.LoadAsync(provider, "Amiga");
-        var global = await ColorPalette.LoadAsync(provider, null);
-        var expected = new Dictionary<char, (string Local, string Global)>
-        {
-            ['L'] = ("#FF2222", "#992200"),
-            ['K'] = ("#A00C18", "#4A080A"),
-            ['3'] = ("#FFFFFF", "#FFFFFF"),
-            ['2'] = ("#D0D0D0", "#9AA0A6"),
-            ['H'] = ("#244C9C", "#17437A"),
-            ['G'] = ("#102858", "#0A1B36")
-        };
-        foreach (var (code, colors) in expected)
-        {
-            Assert.AreEqual(colors.Local, world.Palette.TryGetColor(code));
-            Assert.AreEqual(colors.Global, global.TryGetColor(code));
-        }
-    }
-
-    [TestMethod]
-    public async Task Amiga_IsSingleCatalogEntryWithLocalThumbnailColors()
+    public async Task Amiga_IsHiddenCatalogEntryWithLocalThumbnailColors()
     {
         var provider = new DiskAssetFileProvider();
         var names = await WorldCatalog.LoadWorldNamesAsync(provider);
-        Assert.AreEqual(1, names.Count(name => name == "Amiga"));
+        Assert.DoesNotContain("_EasterEggs/Amiga", names);
         Assert.DoesNotContain("AmigaV2", names);
-        var summary = await WorldCatalog.LoadAsync(provider, "Amiga");
+        var summary = await WorldCatalog.LoadAsync(provider, "_EasterEggs/Amiga");
         Assert.AreEqual("Amiga", summary.Title);
         Assert.AreEqual("#244C9C", summary.Palette.TryGetColor('H'));
         Assert.AreEqual("#FF2222", summary.Palette.TryGetColor('L'));

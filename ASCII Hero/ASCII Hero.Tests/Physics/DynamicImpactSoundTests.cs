@@ -11,7 +11,7 @@ public sealed class DynamicImpactSoundTests
 
     private static async Task<(World2D World, DynamicObject2D Ball)> LoadAsync()
     {
-        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "Breakout");
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "_EasterEggs/Breakout");
         var ball = world.Objects.OfType<DynamicObject2D>().Single(body => body.Sprite.Name == "Rock");
         Assert.AreEqual("ThrowableHit", ball.HitSoundName);
         world.DrainPendingSounds();

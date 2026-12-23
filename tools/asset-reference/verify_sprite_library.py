@@ -242,7 +242,7 @@ with sync_playwright() as p:
 	assert page.locator('#summary').inner_text() == f'{len(assets)} sprites / {len(variants)} previews'
 	assert page.evaluate('document.fonts.check("16px SpriteVGA")')
 	assert not any('_carried_' in v['clip'] or v['clip'] == 'icon' for v in variants)
-	assert {'Plants & foliage', 'Traps & weapons', 'Switches, gates, devices', 'Building blocks'} <= set(categories)
+	assert {'Flora', 'Traps & weapons', 'Switches, gates, devices', 'Building blocks'} <= set(categories)
 	for asset in ['Vine', 'Pipe']:
 		assert next(row for row in rows if row['asset'] == asset)['category'] == 'Climbables & movables'
 	climbables = [row['asset'] for row in rows if row['category'] == 'Climbables & movables']
@@ -280,8 +280,63 @@ with sync_playwright() as p:
 		for variant in next(row for row in rows if row['asset'] == asset)['variants']:
 			assert page.get_by_role('img', name=asset + ' / ' + variant['clip'], exact=True).is_hidden()
 	page.locator('#search').fill('')
-	plants = [row['asset'] for row in rows if row['category'] == 'Plants & foliage']
+	plants = [row['asset'] for row in rows if row['category'] == 'Flora']
 	assert plants.index('Flower') == plants.index('Plant') + 1
+	assert 'WallPlant' not in assets
+	foliage = next(row for row in rows if row['asset'] == 'Foliage')
+	assert foliage['category'] == 'Flora'
+	assert {v['clip'] for v in foliage['variants']} == {
+		orientation + '_' + color for orientation in ('floor', 'hanging', 'leftwall', 'rightwall')
+		for color in ('brown', 'green')}
+	for variant in foliage['variants']:
+		dimensions = (2, 8) if 'wall_' in variant['clip'] else (16, 2)
+		assert all((frame['width'], frame['height']) == dimensions for frame in variant['frames'])
+		assert page.get_by_role('img', name='Foliage / ' + variant['clip'], exact=True).is_visible()
+	grass = next(row for row in rows if row['asset'] == 'Grass')
+	assert {v['clip'] for v in grass['variants']} == {
+		orientation + '_' + color for orientation in ('floor', 'hanging', 'leftwall', 'rightwall')
+		for color in ('brown', 'green', 'toxic')}
+	for variant in grass['variants']:
+		if variant['clip'].startswith(('leftwall_', 'rightwall_')):
+			assert all((frame['width'], frame['height']) == (4, 8) for frame in variant['frames'])
+			assert page.get_by_role('img', name='Grass / ' + variant['clip'], exact=True).is_visible()
+	platform = next(row for row in rows if row['asset'] == 'Platform')
+	assert platform['category'] == 'Building blocks'
+	assert [variant['clip'] for variant in platform['variants']] == ['industrial', 'classical', 'ancient']
+	palette = read_ini('ColorPalette.ini')['Colors']
+	materials = read_ini('MaterialLibrary.ini')
+	interface = read_ini('InterfaceColors.ini')
+	interface_color = interface['Defaults']['Foreground']
+	fallback = interface[interface_color][interface_color + 'Normal']
+	for variant in platform['variants']:
+		folder = sprite_folder / 'Platform'
+		prefix = 'Platform_' + variant['clip']
+		chars = read_frames(folder / (prefix + '_characters.txt'))[0]
+		fore = read_frames(folder / (prefix + '_foregroundcolors.txt'))[0]
+		back = read_frames(folder / (prefix + '_backgroundcolors.txt'))[0]
+		material = materials[variant['material']]
+		frame = variant['frames'][0]
+		assert (frame['width'], frame['height']) == (7, len(chars))
+		positions = [0, 1, 2, 3, 1, 2, 4]
+		expected = []
+		for x, source in enumerate(positions):
+			for y, line in enumerate(chars):
+				glyph = line.ljust(5)[source]
+				if glyph == '.':
+					continue
+				if glyph == '^':
+					glyph = material['Character']
+				fore_code = fore[y].ljust(5)[source]
+				back_code = back[y].ljust(5)[source]
+				fg = palette.get(fore_code, palette.get(material.get('ForegroundColor'), fallback))
+				bg = palette.get(back_code)
+				expected.append([x, y, glyph, fg, bg])
+		assert frame['cells'] == expected
+		half_block_color = palette[{'industrial': 'K', 'classical': '3', 'ancient': 'Z'}[variant['clip']]]
+		half_blocks = [cell for cell in frame['cells'] if cell[2] in '▐▌▀▄']
+		assert len(half_blocks) == 7
+		assert all(fore == half_block_color and back is None for x, y, glyph, fore, back in half_blocks)
+		assert page.get_by_role('img', name='Platform / ' + variant['clip'], exact=True).is_visible()
 	spike = next(row for row in rows if row['asset'] == 'Spike')
 	for variant in spike['variants']:
 		direction = variant['clip'].split('_')[-1]

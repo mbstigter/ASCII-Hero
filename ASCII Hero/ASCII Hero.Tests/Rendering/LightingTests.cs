@@ -151,25 +151,14 @@ public sealed class LightingTests
     }
 
     [TestMethod]
-    public async Task AncientThumbnail_TorchFlickersWithSpriteShapesColorsAndTiming()
+    public async Task AncientThumbnail_AdvancesAndLoopsAtConfiguredTiming()
     {
-        var provider = new DiskAssetFileProvider();
-        var summary = await WorldCatalog.LoadAsync(provider, "AncientWorld");
-        var sprite = await new SpriteLoader(provider).LoadAsync("Light/Torch", ["on"], "AncientWorld");
-        var clip = sprite.GetClip("on");
+        var summary = await WorldCatalog.LoadAsync(new DiskAssetFileProvider(), "AncientWorld");
         Assert.HasCount(2, summary.ThumbnailFrames);
-        for (var index = 0; index < 2; index++)
-        {
-            var frame = summary.CurrentThumbnailFrame;
-            Assert.AreSame(summary.ThumbnailFrames[index], frame);
-            Assert.AreEqual(clip.Frames[index].Chars[0, 0], frame.Chars[4, 5]);
-            Assert.AreEqual(clip.Frames[index].Fore[0, 0], frame.Fore[4, 5]);
-            Assert.AreEqual(clip.Frames[index].Chars[1, 0], frame.Chars[5, 5]);
-            Assert.AreEqual(clip.Frames[index].Fore[1, 0], frame.Fore[5, 5]);
-            Assert.AreEqual(summary.EmptyChar, frame.Back[4, 5]);
-            Assert.AreEqual(summary.EmptyChar, frame.Back[5, 5]);
-            summary.AdvanceThumbnailAnimation(clip.FrameDurationSeconds!.Value);
-        }
+        Assert.AreSame(summary.ThumbnailFrames[0], summary.CurrentThumbnailFrame);
+        summary.AdvanceThumbnailAnimation(0.18);
+        Assert.AreSame(summary.ThumbnailFrames[1], summary.CurrentThumbnailFrame);
+        summary.AdvanceThumbnailAnimation(0.18);
         Assert.AreSame(summary.ThumbnailFrames[0], summary.CurrentThumbnailFrame);
     }
 

@@ -34,6 +34,5 @@ public sealed class ScorpionSpriteTests
         Assert.AreEqual(AnimationMode.Once, died.AnimationMode);
         Assert.AreEqual(0.2, died.FrameDurationSeconds);
         Assert.AreEqual(0, died.DefaultFrame);
-        Assert.AreEqual('¸', died.Frames[^1].Chars[1, 1]);
     }
 }

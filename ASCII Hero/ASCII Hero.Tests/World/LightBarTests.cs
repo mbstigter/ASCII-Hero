@@ -127,27 +127,16 @@ public sealed class LightBarTests
     [DataRow("up")]
     [DataRow("left")]
     [DataRow("right")]
-    public async Task OffClip_HasTheSameArtAsTheOnClipButNoLight(string facing)
+    public async Task EveryFacing_SmoothsItsGlowVertically(string facing)
     {
         var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Light/LightBar", [$"on_{facing}", $"off_{facing}"], null);
         var on = sprite.Clips[$"on_{facing}"];
         var off = sprite.Clips[$"off_{facing}"];
+        Assert.IsTrue(on.VerticalSmoothing);
+        Assert.IsTrue(off.VerticalSmoothing);
         Assert.AreEqual(on.TileAxis, off.TileAxis);
         Assert.IsNotNull(on.Frames[0].Light);
         Assert.IsNull(off.Frames[0].Light);
-        CollectionAssert.AreEqual(on.Frames[0].Chars, off.Frames[0].Chars);
-    }
-
-    [TestMethod]
-    [DataRow("down")]
-    [DataRow("up")]
-    [DataRow("left")]
-    [DataRow("right")]
-    public async Task EveryFacing_SmoothsItsGlowVertically(string facing)
-    {
-        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Light/LightBar", [$"on_{facing}", $"off_{facing}"], null);
-        Assert.IsTrue(sprite.Clips[$"on_{facing}"].VerticalSmoothing);
-        Assert.IsTrue(sprite.Clips[$"off_{facing}"].VerticalSmoothing);
     }
 
     [TestMethod]

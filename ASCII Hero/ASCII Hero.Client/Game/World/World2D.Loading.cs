@@ -82,17 +82,18 @@ public partial class World2D
 
         var world = new World2D { WorldName = worldName, SubWorld = subWorld };
         var worldFolder = $"{AssetPathResolver.WorldsRoot}/{worldName}";
+        var worldStem = AssetPathResolver.GetFileStem(worldName);
 
         // A sub-world is only its own object grid and definitions; settings, palette, materials,
         // sounds and sprites come from the main world's folder, and it has no art layers.
         var displayName = subWorld == 0 ? worldName : $"{worldName}-{subWorld}";
         var objectsPath = subWorld == 0
-            ? $"{worldFolder}/{worldName}_objects"
-            : $"{worldFolder}/{subWorld}/{worldName}_{subWorld}_objects";
+            ? $"{worldFolder}/{worldStem}_objects"
+            : $"{worldFolder}/{subWorld}/{worldStem}_{subWorld}_objects";
         Task<string?> ReadArtLayerAsync(string fileSuffix) =>
-            subWorld == 0 ? fileProvider.TryReadTextAsync($"{worldFolder}/{worldName}_{fileSuffix}") : Task.FromResult<string?>(null);
+            subWorld == 0 ? fileProvider.TryReadTextAsync($"{worldFolder}/{worldStem}_{fileSuffix}") : Task.FromResult<string?>(null);
 
-        var settingsContent = await fileProvider.TryReadTextAsync($"{worldFolder}/{worldName}_settings.ini");
+        var settingsContent = await fileProvider.TryReadTextAsync($"{worldFolder}/{worldStem}_settings.ini");
         var settings = IniDocument.Parse(settingsContent ?? string.Empty);
         var emptyChar = IniValueParser.ParseEmptyChar(settings.TryGetValue("Layout", "EmptyChar"));
         world.EmptyChar = emptyChar;
@@ -234,7 +235,7 @@ public partial class World2D
             var parallaxFiles = new Dictionary<string, ParallaxFiles>(StringComparer.OrdinalIgnoreCase);
             foreach (var clip in ParallaxClips)
             {
-                var filePrefix = clip == "Default" ? $"{worldName}_parallax" : $"{worldName}_parallax_{clip.ToLowerInvariant()}";
+                var filePrefix = clip == "Default" ? $"{worldStem}_parallax" : $"{worldStem}_parallax_{clip.ToLowerInvariant()}";
                 parallaxFiles[clip] = new ParallaxFiles(
                     filePrefix,
                     Chars: await fileProvider.TryReadTextAsync($"{worldFolder}/{filePrefix}_characters.txt"),
@@ -1542,8 +1543,8 @@ public partial class World2D
             if (hasSettings || (files["Default"].Fore ?? files["Default"].Back) is not null)
             {
                 throw new FormatException(
-                    $"World '{worldName}' has parallax settings or color files but no parallax characters file: add {worldName}_parallax_characters.txt, "
-                    + $"or day and night versions such as {worldName}_parallax_night_characters.txt.");
+                    $"World '{worldName}' has parallax settings or color files but no parallax characters file: add {files["Default"].FilePrefix}_characters.txt, "
+                    + $"or day and night versions such as {files["Night"].FilePrefix}_characters.txt.");
             }
             return null;
         }

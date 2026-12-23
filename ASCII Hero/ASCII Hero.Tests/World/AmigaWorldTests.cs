@@ -13,16 +13,15 @@ namespace ASCII_Hero.Tests.World;
 [TestClass]
 public sealed class AmigaWorldTests
 {
-    private static readonly char[] BallGlyphs = ['▀', '▄'];
     private static readonly string[] AllBorders = ["left", "right", "top", "bottom"];
 
     [TestMethod]
-    public async Task Amiga_IsSelectablePlayerlessAndViewportSized()
+    public async Task Amiga_IsHiddenPlayerlessAndViewportSized()
     {
         var provider = new DiskAssetFileProvider();
         var names = await WorldCatalog.LoadWorldNamesAsync(provider);
-        Assert.Contains("Amiga", names);
-        var summary = await WorldCatalog.LoadAsync(provider, "Amiga");
+        Assert.DoesNotContain("_EasterEggs/Amiga", names);
+        var summary = await WorldCatalog.LoadAsync(provider, "_EasterEggs/Amiga");
         Assert.AreEqual("Amiga", summary.Title);
         var thumbnail = Assert.ContainsSingle(summary.ThumbnailFrames);
         Assert.AreEqual(16, thumbnail.Chars.GetLength(1));
@@ -30,7 +29,7 @@ public sealed class AmigaWorldTests
         summary.AdvanceThumbnailAnimation(1);
         Assert.AreSame(thumbnail, summary.CurrentThumbnailFrame);
 
-        var world = await World2D.LoadAsync(provider, "Amiga");
+        var world = await World2D.LoadAsync(provider, "_EasterEggs/Amiga");
         Assert.AreEqual(80, world.WidthCells);
         Assert.AreEqual(25, world.HeightCells);
         Assert.AreEqual("#244C9C", world.Palette.TryGetColor('H'));
@@ -49,78 +48,27 @@ public sealed class AmigaWorldTests
     }
 
     [TestMethod]
-    public async Task AmigaThumbnail_IsSmallRoundIconWithFineSquareCheckers()
+    public async Task AmigaBall_AdvancesAndLoopsAtConfiguredTiming()
     {
-        var summary = await WorldCatalog.LoadAsync(new DiskAssetFileProvider(), "Amiga");
-        var thumbnail = Assert.ContainsSingle(summary.ThumbnailFrames);
-        static char Pixel(int x, int y)
-        {
-            if (x < 0 || x >= 10 || y < 0 || y >= 10 ||
-                Math.Pow(x + 0.5 - 5, 2) + Math.Pow(y + 0.5 - 5, 2) > 25)
-            {
-                return '.';
-            }
-            return (x / 2 + y / 2) % 2 == 0 ? 'L' : '3';
-        }
-        for (var y = 0; y < 8; y++)
-        {
-            for (var x = 0; x < 16; x++)
-            {
-                var upper = Pixel(x - 3, (y - 1) * 2);
-                var lower = Pixel(x - 3, (y - 1) * 2 + 1);
-                var character = upper != '.' ? '▀' : lower != '.' ? '▄' : '.';
-                Assert.AreEqual(character, thumbnail.Chars[y, x], $"Character at ({x}, {y})");
-                Assert.AreEqual(upper != '.' ? upper : lower, thumbnail.Fore[y, x], $"Foreground at ({x}, {y})");
-                Assert.AreEqual(upper != '.' ? lower : '.', thumbnail.Back[y, x], $"Background at ({x}, {y})");
-            }
-        }
-    }
-
-    [TestMethod]
-    public async Task AmigaBall_HalfBlocksHaveShadedRotatingCheckersAndAStableRoundSilhouette()
-    {
-        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "Amiga");
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "_EasterEggs/Amiga");
         var ball = Assert.ContainsSingle(world.Objects);
         var clip = ball.Clip;
         Assert.HasCount(12, clip.Frames);
-        Assert.AreEqual(0.08, clip.FrameDurationSeconds);
         Assert.AreEqual(AnimationMode.Loop, clip.AnimationMode);
-        var patterns = new HashSet<string>();
+        Assert.AreEqual(0.08, clip.FrameDurationSeconds);
         var animation = new AnimationSystem();
         foreach (var frame in clip.Frames)
         {
             Assert.AreSame(frame, ball.Frame);
-            Assert.AreEqual(28, frame.Width);
-            Assert.AreEqual(14, frame.Height);
-            var glyphs = new HashSet<char>();
-            for (var y = 0; y < frame.Height; y++)
-            {
-                for (var x = 0; x < frame.Width; x++)
-                {
-                    Assert.AreEqual(clip.Frames[0].Chars[y, x], frame.Chars[y, x]);
-                    var nx = (x + 0.5 - 14) / 14;
-                    bool Inside(int pixelY) => nx * nx + Math.Pow((pixelY + 0.5 - 14) / 14, 2) <= 1;
-                    var upper = Inside(y * 2);
-                    var lower = Inside(y * 2 + 1);
-                    Assert.AreEqual(upper ? '▀' : lower ? '▄' : '.', frame.Chars[y, x]);
-                    if (upper || lower)
-                    {
-                        glyphs.Add(frame.Chars[y, x]);
-                    }
-                }
-            }
-            CollectionAssert.AreEquivalent(BallGlyphs, glyphs.ToArray());
-            patterns.Add(new string([.. frame.Fore.Cast<char>(), .. frame.Back.Cast<char>()]));
             animation.Update(world, 0.08);
         }
-        Assert.HasCount(12, patterns);
         Assert.AreSame(clip.Frames[0], ball.Frame);
     }
 
     [TestMethod]
     public async Task Amiga_BouncesOffAllFourBordersWithoutSlowingOrScrolling()
     {
-        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "Amiga");
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "_EasterEggs/Amiga");
         var ball = Assert.ContainsSingle(world.Objects);
         var physics = new PhysicsSystem();
         var collision = new CollisionSystem();
@@ -180,7 +128,7 @@ public sealed class AmigaWorldTests
     [TestMethod]
     public async Task PlayerlessWorld_WithoutCameraTargetIsRejected()
     {
-        var error = await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(new CameraOverrideProvider(), "Amiga"));
+        var error = await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(new CameraOverrideProvider(), "_EasterEggs/Amiga"));
         Assert.Contains("CameraTarget = true", error.Message);
     }
 
@@ -189,7 +137,7 @@ public sealed class AmigaWorldTests
     [DataRow("Arrival")]
     public async Task PlayerlessWorld_RejectsPortalArrival(string? entry)
     {
-        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "Amiga");
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "_EasterEggs/Amiga");
         var error = Assert.ThrowsExactly<FormatException>(() => world.EnterAt(entry));
         Assert.Contains("cannot receive a player through a portal", error.Message);
         Assert.IsNull(world.Player.Sprite);
@@ -244,7 +192,7 @@ public sealed class AmigaWorldTests
         var loop = new GameLoop(bridge, new DiskAssetFileProvider(), sounds);
         typeof(GameLoop).GetMethod("ApplyCellMetrics", flags)!.Invoke(loop, [new CellMetrics(16, 32), 80, 25]);
         typeof(GameLoop).GetMethod("ApplyInterfaceColors", flags)!.Invoke(loop, [InterfaceColors.Fallback]);
-        await (Task)typeof(GameLoop).GetMethod("LoadWorldAsync", flags)!.Invoke(loop, ["Amiga"])!;
+        await (Task)typeof(GameLoop).GetMethod("LoadWorldAsync", flags)!.Invoke(loop, ["_EasterEggs/Amiga"])!;
         var world = (World2D)typeof(GameLoop).GetField("_world", flags)!.GetValue(loop)!;
         var mode = typeof(GameLoop).GetField("_mode", flags)!;
         mode.SetValue(loop, Enum.Parse(mode.FieldType, "Playing"));

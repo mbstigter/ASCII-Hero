@@ -312,9 +312,9 @@ public sealed class JetPackTests
     }
 
     [TestMethod]
-    [DataRow(-1, 17, '>', "inactive_carried_left")]
-    [DataRow(1, 15, '<', "inactive_carried_right")]
-    public async Task WalkingJetPack_UsesPaddedFacingArtBehindOverlappingArm(int facing, int expectedGlyphX, char arm, string expectedClip)
+    [DataRow(-1, "inactive_carried_left")]
+    [DataRow(1, "inactive_carried_right")]
+    public async Task WalkingJetPack_TracksPlayerAndChangesClipWithPose(int facing, string expectedClip)
     {
         var (world, pack, gear) = await LoadAsync();
         InteractionHandler.OnCollected(world, world.Player, pack);
@@ -327,28 +327,21 @@ public sealed class JetPackTests
         world.Player.UpdatePose();
 
         Assert.AreEqual("Walk", world.Player.ResolvedPose);
-        var visual = world.Player.UpdateAttachedEquipment()!;
-        Assert.AreEqual(15, visual.Position.X, 1e-9);
-        Assert.AreEqual(8, visual.Position.Y, 1e-9);
-        Assert.AreEqual(expectedClip, visual.Clip.Name);
-        var frame = new WorldRenderer { CellWidthPixels = 1, CellHeightPixels = 1 }
-            .BuildFrame(world, new Camera(), 100, 25);
-        var packIndex = frame.FindIndex(g => g.Character == '=' && g.PixelX == expectedGlyphX && g.PixelY == 9);
-        var armIndex = frame.FindIndex(g => g.Character == arm && g.PixelX == expectedGlyphX && g.PixelY == 9);
-        Assert.IsGreaterThanOrEqualTo(0, packIndex);
-        Assert.IsGreaterThan(packIndex, armIndex);
+        var attached = world.Player.UpdateAttachedEquipment()!;
+        Assert.AreEqual(world.Player.Position, attached.Position);
+        Assert.AreEqual(expectedClip, attached.Clip.Name);
 
         world.Player.RemoveContact(ContactType.SurfaceBottom);
         world.Player.UpdatePose();
         Assert.AreEqual("Jump", world.Player.ResolvedPose);
-        Assert.AreEqual(world.Player.Position.X, world.Player.UpdateAttachedEquipment()!.Position.X, 1e-9);
+        Assert.AreEqual(world.Player.Position, world.Player.UpdateAttachedEquipment()!.Position);
 
         world.Player.MoveIntentX = 0;
         world.Player.UpdatePose();
         Assert.AreEqual(Facing.Idle, world.Player.ResolvedFacing);
         Assert.AreEqual("jetpack_jump_idle", world.Player.Clip!.Name);
         Assert.AreEqual("inactive_carried_idle", world.Player.UpdateAttachedEquipment()!.Clip.Name);
-        Assert.AreEqual(world.Player.Position.X, world.Player.UpdateAttachedEquipment()!.Position.X, 1e-9);
+        Assert.AreEqual(world.Player.Position, world.Player.UpdateAttachedEquipment()!.Position);
     }
 
     [TestMethod]

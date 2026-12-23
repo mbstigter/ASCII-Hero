@@ -135,26 +135,27 @@ public static class WorldCatalog
     public static async Task<WorldSummary> LoadAsync(IAssetFileProvider fileProvider, string worldName)
     {
         var worldFolder = $"{AssetPathResolver.WorldsRoot}/{worldName}";
+        var worldStem = AssetPathResolver.GetFileStem(worldName);
 
-        var settingsContent = await fileProvider.TryReadTextAsync($"{worldFolder}/{worldName}_settings.ini");
+        var settingsContent = await fileProvider.TryReadTextAsync($"{worldFolder}/{worldStem}_settings.ini");
         var settings = IniDocument.Parse(settingsContent ?? string.Empty);
         var emptyChar = IniValueParser.ParseEmptyChar(settings.TryGetValue("Layout", "EmptyChar"));
-        var title = settings.TryGetValue("World", "Title") is { Length: > 0 } titleValue ? titleValue : worldName;
+        var title = settings.TryGetValue("World", "Title") is { Length: > 0 } titleValue ? titleValue : worldStem;
 
         // Both files are optional - a world without thumbnail art yields a single blank
         // thumbnail frame rather than failing to load. Like any other clip, multiple frames are
         // separated by "//end"; unlike a sprite clip, every frame here is fixed at exactly
         // ThumbnailWidth x ThumbnailHeight rather than inferred from content.
-        var charsContent = await fileProvider.TryReadTextAsync($"{worldFolder}/{worldName}_thumb_characters.txt");
+        var charsContent = await fileProvider.TryReadTextAsync($"{worldFolder}/{worldStem}_thumb_characters.txt");
         var charFrames = charsContent is null
             ? [EmptyGrid(emptyChar)]
             : AssetTextReader.ParseFixedSizeFrames(charsContent, ThumbnailWidth, ThumbnailHeight, emptyChar);
 
-        var foreContent = await fileProvider.TryReadTextAsync($"{worldFolder}/{worldName}_thumb_foregroundcolors.txt");
+        var foreContent = await fileProvider.TryReadTextAsync($"{worldFolder}/{worldStem}_thumb_foregroundcolors.txt");
         var foreFrames = AssetTextReader.ParseFixedSizeSecondaryFrames(
             foreContent, charFrames.Count, ThumbnailWidth, ThumbnailHeight, emptyChar);
 
-        var backContent = await fileProvider.TryReadTextAsync($"{worldFolder}/{worldName}_thumb_backgroundcolors.txt");
+        var backContent = await fileProvider.TryReadTextAsync($"{worldFolder}/{worldStem}_thumb_backgroundcolors.txt");
         var backFrames = AssetTextReader.ParseFixedSizeSecondaryFrames(
             backContent, charFrames.Count, ThumbnailWidth, ThumbnailHeight, emptyChar);
 

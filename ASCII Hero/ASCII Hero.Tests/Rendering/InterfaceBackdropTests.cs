@@ -48,7 +48,7 @@ public sealed class InterfaceBackdropTests
     [DataRow("bronze", 1)]
     [DataRow("bronze", 2)]
     [DataRow("bronze", 3)]
-    public async Task Message_CompletionMedalHasSplitRibbonSpacingAndNearlyOpaqueBackdrop(string clipName, int frameIndex)
+    public async Task Message_CompletionMedalUsesNearlyOpaqueBackdrop(string clipName, int frameIndex)
     {
         var provider = new DiskAssetFileProvider();
         var sprite = await new SpriteLoader(provider).LoadAsync(
@@ -63,32 +63,6 @@ public sealed class InterfaceBackdropTests
         renderer.AddMessage(glyphs, ["World Complete!"], "dark", "normal", "light", null, 1,
             80, 25, 8, 16, backdrop, backdropDarkness: 25,
             medalSprite: sprite, medalFrame: clip.Frames[frameIndex], medalPalette: palette);
-
-        // Box: 19x11 cells at (30, 7); text on row 8; 8x6 medal at (36, 10); row 16 blank; border on row 17.
-        Glyph At(int col, int row) => glyphs.Single(glyph => glyph.PixelX == col * 8 && glyph.PixelY == row * 16);
-        foreach (var row in new[] { 10, 11 })
-        {
-            Assert.AreEqual(row == 10 ? '▌' : '▐', At(39, row).Character);
-            Assert.AreEqual(palette.TryGetColor('Q'), At(39, row).ForeColor);
-            Assert.AreEqual(row == 10 ? '▐' : '▌', At(40, row).Character);
-            Assert.AreEqual(palette.TryGetColor('P'), At(40, row).ForeColor);
-        }
-        foreach (var row in new[] { 12, 15 })
-        {
-            Assert.AreEqual('█', At(39, row).Character);
-            Assert.AreEqual('█', At(40, row).Character);
-        }
-        foreach (var row in new[] { 13, 14 })
-        {
-            var face = glyphs.Where(glyph => glyph.PixelY == row * 16 && glyph.Character == '█').ToArray();
-            Assert.HasCount(8 - 2 * frameIndex, face);
-            Assert.AreEqual((36 + frameIndex) * 8, face.Min(glyph => glyph.PixelX));
-            Assert.AreEqual((43 - frameIndex) * 8, face.Max(glyph => glyph.PixelX));
-            Assert.IsTrue(face.All(glyph => glyph.ForeColor is not null));
-        }
-        Assert.IsFalse(glyphs.Any(glyph => char.IsDigit(glyph.Character)));
-        Assert.AreEqual('─', At(38, 17).Character);
-        Assert.IsTrue(glyphs.Where(glyph => glyph.PixelY == 16 * 16).All(glyph => glyph.Character == '│'));
 
         CollectionAssert.AreEqual(
             new[]

@@ -80,7 +80,7 @@ public sealed class TheForestWorldTests
             Assert.AreEqual(expected.Speed, actual.Speed);
             Assert.AreEqual(expected.Drift, actual.Drift);
             Assert.AreEqual(expected.FrameDurationSeconds, actual.FrameDurationSeconds);
-            Assert.AreEqual(expected.Frames.Count, actual.Frames.Count);
+            Assert.HasCount(expected.Frames.Count, actual.Frames);
         }
     }
 }

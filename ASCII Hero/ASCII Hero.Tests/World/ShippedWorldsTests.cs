@@ -164,10 +164,10 @@ public sealed class ShippedWorldsTests
     [TestMethod]
     [DataRow("Button")]
     [DataRow("Lever")]
-    public async Task IndustrialSwitches_SelectTheirOwnStateArtwork(string asset)
+    public async Task IndustrialSwitches_SelectStateClips(string asset)
     {
-        var names = new[] { "industrial_off", "industrial_on" };
-        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync(asset, names, worldName: null);
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync(
+            asset, ["industrial_off", "industrial_on"], worldName: null);
         var switchObject = new Switch2D();
         switchObject.SpawnTwoState(sprite, "industrial_off", "industrial_on", initialOn: false, new Vector2D(0, 0));
         foreach (var state in new[] { "off", "on", "off" })

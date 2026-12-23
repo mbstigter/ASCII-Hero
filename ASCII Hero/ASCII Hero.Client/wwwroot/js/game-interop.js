@@ -40,7 +40,7 @@ export async function initialize(canvasElementId, dotNetObjectRef, fontFamily, v
         if (e.code === 'Tab') {
             e.preventDefault();
         }
-        dotNetRef.invokeMethodAsync('OnKeyDown', e.code);
+        dotNetRef.invokeMethodAsync('OnKeyDown', e.code, e.key, e.repeat);
     };
     keyupHandler = (e) => dotNetRef.invokeMethodAsync('OnKeyUp', e.code);
     window.addEventListener('keydown', keydownHandler);

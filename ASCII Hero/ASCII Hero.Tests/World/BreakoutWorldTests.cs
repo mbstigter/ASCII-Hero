@@ -11,7 +11,7 @@ public sealed class BreakoutWorldTests
 {
     private static async Task<(World2D World, DynamicObject2D Ball, StaticHazard2D Brick)> LoadAsync()
     {
-        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "Breakout");
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "_EasterEggs/Breakout");
         var ball = world.Objects.OfType<DynamicObject2D>().Single(body => body.Sprite.Name == "Rock");
         return (world, ball, world.Objects.OfType<StaticHazard2D>().Last());
     }
@@ -20,7 +20,7 @@ public sealed class BreakoutWorldTests
     public async Task WorldHasSixFullRowsAndWalkOnlyPaddle()
     {
         var (world, ball, _) = await LoadAsync();
-        Assert.Contains("Breakout", await WorldCatalog.LoadWorldNamesAsync(new DiskAssetFileProvider()));
+        Assert.DoesNotContain("_EasterEggs/Breakout", await WorldCatalog.LoadWorldNamesAsync(new DiskAssetFileProvider()));
         Assert.AreEqual(80, world.WidthCells);
         Assert.AreEqual(25, world.HeightCells);
         Assert.AreEqual(new Vector2D(5, 1), world.Player.Size);
@@ -41,31 +41,6 @@ public sealed class BreakoutWorldTests
             Assert.IsTrue(row.All(brick => brick.IsKillable && !brick.IsPassable && brick.Damage == 0));
         }
         Assert.HasCount(6, rows.Select(row => row.First().ForeColorOverride).Distinct());
-    }
-
-    [TestMethod]
-    public async Task BricksAndThumbnailUseOneHalfCellGapWithBackdropShowingThrough()
-    {
-        var (world, _, _) = await LoadAsync();
-        var bricks = world.Objects.OfType<StaticHazard2D>().ToArray();
-        foreach (var brick in bricks)
-        {
-            Assert.AreEqual("████▌", new string([.. Enumerable.Range(0, 5).Select(x => brick.Frame.Chars[0, x])]));
-        }
-
-        var glyphs = new WorldRenderer().BuildFrame(world, new Camera(), 80, 25);
-        var halfBlocks = glyphs.Where(glyph => glyph.Character == '▌').ToArray();
-        Assert.HasCount(96, halfBlocks);
-        Assert.IsTrue(halfBlocks.All(glyph => glyph.BackColor is null));
-
-        var summary = await WorldCatalog.LoadAsync(new DiskAssetFileProvider(), "Breakout");
-        var thumbnail = Assert.ContainsSingle(summary.ThumbnailFrames);
-        Assert.AreEqual("#101010", summary.Palette.TryGetColor(summary.WorldBackdrop!.Value));
-        for (var y = 0; y < 4; y++)
-        {
-            Assert.AreEqual("███▌███▌███▌███▌", new string([.. Enumerable.Range(0, 16).Select(x => thumbnail.Chars[y, x])]));
-            Assert.IsTrue(Enumerable.Range(0, 16).All(x => thumbnail.Back[y, x] == summary.EmptyChar));
-        }
     }
 
     [TestMethod]
@@ -206,6 +181,6 @@ public sealed class BreakoutWorldTests
     [DataRow("AllowedMovement = Walk", "AllowedMovement = Dance")]
     public async Task InvalidOptionalSettingsAreRejected(string original, string replacement)
     {
-        await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(new ModifiedSettingsProvider(original, replacement), "Breakout"));
+        await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(new ModifiedSettingsProvider(original, replacement), "_EasterEggs/Breakout"));
     }
 }

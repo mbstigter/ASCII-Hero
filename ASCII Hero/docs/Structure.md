@@ -172,9 +172,10 @@ from disk/HTTP into in-memory game objects.
 - **`WorldSummary` / `WorldCatalog`** - lightweight, non-gameplay metadata for the world-selection
   screen: a world's `Title` and its fixed 16x8, optionally animated thumbnail art (see
   docs/AssetFormat.md §3.1/§3.2), loaded without loading the rest of that world's playable
-  `World2D`. `WorldCatalog` lists every playable world from `Global/Worlds.ini` (§4.6) - Blazor
+  `World2D`. `WorldCatalog` lists the visible worlds from `Global/Worlds.ini` (§4.6) - Blazor
   WebAssembly has no way to list `wwwroot`'s directory contents at runtime, so (like `[Stances]`)
-  this is an authored list rather than one inferred from the filesystem.
+  this is an authored list rather than one inferred from the filesystem. Nested world identifiers
+  are relative paths; their asset filenames use the last path segment.
 - **`FrameAnimator`** - the single frame-stepping rule for multi-frame clips (`Loop` wraps, `Once`
   holds on the end frame, `PingPong` bounces, `Off` and single frames never step; `Reverse` and a
   PingPong start on an end frame set the initial direction). Its owner adds progress (seconds, or
@@ -863,6 +864,14 @@ The live game state and the entity types that make it up.
   either direction), applies the chosen preset to `InputState`, and exposes `Confirmed` when a
   confirm key is pressed. The choice persists until page reload. Also keeps `TitleScrollSeconds`,
   reset on each world selection change.
+- **`EasterEggCode`** recognizes fresh uppercase name keystrokes only after the world-selection intro
+  is complete. It recognizes `AMIGA`, `ATARI`, and `BREAKOUT`, maps them to `_EasterEggs/Amiga`,
+  `_EasterEggs/Atari`, and `_EasterEggs/Breakout`, resets on a mismatch, and leaves the sequence
+  unchanged for Shift or Caps Lock. `GameLoop` passes matched direction keys to menu controls but
+  suppresses other matched keys until keyup, ignores repeated keydowns, passes mismatches and unrelated
+  keys to normal menu input, and starts the usual asynchronous loading path when a code completes. The nested
+  identifier is also used for loading errors and the active world name; the visible thumbnail remains
+  the currently selected menu entry while loading.
 
 - **`GearRingScreen`** - state and input for the gear ring (`GameMode.GearRing`): the gear slots on
   the ring, the highlighted `SelectedIndex` and how long it has stood still (`StillSeconds`), and

@@ -69,24 +69,25 @@ Assets/
   background/object-placement files, plus optional world-specific `Sprites/`, `ColorPalette.ini`,
   and `MaterialLibrary.ini` for anything that only makes sense within that one world (a unique
   hazard sprite, a world-specific color not used anywhere else, a special material only this world's
-  puzzle needs).
+  puzzle needs). A world may be nested below `Worlds/`, for example
+  `Worlds/WorldGroup/World1/`. Its identifier is the relative folder path using `/`, while the
+  world's file prefix is the last folder name, such as `World1` in `WorldGroup/World1`. Local
+  overrides and sub-worlds stay inside that world folder.
 
 Asset paths are case-sensitive on the published site: folder names and filenames must exactly match
 their references, including clip names and `[ClipFolders]` values. Windows may hide casing
-mismatches locally. For a case-only rename, use an intermediate filename so Git records the change
-before publishing.
+mismatches locally. Before publishing a case-only rename, verify the exact folder and filename
+casing on the published asset path.
 
 ### 1.1 Override/fallback resolution
 
-When loading an asset (sprite, color code, or material code) for a given world, the loader looks in
-that world's own `Worlds/{WorldName}/` folder **first**, and falls back to `Global/` only if not
-found there:
+When resolving an asset (sprite, color code, or material code) for a world, that world's own
+`Worlds/{WorldName}/` folder is checked **first**, and `Global/` is the fallback:
 
 - **Sprites**: `Worlds/{WorldName}/Sprites/{AssetName}/` is checked before
   `Global/Sprites/{AssetName}/`. This lets a world override a global sprite (e.g. a world-specific
-  reskinned platform) simply by placing a same-named folder locally, with no engine-level "override"
-  flag needed - presence of the world-local folder is itself the override signal. This resolution
-  happens per asset name, not per world: a world that overrides one sprite still gets every other
+  reskinned platform) simply by placing a same-named folder locally. The presence of the
+  world-local folder is the override. This resolution happens per asset name, not per world: a world that overrides one sprite still gets every other
   sprite from `Global/Sprites/` as normal.
 - **Group folders**: related sprites may be grouped under a shared folder by including it in the
   asset name, e.g. `Asset = Group/Variant` reads `Sprites/Group/Variant/`. Each grouped sprite is a
@@ -173,8 +174,8 @@ Frames within a clip serve two purposes, both using the exact same `//end`-separ
   separate clips per shape (e.g. a fence post with left-cap/middle/right-cap frames), even though
   only one is ever shown per asset.
 
-The loader does not need to distinguish these cases structurally - whether a clip's frames animate
-is determined by the presence of an `[Animation]` section in the asset's settings.ini.
+A clip's frames animate when the asset's `settings.ini` contains an `[Animation]` section for it.
+Without that section, the clip uses its static frame selection.
 
 #### Sprite light masks (`_light.txt`)
 
@@ -300,8 +301,7 @@ EmptyChar = ' '
 
 A cell is "empty" (not part of the object at all — no glyph, no color, no material, excluded from
 collision) wherever `_characters.txt` contains `EmptyChar` at that position. Other layer files must
-also use `EmptyChar` at the same position; the loader does not currently need distinct empty markers
-per layer.
+also use `EmptyChar` at the same position; empty markers do not differ between layers.
 
 ### 2.3 Materials
 
@@ -461,8 +461,7 @@ DefaultFrame = 0
 Here, every clip defaults to the slow `PingPong` idle-style timing, except `walk_left`, which is a
 `Loop`ing walk cycle starting at frame `0` that steps once per 2.4 cells walked. A genuinely
 different animation *state* (e.g. dead vs. alive) still requires a separate asset (its own
-settings.ini) — per-clip `[Animation.{clipName}]` overrides one clip's timing, not a per-instance
-runtime toggle.
+settings.ini) — per-clip `[Animation.{clipName}]` overrides one clip's timing for that clip.
 
 ### 2.5 Tileable assets
 
@@ -574,8 +573,7 @@ Explicit `[Poses]` replaces the convention pose map and must include every requi
 Default; its normal clips retain the existing root-folder / explicit `[ClipFolders]` rules. With
 convention-derived poses, explicit `[ClipFolders]` overrides conventional folders. Exact clip rules
 take precedence over prefix rules. One-off effects stay in the asset root unless explicitly mapped.
-Other sprite kinds retain opt-in metadata only; the loader does not blindly infer player poses for
-every asset.
+Other sprite kinds retain opt-in pose metadata only; player poses are not inferred from every asset.
 
 #### Explicit poses
 
@@ -612,9 +610,8 @@ Swim = swim_idle
   idle head-turn) while its directional clips have two frames each (e.g. a walk cycle), or one frame
   (a static crouched pose). Nothing about `[Poses]` requires matching frame counts across facings or
   across poses.
-- Switching pose/facing at runtime re-derives the object's size and collision shape from whichever
-  clip's frame is now active, the same way any other clip/frame switch already does - with no
-  special pre-transition validation needed anywhere in the format or the loader.
+- A pose/facing change re-derives the object's size and collision shape from the active clip frame,
+  without a separate format or validation rule.
 - **Every clip's frame(s) across an entire pose set (every pose, every facing) should share the same
   width and height.** `Position` is a body's top-left corner and is *not* adjusted when a clip
   switch changes frame size - only `Size`/collision shape are re-derived. A pose authored with a
@@ -624,15 +621,12 @@ Swim = swim_idle
   authored rows/columns blank (a full-size box with an empty edge, the same way a pose narrower than
   its walk-cycle peers would leave empty side columns rather than a truly narrower grid) rather than
   by actually authoring a smaller grid.
-- For an asset whose pose set is dictated by code rather than purely by world design (the player
-  being the main example - `PhysicsSystem`/its capability interfaces can put it into any pose it
-  supports, e.g. `Clamber` as soon as a hangable surface is grabbed while crawling), every pose the
-  code can produce must have a matching explicit or convention-derived pose, and every clip in that
-  pose must have at least its `_characters.txt` file (the matching
-  `_foregroundcolors.txt`/`_backgroundcolors.txt` layers stay optional per §2.3). There is no
-  generic fallback (e.g. defaulting to some idle clip) for a missing pose or clip - it is a hard
-  load/runtime error by design, since a code-driven pose silently rendering wrong (or not at all)
-  would be a much worse failure mode than a loud, immediate crash during asset authoring/QA.
+- For a character whose pose set follows movement state (the player being the main example), every
+  supported pose, such as `Clamber` while crawling on a hangable surface, must have a matching
+  explicit or convention-derived pose, and every clip in that pose must have at least its
+  `_characters.txt` file (the matching `_foregroundcolors.txt`/`_backgroundcolors.txt` layers stay
+  optional per §2.3). There is no generic fallback (e.g. defaulting to some idle clip) for a missing
+  pose or clip. Missing required art causes an error when loading or using the pose.
 
 Note the two different naming conventions used by this format, both intentional and unrelated: **a
 `[Poses]` clip list is authored in any order, each clip's own name suffix
@@ -645,10 +639,9 @@ facing), since that is the natural sequence for a symmetric `PingPong` head-turn
 
 A simple asset (a pipe, a wall) has only one or two clips kept as a flat folder of files. A busy
 multi-pose asset (`Player`, and any future NPC with many poses) accumulates many files per pose and
-reads more clearly split into one subfolder per pose. Both are supported by the same loader, with
-**no change to how a world's `_objects.ini` references the asset or any of its clips** - callers
-keep asking for a clip by its plain name (`walk_idle`, `hang_left`, ...) exactly as before; only the
-on-disk layout changes.
+reads more clearly split into one subfolder per pose. Both layouts are supported with **no change
+to how a world's `_objects.ini` references the asset or its clips**. Placement and settings use the
+plain clip name (`walk_idle`, `hang_left`, ...); only the on-disk layout changes.
 
 An asset opts into subfolders via an optional `[ClipFolders]` section in its own `settings.ini`,
 mapping a clip-name prefix to the subfolder its files live in:
@@ -730,9 +723,9 @@ World1_objects.ini
 ```
 
 - `World1_objects.txt`/`World1_objects.ini` are the world's **mandatory, sole authoritative** layout
-  definition. `World2D.LoadAsync` always infers the world's width/height from `World1_objects.txt`'s
-  own content (widest line, line count) — never from the background or foreground layers, which are
-  always purely visual and optional, padded to those dimensions with any missing rows/columns filled
+  definition. The world's width and height come from `World1_objects.txt` (widest line and line
+  count) — never from the background or foreground layers, which are always purely visual and
+  optional, padded to those dimensions with any missing rows/columns filled
   with `EmptyChar`, exactly like any other secondary layer. `World1_objects.txt` marks where object
   instances spawn; it never overwrites or conflicts with the background/foreground layers — all are
   composited independently at load/render time.
@@ -742,9 +735,8 @@ World1_objects.ini
   no `World1_background_characters.txt` simply has nothing drawn on this layer, same as an absent
   `World1_foreground_characters.txt`.
 - `World1_foreground_*` is the background layer's counterpart on the other side of the scene: purely
-  visual, drawn last — on top of every game object, foreground decorations included (see section
-  3.6, and [Structure.md](Structure.md)'s Rendering/per-frame tick sections for the full
-  render-order note, including where the HUD fits) — instead of first. This is for static drawn
+  visual, drawn last — on top of every game object and foreground decoration (see section 3.6) —
+  instead of first. This is for static drawn
   decoration meant to always read as being in front of everything else (e.g. prison bars, an
   overhanging foliage strip, a window frame). For animated or light-giving decoration, or one reused
   in several places, use a `ForegroundDecoration` placement instead. Entirely optional — a world
@@ -861,10 +853,11 @@ finite number of at least 0 (0 = weightless). A negative or unreadable value sto
 loading with an error. Patrol strength caps are given in multiples of a body's weight, so at 0
 gravity a finite cap gives no patrol force; an unset (unlimited) horizontal cap stays unlimited.
 
-**`[World]`** (optional) — `Title` names this world on the world-selection screen (see §3.2). It falls back
-to the world's own folder/asset name (e.g. `World1`) if omitted. `Lives` (default 3) is the number
-of lives the player starts with. `RingsPerLife` (default 25) is how many rings give an extra life.
-`BronzeScore`, `SilverScore` and `GoldScore` (defaults 10, 50 and 100) set the minimum scores for
+**`[World]`** (optional) — `Title` names this world on the world-selection screen (see §3.2). It
+falls back to the last folder name (for example `World1` for `Worlds/WorldGroup/World1/`) if omitted.
+`Lives` (default 3) is the number of lives the player starts with. `RingsPerLife` (default 25) is how
+many rings give an extra life. `BronzeScore`, `SilverScore` and `GoldScore` (defaults 10, 50 and 100)
+set the minimum scores for
 the medals shown when the player completes the world; each threshold is a non-negative integer and
 they must be ordered Bronze <= Silver <= Gold. A missing key uses its default, and invalid or
 out-of-order values fail loading. The highest threshold met determines the medal; scores below Bronze
@@ -943,7 +936,7 @@ World1_thumb_backgroundcolors.txt   (optional)
 Before any world loads and plays, the game shows a single row of world thumbnails (§3.1) with each
 one's `Title` (see `[World]` above) displayed above it, styled the same way as in-game ASCII
 rendering (same font/cell grid, same `Global/ColorPalette.ini` palette, plain CP437 box-drawing
-glyphs for the selector box) rather than ordinary Blazor HTML/CSS.
+glyphs for the selector box).
 
 - The row shows either 5 or 3 thumbnails at once (whichever largest odd count fits the viewport's
   width - odd so one slot is always exactly in the middle), further capped to however many worlds
@@ -960,11 +953,13 @@ glyphs for the selector box) rather than ordinary Blazor HTML/CSS.
   control display shows only the selected preset's advertised keys. The selection lasts for the
   session and resets on page reload.
 - Enter, Space, or the selected preset's Jump or Action1 key confirms the selected world.
+- Hidden worlds can be launched by typing their uppercase names after the introductory animation.
+  Shift and Caps Lock do not interrupt entry. Matching letters still operate menu directions, but
+  do not confirm a world. A mismatching key resets the sequence and works normally for menu controls;
+  a held key does not repeat code entry.
 
-Since this is a Blazor WebAssembly app with no server-side directory listing, the set of available
-worlds cannot be discovered by scanning `wwwroot/Assets/Worlds/` at runtime - it is an explicit,
-authored manifest (`Global/Worlds.ini`, §4.6). Unlike the fixed player movement/facing combinations,
-world names are unbounded, so there is no known set of filenames to probe.
+The available selection is an authored manifest (`Global/Worlds.ini`, §4.6), so worlds omitted from
+that list do not appear in the thumbnail row. Nested worlds may still exist outside the manifest.
 
 ### 3.3 Object placement codes
 
@@ -976,8 +971,8 @@ world names are unbounded, so there is no known set of filenames to probe.
   grid's dimensions. There are no multi-character codes. The same code can be placed any number of
   times, and every placement shares that code's section.
 - Letter choices (e.g. `P` = player/spawn, `E` = hazard, `M` = moving object, `S` = static/scenery)
-  are a **world-author convention only**. The engine treats every code as an opaque lookup key into
-  `[ObjectCodes]` — it does not assign meaning to the character itself.
+  are a **world-author convention only**. Each code is a lookup key into `[ObjectCodes]`; the
+  character itself has no built-in meaning.
 - A marker only needs to appear once, at an object's anchor cell (its top-left). The object's own
   sprite dimensions (from its `_characters.txt`) determine its full footprint — multi-cell objects
   do not need repeated markers.
@@ -1171,10 +1166,7 @@ use normal closing speed; passable overlaps use relative speed. This does not ma
 pick-up-able or change throwable behavior.
 
 `Kind` is a **mandatory** key for every placement - there is no default category and no separate
-`Static` key to fall back on. Each value corresponds exactly to a concrete body class name with the
-`2D` suffix dropped (e.g. `Kind = DynamicHazard` spawns a `DynamicHazard2D`, `Kind = StaticObject`
-spawns a `StaticObject2D`), so the mapping is discoverable directly from the codebase rather than
-needing to be memorized separately. Valid values: `Player` (the player's spawn point and sprite - at
+`Static` key to fall back on. Valid values: `Player` (the player's spawn point and sprite - at
 most one unnamed placement; worlds without one must designate another camera target), `StaticObject`
 (immovable terrain, e.g. a platform), `DynamicObject` (moves under its own velocity/gravity, e.g. a
 bouncing ball), `ThrowableObject` (a `DynamicObject` the player can pick up and throw, see
@@ -1502,7 +1494,7 @@ covered edge cells receive proportionally weaker light. A gate placement can opt
 filter and fade fringe described for sprite masks. It defaults to false and applies to any beam
 direction. Opening intensity, depth and edge angles keep their existing meaning. Supplying depth,
 strength or edge angles without `LightDirection` is an error. Only the four edge-angle keys listed
-above are supported; obsolete whole-beam angle and spread keys are rejected. Omitting all beam
+above are supported; whole-beam angle and spread keys are rejected. Omitting all beam
 settings produces no beam. Gate beams admit daylight: they reduce darkness but add no glow and
 cannot brighten beyond normal daylight on their own, even where beams overlap. Sprite lights can
 still add glow in a daylight beam. Walls and other objects do not stop the beam or cast shadows: it
@@ -1647,12 +1639,10 @@ and describe events on the object itself:
 | `PortalEnteredSound`, `PortalArrivedSound` | The player enters or arrives through a portal. |
 
 Player damage sounds apply to both hazard hits and hard landings. An already-dead player makes no
-further damage sounds. `Sound`, `PickupSound` and `TurnSound` are obsolete and rejected; migrate
-them to the keys above. For a former hazard `Sound`, configure the player placement's `HurtSound`
-and `KillSound` instead. Replace the sprite's former `HardLanding` sound with those same player
-placement keys. A former throwable `Sound` becomes `HitSound`; `PickupSound` becomes `CollectSound`,
-and `TurnSound` becomes `UseSound`. Configure `UseSound` on throwables to retain a throw sound.
-Sound keys on kinds that cannot play them are rejected. Missing sound names are silent.
+further damage sounds. Use `HurtSound` and `KillSound` on the player placement for hazard hits and
+hard landings. Throwable placements use `HitSound`, `CollectSound`, and `UseSound`. `Sound`,
+`PickupSound`, and `TurnSound` are not valid placement keys. Sound keys on kinds that cannot play
+them are rejected. Missing sound names are silent.
 
 ```ini
 [Player]
@@ -1858,8 +1848,8 @@ ForegroundColor = Y
   hoc per-placement mass value.
 
 - **`ForegroundColor`**/**`BackgroundColor`** — a single-character color code (see
-  `Global/ColorPalette.ini`), a tier in `WorldRenderer`'s color-resolution chain, in precedence
-  order after the cell's own per-cell code: per-cell layer file > this section's override > the
+  `Global/ColorPalette.ini`), resolved in this precedence order after the cell's own per-cell code:
+  per-cell layer file > this section's override > the
   sprite asset's own `[Colors]` default > this object's resolved material's own
   `ForegroundColor`/`BackgroundColor` (see §4.3) > the world's own `[Colors]` default (§3, above) >
   the interface color (§4.2; foreground only). Absent at any tier means that tier has no color of
@@ -2356,32 +2346,33 @@ override falls back to the normal artwork at the same facing, never to the equip
 artwork. `Jump` remains the airborne pose even when jumping is forbidden. The pose name stays
 canonical, so `[Sounds] Walk` continues to supply its movement sound without duplicate sound keys.
 
-Existing character files activate overrides. Loading probes only the eight known movement families
-and five facings before play; it performs no directory listing and no runtime I/O. An existing
-malformed override fails loading rather than falling back. Normal artwork remains required. Custom
-clips use the player sprite's `[Animation]` defaults unless
+Character files activate player artwork overrides. The movement families are `Walk`, `Crawl`,
+`Jump`, `Climb`, `Shimmy`, `Hang`, `Clamber`, and `Swim`, with the `Idle`, `Left`, `Right`, `Up`,
+and `Down` facings. A malformed override is a load error rather than a fallback. Normal artwork
+remains required. Custom clips use the player sprite's `[Animation]` defaults unless
 `[Animation.{family}_{movement}_{facing}]` overrides them; reusing a normal clip preserves that
 clip's own settings. The gear's animation and lighting settings still govern its own world/carried
 clips, independently of player artwork.
 
-For custom authored exceptions, `[Equipment.Poses]` still maps normal poses to explicitly declared
+For custom authored exceptions, `[Equipment.Poses]` maps normal poses to explicitly declared
 player poses and takes precedence over `PlayerArtwork` for a mapped pose. Those aliases must exist
-in the player's explicit `[Poses]`, and their clips must exist; movement sounds for such legacy
-aliases remain explicitly keyed by the replacement pose.
+in the player's explicit `[Poses]`, and their clips must exist; movement sounds for them are keyed
+by the replacement pose.
 
 `InactiveClip` is required and names the inactive state; `ActiveClip` optionally names the active
-state. For each state, the loader appends `_carried_left`, `_carried_right` and `_carried_idle` to
-find its clip family. Thus `ActiveClip = firing` selects `firing_carried_left` when facing left. If
+state. For each state, equipment art uses the `_carried_left`, `_carried_right`, and
+`_carried_idle` clip variants. Thus `ActiveClip = firing` selects `firing_carried_left` for left-facing
+art. If
 `ActiveClip` is omitted, the inactive family is used while active too. For an empty resource, the
 state defaults to `[Resource] EmptyClip`; optional `EmptyCarriedClip` overrides that state name and
 requires a resource with `EmptyClip`. Empty takes precedence over active. For example, `EmptyClip =
 empty` selects `empty_carried_left`. Use `off` and `on` for a light, or `inactive` and `active` for
 general equipment; a more descriptive state such as `firing` is also allowed. All required direction
-variants are loaded and missing clips fail loading. Older equipment settings using `CarriedClip`
-must be migrated to `InactiveClip` and state names; rename their carried layers and per-clip
-animation sections to the new order as well. The item's position is the player's top-left corner;
-author blank cells in the clip layers to place its visible art within the player's character grid
-instead of supplying numeric offsets. Padding is visual only and does not add collision shape.
+variants are loaded and missing clips fail loading. `CarriedClip` is not an equipment setting;
+use `InactiveClip` with `ActiveClip` or a resource's `EmptyClip` for named states. The item's position
+is the player's top-left corner; author blank cells in the clip layers to place its visible art within
+the player's character grid instead of supplying numeric offsets. Padding is visual only and does not
+add collision shape.
 `DrawInFront` optionally lists player poses that draw the item over the player; otherwise it is
 drawn behind. This is useful for poses where the player faces away from the viewer. Left and right
 variants are selected from the resolved facing; idle or vertical facing uses `_idle`. Thrust
@@ -2558,28 +2549,26 @@ either key may be omitted (defaults: on, full volume).
 
 ### 4.6 `Global/Worlds.ini`
 
-The explicit, authored manifest of every world available to play, shown in that order on the
-world-selection screen (§3.2):
+The explicit, authored manifest of worlds shown in that order on the world-selection screen (§3.2):
 
 ```ini
 [Worlds]
 Order = FirstWorld, SecondWorld, TestWorld
 ```
 
-- **`Order`** — a comma-separated list of world folder names (each one a `Worlds/{WorldName}/`
-  folder), in the order shown left-to-right on the world-selection screen. Add a new world's folder
-  name here to make it selectable; removing a name here hides that world from selection without
-  needing to delete its files.
-- Blazor WebAssembly has no way to list `wwwroot`'s directory contents at runtime, so worlds cannot
-  be discovered by scanning `Assets/Worlds/`. Unlike player artwork, there is no bounded set of
-  known world names that can be probed.
+- **`Order`** — a comma-separated list of world identifiers (each one a `Worlds/{WorldName}/`
+  folder), in the order shown left-to-right on the world-selection screen. Use `/` in a nested
+  identifier, such as `WorldGroup/World1`. Within that folder, files keep the last folder name as
+  their prefix, such as `World1_settings.ini`. Add an identifier here to make it selectable; removing
+  it hides the world from selection without deleting its files.
+- The list is the complete source of visible worlds. A nested folder that is not listed remains
+  reachable only through an explicitly supported launch path, such as an Easter egg code.
 
 ## 5. Design rationale summary
 
 - **Everything is a grid of parallel text-file layers**
   (characters/foregroundcolors/backgroundcolors) plus one `.ini` for metadata — sprites, world
-  backgrounds, and object placement all follow this same shape, so there is only one loading concept
-  to implement.
+  backgrounds, and object placement all follow this consistent authoring shape.
 - **Object placement never overwrites visual art.** The placement grid is a separate file from the
   background grid, avoiding the classic "special character eats a cell that could otherwise hold
   background art" problem.

@@ -24,11 +24,11 @@ categories = [
 	('Creatures', ['Snake', 'Scorpion', 'Bird/Cardinal', 'Bird/Lovebird', 'Bird/Raven', 'Bird/Silvereye',
 		'Fish/Bluetang', 'Fish/Emerald', 'Fish/Goldfish', 'Fish/Piranha', 'Fish/Shark',
 		'Insect/BlackAnt', 'Insect/FireAnt', 'Insect/Killerbee']),
-	('Plants & foliage', ['Plant', 'Flower', 'Grass', 'WallPlant', 'Tree']),
+	('Flora', ['Plant', 'Flower', 'Grass', 'Foliage', 'Tree']),
 	('Traps & weapons', ['Spike', 'Chainsaw', 'Laser']),
 	('Switches, gates, devices', ['Button', 'Lever', 'Door', 'Hatch', 'Portal', 'Fan', 'Conveyor', 'Light', 'Light/WallLamp', 'Light/LightBar']),
 	('Pickups & equipment', ['Diamond', 'Ring', 'Key', 'HealthPack', 'Light/Torch', 'Light/Flashlight', 'JetPack', 'JetFuel', 'LampOil', 'Battery']),
-	('Building blocks', ['Floor', 'Wall', 'Column', 'ColumnBase', 'ColumnCapital',
+	('Building blocks', ['Floor', 'Platform', 'Wall', 'Column', 'ColumnBase', 'ColumnCapital',
 		'AnchorHorizontal', 'AnchorVertical', 'Ornament']),
 	('Climbables & movables', ['Ladder', 'Pipe', 'Rope', 'Chain', 'Vine', 'Crate', 'Ball', 'Rock']),
 	('Scenery & markers', ['WaterSurface', 'Checkpoint', 'WorldEnd', 'CompletionMedal']),
@@ -165,16 +165,20 @@ def render_clip(path, settings, stem, name, layout, colors, empty, material_char
 		axis = settings.get('layout.' + source_clip.lower(), {}).get('tileaxis', layout.get('tileaxis', 'none')).lower()
 		if name == 'Spike':
 			axis = 'horizontal' if source_clip.endswith(('_up', '_down')) or source_clip in {'up', 'down'} else 'vertical'
-		if bar_span:
-			positions = tile_positions(width if axis == 'horizontal' else len(lines), bar_span, bar_start, bar_end)
+		if bar_span or name == 'Platform':
+			span = bar_span if bar_span else 7
+			start, end = (bar_start, bar_end) if bar_span else [
+				int(settings.get('layout.' + source_clip.lower(), {}).get(key, layout.get(key, '0')))
+				for key in ('startlength', 'endlength')]
+			positions = tile_positions(width if axis == 'horizontal' else len(lines), span, start, end)
 			if axis == 'horizontal':
 				cells = [[target, y, glyph, fore, back] for target, source in enumerate(positions)
 					for x, y, glyph, fore, back in cells if x == source]
-				width = bar_span
+				width = span
 			else:
 				cells = [[x, target, glyph, fore, back] for target, source in enumerate(positions)
 					for x, y, glyph, fore, back in cells if y == source]
-				lines = [None] * bar_span
+				lines = [None] * span
 		if name in {'Pipe', 'Door', 'Hatch', 'Spike'} and axis in {'horizontal', 'vertical'}:
 			span = 3 if name == 'Spike' else 7 if name == 'Hatch' else 8
 			if axis == 'horizontal' and width:

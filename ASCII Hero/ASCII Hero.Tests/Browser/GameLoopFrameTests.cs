@@ -102,7 +102,7 @@ public sealed class GameLoopFrameTests
         Assert.AreEqual(0, ((UILabel)Field("_fpsLabel").GetValue(hidden)!).Row);
 
         var timer = (WorldTimer)Field("_worldTimer").GetValue(hidden)!;
-        timer.Advance(55);
+        timer.Advance(timer.RemainingSeconds - 10);
         await (Task)Method("OnPlayingFrameAsync").Invoke(hidden, [0.1])!;
         Assert.AreEqual(9.9, timer.RemainingSeconds, 1e-9);
         Assert.Contains("TimerTick", sound.Played);
@@ -148,7 +148,7 @@ public sealed class GameLoopFrameTests
         public async Task<string?> TryReadTextAsync(string relativePath)
         {
             var content = await _disk.TryReadTextAsync(relativePath);
-            return relativePath == "Assets/Worlds/Amiga/Amiga_settings.ini"
+            return relativePath == "Assets/Worlds/_EasterEggs/Amiga/Amiga_settings.ini"
                 ? content?.Replace("HUD = false", "HUD = true", StringComparison.Ordinal)
                 : content;
         }
@@ -157,7 +157,7 @@ public sealed class GameLoopFrameTests
     [TestMethod]
     public async Task PlayerlessWorld_WithHudEnabledStillOmitsPlayerAndGearBoxes()
     {
-        var (loop, _) = await CreateLoopAsync("Amiga", provider: new PlayerlessVisibleHudProvider());
+        var (loop, _) = await CreateLoopAsync("_EasterEggs/Amiga", provider: new PlayerlessVisibleHudProvider());
         var world = (World2D)Field("_world").GetValue(loop)!;
         Assert.IsTrue(world.ShowHud);
         Assert.IsNull(world.Player.Sprite);
@@ -191,7 +191,7 @@ public sealed class GameLoopFrameTests
     [TestMethod]
     public async Task Fps_UsesElapsedTimeBetweenAcceptedFramesRatherThanDroppedCallbacks()
     {
-        var (loop, _) = await CreateLoopAsync("Amiga");
+        var (loop, _) = await CreateLoopAsync("_EasterEggs/Amiga");
         await loop.OnFrame(0.1, 1000);
         await loop.OnFrame(0.1, 1100);
         Assert.AreEqual(10.0, (double)Field("_smoothedFps").GetValue(loop)!, 1e-9);
@@ -210,7 +210,7 @@ public sealed class GameLoopFrameTests
         Method("ApplyInterfaceColors").Invoke(loop, [colors]);
         var world = (World2D)Field("_world").GetValue(loop)!;
         Assert.IsNotNull(world.Timer);
-        world.Timer.Advance(64.99);
+        world.Timer.Advance(world.Timer.RemainingSeconds - 0.01);
         var position = world.Player.Position;
         var lives = world.Player.Lives;
         var input = (InputState)Field("_input").GetValue(loop)!;
@@ -243,7 +243,7 @@ public sealed class GameLoopFrameTests
         var (loop, _) = await CreateLoopAsync("Parallax");
         var world = (World2D)Field("_world").GetValue(loop)!;
         Assert.IsNotNull(world.Timer);
-        world.Timer.Advance(64.75);
+        world.Timer.Advance(world.Timer.RemainingSeconds - 0.25);
         world.PendingTransition = PendingTransition.WorldEnd;
         Field("_pendingTransitionElapsedSeconds").SetValue(loop, 1.0);
         await (Task)Method("OnPlayingFrameAsync").Invoke(loop, [1.0])!;
@@ -267,8 +267,9 @@ public sealed class GameLoopFrameTests
         }
         var mode = Field("_mode");
         mode.SetValue(loop, Enum.Parse(mode.FieldType, modeName));
+        var remaining = timer.RemainingSeconds;
         await loop.OnFrame(0.1, 1000);
-        Assert.AreEqual(65.0, timer.RemainingSeconds);
+        Assert.AreEqual(remaining, timer.RemainingSeconds);
     }
 
     [TestMethod]
@@ -277,10 +278,11 @@ public sealed class GameLoopFrameTests
         var (loop, _) = await CreateLoopAsync("Parallax");
         var world = (World2D)Field("_world").GetValue(loop)!;
         var timer = (WorldTimer)Field("_worldTimer").GetValue(loop)!;
+        var initialRemaining = timer.RemainingSeconds;
         world.PendingTransition = PendingTransition.Death;
         Field("_pendingTransitionElapsedSeconds").SetValue(loop, 1.0);
         await (Task)Method("OnPlayingFrameAsync").Invoke(loop, [1.0])!;
-        Assert.AreEqual(64.0, timer.RemainingSeconds);
+        Assert.AreEqual(initialRemaining - 1.0, timer.RemainingSeconds);
         Assert.AreEqual("Playing", Field("_mode").GetValue(loop)!.ToString());
         Assert.AreEqual(PendingTransition.None, world.PendingTransition);
 
@@ -289,7 +291,7 @@ public sealed class GameLoopFrameTests
         Method("ResetForNewActiveWorld").Invoke(loop, null);
         Assert.AreSame(timer, Field("_worldTimer").GetValue(loop));
         await loop.OnFrame(0.1, 1000);
-        Assert.AreEqual(63.9, timer.RemainingSeconds, 1e-9);
+        Assert.AreEqual(initialRemaining - 1.1, timer.RemainingSeconds, 1e-9);
     }
 
     [TestMethod]
@@ -298,7 +300,7 @@ public sealed class GameLoopFrameTests
         var sound = new SilentSound();
         var (loop, _) = await CreateLoopAsync("Parallax", sound);
         var timer = (WorldTimer)Field("_worldTimer").GetValue(loop)!;
-        timer.Advance(54.75);
+        timer.Advance(timer.RemainingSeconds - 10.25);
         await (Task)Method("OnPlayingFrameAsync").Invoke(loop, [0.1])!;
         Assert.IsEmpty(sound.Played.Where(name => name.StartsWith("Timer")));
         await (Task)Method("OnPlayingFrameAsync").Invoke(loop, [0.15])!;
@@ -322,7 +324,7 @@ public sealed class GameLoopFrameTests
         var (loop, _) = await CreateLoopAsync("Parallax", sound);
         var world = (World2D)Field("_world").GetValue(loop)!;
         var timer = (WorldTimer)Field("_worldTimer").GetValue(loop)!;
-        timer.Advance(55);
+        timer.Advance(timer.RemainingSeconds - 10);
         await (Task)Method("OnPlayingFrameAsync").Invoke(loop, [0.01])!;
         CollectionAssert.AreEqual(Tick, sound.Played.Where(name => name.StartsWith("Timer")).ToArray());
         var remaining = timer.RemainingSeconds;

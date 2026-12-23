@@ -20,11 +20,11 @@ python tools\asset-reference\generate_interface_colors.py
 All pages embed the same bundled WebPlus IBM VGA 8x16 font, using the `SpriteVGA` CSS alias for
 branding and game samples, with system-font explanatory text. They are self-contained: opening a
 page from disk requires no server, font download or INI fetch. All use the same `Date:` format and
-green VGA header. Shared font, date and JSON helpers live in `reference_page.py`; the new samplers
-share `reference-page.css`. Shared backdrop controls live in `reference-backdrops.js` and affect
-sprite and material previews only. Regenerate those two pages after changing the backdrop script,
-and all five after changing the bundled font. Backdrops use palette colors Black (0), Charcoal (1),
-Dark green (C), and Dark red (K).
+green VGA header. Shared font, date and JSON helpers live in `reference_page.py`; the sound and
+interface samplers share `reference-page.css`. Shared backdrop controls live in
+`reference-backdrops.js` and affect sprite and material previews only. Regenerate those two pages
+after changing the backdrop script, and all five after changing the bundled font. Backdrops use
+palette colors Black (0), Charcoal (1), Dark green (C), and Dark red (K).
 
 Paths are resolved relative to each script, so the commands also work from another working directory
 when invoked with the correct script path.
@@ -49,11 +49,12 @@ reference-page generators still use only Python's standard library.
   switching state, using Animate previews or manual frame stepping. Source clip/frame provenance is
   embedded for verification. Authored frame timing is retained; static flashlight facings use a
   one-second dwell, making a four-second cycle. Three unique frames (left, idle, right) use PingPong
-  playback, revisiting idle on the return journey (a presentation cycle, not a new game animation).
+  playback, revisiting idle on the return journey as a presentation-only cycle.
   Empty placeholder clips are omitted. The jetpack's inactive and firing idle carried clips replace
   its default preview; firing uses its authored animation. Pipe and door artwork is shown at an
-  eight-cell span, hatch artwork at seven cells, and spike previews repeat to three cells along
-  their surface. Gate closed/open previews use the first/last frames of their motion clips.
+  eight-cell span; hatch and platform artwork at seven cells, with the platform's fixed ends retained;
+  spike previews repeat to three cells along their surface. Gate closed/open previews use the
+  first/last frames of their motion clips.
 - Edit `sprite-library-template.htm` for sprite page layout, branding or controls; do not hand-edit
   the generated sprite page. Category selection describes artwork, not whether an object is
   hazardous.
@@ -102,8 +103,8 @@ reference-page generators still use only Python's standard library.
   uses the selected theme; message examples keep the game's fixed Green/Amber/Red uses. Optional
   glow follows the 0.2-second Dark/Normal/Light/Normal cycle. The opening ripple is not simulated.
   Theme changes do not alter INI files. World overrides are outside these global references.
-- For the two new samplers, edit `sound-library-template.htm` or `interface-colors-template.htm`,
-  then regenerate; do not hand-edit their output.
+- For the sound and interface samplers, edit `sound-library-template.htm` or
+  `interface-colors-template.htm`, then regenerate; do not hand-edit their output.
 
 Review the resulting HTML changes and open the pages in a browser before committing. Do not run the
 verification scripts with Python's `-O` option, which disables assertions.

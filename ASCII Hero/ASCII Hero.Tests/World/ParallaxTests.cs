@@ -102,9 +102,26 @@ public sealed class ParallaxTests
     [TestMethod]
     public async Task WorldWithoutParallaxFiles_HasNoLayer()
     {
-        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "Atari");
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "_EasterEggs/Atari");
 
         Assert.IsNull(world.Parallax);
+    }
+
+    [TestMethod]
+    public async Task NestedWorld_MissingParallaxCharacters_ReportsFilenameStems()
+    {
+        const string folder = "Assets/Worlds/_EasterEggs/Atari";
+        var disk = new DiskAssetFileProvider();
+        var settings = await disk.TryReadTextAsync($"{folder}/Atari_settings.ini");
+        var provider = new OverlayProvider(new()
+        {
+            [$"{folder}/Atari_settings.ini"] = settings + "\n[Parallax]\nSpeed = 0.5\n",
+        });
+
+        var error = await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(provider, "_EasterEggs/Atari"));
+
+        Assert.Contains("add Atari_parallax_characters.txt", error.Message);
+        Assert.Contains("such as Atari_parallax_night_characters.txt", error.Message);
     }
 
     [TestMethod]

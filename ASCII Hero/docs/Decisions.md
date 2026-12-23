@@ -914,7 +914,19 @@ architectural rules, and [Structure.md](Structure.md) describes the components a
   Play is frozen briefly (`GameLoop.PortalTransitionSeconds`) only when the player has the matching
   effect clip. A world smaller than the window is centred by the camera instead of left-aligned.
 - **World selection is a strict `GameMode` state machine** backed by a `Global/Worlds.ini` catalog
-  (world metadata/thumbnails loaded without loading the full playable world).
+  (world metadata/thumbnails loaded without loading the full playable world). The catalog is the
+  visible selection only; it is deliberately not filesystem discovery. The Amiga, Atari and Breakout
+  Easter eggs live under `Assets/Worlds/_EasterEggs/<name>`, but are omitted from `Order`. Each
+  nested identifier keeps the folder path separate from the stem used to name its settings, objects,
+  thumbnails and sub-world files (`AssetPathResolver.GetFileStem`).
+- **Uppercase Easter egg codes use browser character key data only during post-intro world selection.**
+  JS forwards `KeyboardEvent.key` alongside the physical `code`, repeated keydowns are ignored, and
+  `EasterEggCode` recognizes fresh uppercase prefixes for `AMIGA`, `ATARI`, and `BREAKOUT`. A
+  matching key still operates menu directions, but other matching keys are consumed until keyup
+  so they cannot confirm a world. Shift and Caps Lock do not advance or reset the sequence, while
+  a mismatching key resets it and is still passed to normal menu input. Completion launches `_EasterEggs/Amiga`, `_EasterEggs/Atari`,
+  or `_EasterEggs/Breakout` through the normal loading state and progress bar, with the hidden world
+  retained as the error/loading identity rather than the visible selection.
 - **Control presets are authored in `Global/Settings.ini` and chosen on world selection.** Up/Down
   cycles the ordered list, starting with its first entry on page load; the choice lasts for the
   session only. The screen advertises each preset's labels, including Action1 (interaction, healing,

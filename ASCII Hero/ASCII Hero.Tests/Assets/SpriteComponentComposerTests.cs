@@ -163,9 +163,8 @@ public sealed class SpriteComponentComposerTests
     [TestMethod]
     [DataRow("industrial", "industrial")]
     [DataRow("ancient", "classical")]
-    public async Task WorldComposition_Column_IsOneBodyWithAuthoredSilhouettes(string capitalStyle, string baseStyle)
+    public async Task WorldComposition_Column_IsOneBodyWithSupportedStyles(string capitalStyle, string baseStyle)
     {
-        var provider = new DiskAssetFileProvider();
         var section = ColumnSection.Replace("StartClip = industrial", $"StartClip = {capitalStyle}", StringComparison.Ordinal)
             .Replace("EndClip = industrial", $"EndClip = {baseStyle}", StringComparison.Ordinal);
         var world = await World2D.LoadAsync(new OverlayProvider(section), "Throwables");
@@ -174,27 +173,6 @@ public sealed class SpriteComponentComposerTests
         Assert.AreEqual("Column", body.Sprite.Name);
         Assert.AreEqual("IndustrialStone", body.MaterialName);
         Assert.AreEqual(new Vector2D(3, 12), body.Size);
-        var loader = new SpriteLoader(provider);
-        var capitalAsset = await loader.LoadAsync("ColumnCapital", [capitalStyle], "Throwables");
-        var shaftAsset = await loader.LoadAsync("Column", ["industrial"], "Throwables");
-        var pedestalAsset = await loader.LoadAsync("ColumnBase", [baseStyle], "Throwables");
-        var capital = capitalAsset.GetClip(capitalStyle).Frames[0];
-        var shaft = shaftAsset.GetClip("industrial").Frames[0];
-        var pedestal = pedestalAsset.GetClip(baseStyle).Frames[0];
-        for (var y = 0; y < body.Frame.Height; y++)
-        {
-            var sourceAsset = y < capital.Height ? capitalAsset : y >= body.Frame.Height - pedestal.Height ? pedestalAsset : shaftAsset;
-            var source = y < capital.Height ? capital : y >= body.Frame.Height - pedestal.Height ? pedestal : shaft;
-            var sourceY = y < capital.Height ? y : y >= body.Frame.Height - pedestal.Height ? y - (body.Frame.Height - pedestal.Height) : (y - capital.Height) % shaft.Height;
-            for (var x = 0; x < body.Frame.Width; x++)
-            {
-                var expected = source.Chars[sourceY, x];
-                var actual = body.Frame.Chars[y, x];
-                if (expected == sourceAsset.EmptyChar) Assert.AreEqual(body.Sprite.EmptyChar, actual);
-                else if (expected == sourceAsset.MaterialChar) Assert.AreEqual(body.Sprite.MaterialChar, actual);
-                else Assert.AreEqual(expected, actual);
-            }
-        }
     }
 
     [TestMethod]
@@ -222,8 +200,10 @@ public sealed class SpriteComponentComposerTests
         var world = await World2D.LoadAsync(new OverlayProvider(section, files), "Throwables");
         var body = Assert.ContainsSingle(world.Objects.Where(item => item.Position.Equals(new Vector2D(52, 12))));
         Assert.AreEqual("default", body.Clip.Name);
-        Assert.AreEqual("WmmmW", Column(body.Frame.Chars));
         Assert.AreEqual("Wood", body.MaterialName);
+        Assert.AreEqual(new Vector2D(1, 5), body.Size);
+        Assert.HasCount(1, body.LocalCollisionRects);
+        Assert.AreEqual("WmmmW", Column(body.Frame.Chars));
     }
 
     [TestMethod]

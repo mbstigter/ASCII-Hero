@@ -202,6 +202,9 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     private bool _suppressEquipmentAction;
     private bool _wasEscapeKeyDown;
     private bool _wasGearRingKeyDown;
+    private readonly EasterEggCode _easterEggCode = new();
+    private readonly HashSet<string> _easterEggKeys = [];
+    private string? _loadingWorldName;
 
     // ---------------------------------------------------------------------------------------
     // Startup
@@ -338,10 +341,31 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     // ---------------------------------------------------------------------------------------
 
     [JSInvokable]
-    public void OnKeyDown(string code) => _input.KeyDown(code);
+    public void OnKeyDown(string code, string? key = null, bool repeat = false)
+    {
+        if (_easterEggKeys.Contains(code))
+        {
+            return;
+        }
+        if (_mode == GameMode.WorldSelecting && _worldSelect is not null && _worldSelect.IsIntroComplete && !repeat
+            && _easterEggCode.WorldName is null && _easterEggCode.HandleKey(key ?? code))
+        {
+            _easterEggKeys.Add(code);
+            if (_input.IsMenuDirectionKey(code))
+            {
+                _input.KeyDown(code);
+            }
+            return;
+        }
+        _input.KeyDown(code);
+    }
 
     [JSInvokable]
-    public void OnKeyUp(string code) => _input.KeyUp(code);
+    public void OnKeyUp(string code)
+    {
+        _easterEggKeys.Remove(code);
+        _input.KeyUp(code);
+    }
 
     [JSInvokable]
     public async Task OnFrame(double deltaSeconds, double timestampMilliseconds)
@@ -452,14 +476,16 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         {
             soundPlayer.Play(MenuMoveSoundName);
         }
-        if (_worldSelect.Confirmed)
+        if (_worldSelect.Confirmed || _easterEggCode.WorldName is not null)
         {
             soundPlayer.Play(MenuSelectSoundName);
+            _loadingWorldName = _easterEggCode.WorldName ?? _worldSelect.SelectedWorld.WorldName;
+            _easterEggCode.Reset();
 
             // Start the load without awaiting it, so frames keep being drawn while it runs.
             _mode = GameMode.LoadingWorld;
             _loadingBar = WorldLoadingRenderer.CreateLoadingBar(_colors, _viewportWidthCells, _viewportHeightCells, World2D.LoadStepCount);
-            _loadWorldTask = LoadWorldAsync(_worldSelect.SelectedWorld.WorldName);
+            _loadWorldTask = LoadWorldAsync(_loadingWorldName);
 
             await OnLoadingWorldFrameAsync();
             return;
@@ -588,12 +614,13 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             catch (Exception ex)
             {
                 // No error screen exists; log to the browser console and return to world selection.
-                Console.Error.WriteLine($"Failed to load world '{_worldSelect.SelectedWorld.WorldName}': {ex}");
+                Console.Error.WriteLine($"Failed to load world '{_loadingWorldName}': {ex}");
                 _mode = GameMode.WorldSelecting;
                 _worldSelect.ResetConfirmation(_input);
             }
             finally
             {
+                _loadingWorldName = null;
                 _loadingBar = null;
                 _loadWorldTask = null;
             }

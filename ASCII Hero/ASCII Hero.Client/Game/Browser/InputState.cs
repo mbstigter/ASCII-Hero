@@ -30,6 +30,11 @@ public class InputState
     public bool IsMenuUpKeyDown => IsKeyDown("ArrowUp") || IsKeyDown("KeyW") || (Preset.MoveUp.Code != "Enter" && IsKeyDown(Preset.MoveUp.Code));
     public bool IsMenuDownKeyDown => IsKeyDown("ArrowDown") || IsKeyDown("KeyS") || (Preset.MoveDown.Code != "Enter" && IsKeyDown(Preset.MoveDown.Code));
 
+    public bool IsMenuDirectionKey(string code) =>
+        code is "ArrowLeft" or "ArrowRight" or "ArrowUp" or "ArrowDown" or "KeyA" or "KeyD" or "KeyW" or "KeyS"
+        || (code != "Enter" && (code == Preset.MoveLeft.Code || code == Preset.MoveRight.Code
+            || code == Preset.MoveUp.Code || code == Preset.MoveDown.Code));
+
     /// <summary>Escape - asks to exit the current world (confirm with a confirm key, cancel with Escape
     /// again). See docs/Decisions.md.</summary>
     public bool IsEscapeKeyDown => IsKeyDown("Escape");

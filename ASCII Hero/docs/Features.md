@@ -1,8 +1,7 @@
 # ASCII Hero — Feature overview
 
-AsciiHero is a browser-based retro platform game engine built with C# and .NET 10 (Blazor
-WebAssembly). Everything you see is ASCII, but movement, physics and scrolling are smooth and
-modern.
+AsciiHero is a browser-based retro platform game. Everything you see is ASCII, but movement,
+physics and scrolling are smooth and modern.
 
 This page is a tour of what the engine lets you build. For exact syntax, see
 [AssetFormat.md](AssetFormat.md). For internals, see [Structure.md](Structure.md) and
@@ -11,13 +10,11 @@ This page is a tour of what the engine lets you build. For exact syntax, see
 ## Why you might like it
 
 - **Everything is plain text.** Sprites, worlds, colors, materials and sounds are `.txt`/`.ini`
-  files that you can edit in Notepad. There are no binary formats, no editor tools and no
-  recompiling.
-- **Data-driven.** Most new content is a new file, not new code.
-- **Smooth, not blocky.** The ASCII grid is only how the game is drawn. Physics and movement use
-  continuous coordinates.
-- **Light sets the mood.** Dark rooms, flickering lamps and daylight through opening gates, all
-  configured in text assets rather than code.
+  files that you can edit in Notepad, without a dedicated editor.
+- **Smooth, not blocky.** The character grid determines the artwork, while movement and scrolling
+  remain fluid instead of snapping to cells.
+- **Light sets the mood.** Dark rooms, flickering lamps and daylight through opening gates are
+  configured in text assets.
 - **Runs anywhere a browser does.** It is published as a static site, with no server needed.
 
 ## World design
@@ -71,6 +68,10 @@ This page is a tour of what the engine lets you build. For exact syntax, see
   settings file. Leave it out for no time limit. Reach the finish flag before time runs out, or the
   run ends with a "Time's Up!" screen. The clock glows and ticks during the last 10 seconds. Time
   carries across lost lives and sub-worlds, but pauses in the gear and exit menus.
+- **Completion medals.** Finish a world with 10 points for Bronze, 50 for Silver or 100 for Gold.
+  Worlds can set their own targets with `[World] BronzeScore`, `SilverScore` and `GoldScore`. The
+  completion screen shows your animated medal; below Bronze, there is no medal. Medals aren't saved
+  after the run.
 - **Per-world overrides.** A world can override or extend sprites, the color palette, materials and
   sounds. It needs only its own files, and everything else falls back to `Global/`.
 
@@ -123,37 +124,17 @@ This page is a tour of what the engine lets you build. For exact syntax, see
 
 ### Collectables (`Type`)
 
-- `Diamond` adds 1 to the score (diamonds).
-- `Ring` counts a ring and adds 5 to the score; every 25 rings (per world by default) give an extra
-  life. Does not heal.
-- **Completion medals.** Finish a world with 10 points for Bronze, 50 for Silver or 100 for Gold.
-  Worlds can set their own targets with `[World] BronzeScore`, `SilverScore` and `GoldScore`. The
-  completion screen shows your animated medal; below Bronze, there is no medal. Medals aren't saved
-  after the run.
-- `Checkpoint` sets the player's respawn point.
-- `WorldEnd` finishes the world.
-- `Key` opens the gate with the same `Lock` (see below).
-- One shipped HealthPack can be carried, even at full health. Its container's `[Capability.Healing]`
-  restores only the health needed, retaining unused healing. The non-refillable pack drops
-  automatically when depleted but can be picked up and moved; Action2 also drops it. A usable pack
-  replaces a carried empty one.
-- One shipped JetPack can be carried; its container's `[Capability.Thrust]` uses fuel while Action1
-  is held. The jetpack is refillable, remains carried when empty, and accepts matching fuel
-  supplies. A usable jetpack replaces a carried empty one. Action2 drops it at any fill level; it
-  keeps its contents and can be picked up again.
-- One portable torch can be carried, off by default, with two minutes of refillable Oil. Action1
-  toggles it and Action2 drops it; a lit drop continues burning. Selecting another gear switches it
-  off; reselection or refill does not ignite an extinguished torch. Refilling an already lit torch
-  keeps it burning. Empty torches remain carried. Walk, jump and climb/shimmy are allowed; crawl,
-  hang, clamber and swim are blocked, including when empty. It is drawn in front of the upright/idle
-  and jumping player, behind climb and shimmy poses. Oil consumption pauses with simulation; the
-  gear icon shows only the fixture. Pickup plays a subtle rising chime; dropping plays the matching
-  reversed pitch sweep. A LampOil can on the right-hand building's roof in Ancient's main world
-  supplies 120 Oil, enough for a full refill. It is collected only when a carried torch has room,
-  even if unselected.
-- Resource gear is refillable when its sprite's `[Resource]` has a `ResourceType`; otherwise it
-  drops automatically when depleted by use. Supplies stay put when no matching carried item has
-  room. Drops persist between sub-worlds but reset on a new world selection.
+Collectables serve different purposes, depending on their `Type`:
+
+- **Rewards:** `Diamond` adds 1 to the score. `Ring` adds 5 to the score and counts a ring; every
+  25 rings by default (configurable per world) give an extra life, but do not heal.
+- **Progress markers:** `Checkpoint` sets the player's respawn point; `WorldEnd` finishes the world.
+- **Gear:** `Key` opens a gate with the same `Lock`; `Container` provides a carried item such as a
+  health pack, JetPack, torch or flashlight.
+- **Supplies:** `Resource` replenishes matching refillable gear, such as a torch's oil or a
+  flashlight's battery. Supplies are not carried as separate gear.
+
+See [Gear and throwable objects](#gear-and-throwable-objects) for how carried items are used.
 
 Add `EffectClip` to play an animation on pickup. Add `EffectPersists = true` to leave the effect
 behind as a permanent "already used" marker, for example a lit checkpoint.
@@ -199,22 +180,42 @@ behind as a permanent "already used" marker, for example a lit checkpoint.
   out it is defeated for good, leaving its `died` clip behind as harmless remains; a flying or
   falling enemy's remains drop to the floor and stay, and everything passes through them.
 
-### Throwing and gear
+### Gear and throwable objects
 
+- **Gear and selection.** Carried items occupy slots listed in `Global/Settings.ini` `[Gear]`.
+  Hold `Tab` to pause and open the gear ring, choose with Left/Right or `1`-`9`, and release `Tab`
+  to select; `Esc` cancels. Empty slots remain visible with a dim count. The HUD gear box and ring
+  show each slot's icon and can display its resource amount or percentage.
+- **Using and dropping.** Action1 uses the selected gear; Action2 drops selected resource gear.
+  Drops persist between sub-worlds but reset on a new world selection. A refillable item remains
+  carried when empty; other resource gear drops automatically when depleted. Supplies remain in the
+  world until a matching carried item has room, even if it is not selected.
+- **Keys.** Select a key and use Action1 beside a gate with a matching `Lock`. Keys are not used up.
 - **Throwable objects.** Walk into a `ThrowableObject` to pick it up; Action1 throws it (when no
   switch is in reach) in the direction the player last faced, at its own speed and angle. It bounces
   and settles by its material, and hurts an enemy it hits fast enough. Once it lies loose, enemies
-  walk through it instead of pushing it along.
-- **Reusable or single-use.** A reusable object (a stone) can be picked up again after it lands; a
-  single-use one is gone after its first hit or landing.
-- **Gear.** Carried items are kept as gear, listed game-wide in `Global/Settings.ini` `[Gear]`. Each
-  slot references a monochrome sprite clip; the HUD gear box and ring render the same icon with the
-  active interface colors. The gear box can show a resource percentage or amount; the ring shows it
-  alongside the count. Action1 interacts with the selected gear; Action2 drops selected resource
-  gear, whether refillable or not.
-- **Gear ring.** Hold `Tab` to pause the game and open a ring of all listed gear out of the box.
-  Left/Right or number keys `1`-`9` highlight gear; release `Tab` to take it or press `Esc` to
-  cancel. Empty slots remain visible with a dim count.
+  walk through it instead of pushing it along. A reusable object can be picked up again after it
+  lands; a single-use one is gone after its first hit or landing.
+- **Health pack.** One non-refillable pack can be carried, even at full health. Action1 restores
+  only the health needed, retaining unused healing. An empty pack can be picked up and moved or
+  replaced by a usable pack.
+- **JetPack.** One refillable pack can be carried; hold Action1 for thrust. It can be refilled with
+  matching fuel, dropped at any fill level and picked up again with its contents intact. A usable
+  pack can replace an empty one. While carrying it, the player can walk and climb but cannot jump,
+  crawl, hang, clamber or swim.
+- **Torch.** One portable torch can be carried. Action1 toggles it; a lit torch continues burning
+  when dropped. It starts off and holds two minutes of refillable oil. A lit torch stays lit when
+  refilled, but selecting other gear switches it off; reselecting or refilling an extinguished torch
+  does not relight it. Oil consumption pauses with the simulation.
+- **Flashlight.** One directional flashlight can be carried. Action1 toggles it and battery
+  pickups replenish its charge. Like the torch, it switches off when other gear is selected and
+  does not automatically relight when reselected or refilled.
+- **Carrying lights.** While carrying a torch or flashlight, the player can walk, jump and
+  climb/shimmy, but cannot crawl, hang, clamber or swim, even when the light is empty. The light is
+  drawn in front of upright and jumping poses and behind climb and shimmy poses.
+- **Authoring resource gear.** A sprite's `[Resource] ResourceType` makes it refillable with matching
+  supplies; without one, it drops automatically when depleted. Each gear slot references a
+  monochrome icon clip drawn with the active interface colors.
 
 ## Sprites and animation
 
@@ -262,8 +263,8 @@ behind as a permanent "already used" marker, for example a lit checkpoint.
 - **Fluids and media.** Bodies in `Water`-like materials get buoyancy and quadratic drag. Swimming
   through a viscous medium is harder than walking on land.
 - **Flowing media.** A `FlowZone` makes a medium move, such as a river or a wind tunnel.
-- **Reduced tunnelling.** Fast-moving bodies are simulated in smaller steps to reduce the risk of
-  passing through thin walls; extreme speeds can still exceed the substep limit.
+- **Fast-moving objects.** Fast bodies use extra collision checks to reduce the chance of passing
+  through thin walls. Very extreme speeds can still escape a wall.
 - **Tunable per placement:** `Restitution`, `InitialVelocityX`/`Y`, and the exceptional
   `GravityAffected` opt-out; gravity is enabled by default on dynamic bodies.
 - **Custom materials.** Add your own, for example a low-friction `Ice`, to the global library or to
@@ -322,21 +323,12 @@ Climbable and hangable surfaces are ordinary terrain objects marked with `Climba
 4. Type the code into `objects.txt`.
 5. Reload the browser.
 
-## Under the hood
-
-- Game logic is independent of the Blazor UI. The real-time loop does not use component rendering.
-- JavaScript interop is minimal and isolated.
-- It uses no game engines or third-party packages.
-- Assets are loaded over HTTP and fall back from world to global by asset name.
-
-## Known limitations and planned work
+## Current limitations
 
 - Attacking hazards do not use line of sight, jump, or navigate around obstacles when chasing.
 - Kinematic objects patrol between bounds (braking smoothly at each end) or move at constant
-  velocity. Arbitrary movement paths are not supported yet.
+  velocity. Arbitrary movement paths are not supported.
 - Running surfaces (conveyors, running ropes) only move in a straight line (Left, Right, Up or
   Down); when they carry the player past their end, the player simply lets go.
-- Buttons and levers are operated only by the player; enemies cannot flip them yet.
+- Buttons and levers are operated only by the player; enemies cannot flip them.
 - Respawn has no invulnerability window.
-
-See [Design.md](Design.md#planned--future-work) for the full list.

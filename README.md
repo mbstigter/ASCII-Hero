@@ -15,7 +15,7 @@ Built with C# and .NET 10 (Blazor WebAssembly). It needs no server, plugins or i
 - **Real physics.** Materials with friction, restitution and mass; pushable crates and rolling
   balls; water, wind and flowing rivers; fall damage and squashable enemies.
 - **Everything is plain text.** Sprites, worlds, colors, materials and sounds are `.txt` and `.ini`
-  files you can edit in Notepad. Most new content is a new file, not new code.
+  files you can edit in Notepad.
 - **Rich world parts.** Moving platforms, conveyors, ropes, vines and ladders, doors and hatches,
   keys, buttons and levers, fans, lasers, enemies and collectables.
 - **Light and darkness.** Dark rooms, switchable flickering lanterns, lights that move with objects,
@@ -38,6 +38,9 @@ the page is reloaded.
 
 Arrow keys, WASD, Space and Tab also work with every preset. `Enter` confirms menus, and `Escape`
 opens the Exit Game prompt.
+
+There may be a few hidden worlds for fans of retro games and computers. Try typing their names in
+uppercase on the world-selection screen.
 
 ## Running it locally
 

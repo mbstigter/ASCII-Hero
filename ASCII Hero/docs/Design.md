@@ -70,8 +70,3 @@ on top.
 - Clear visual hierarchy.
 - Strong sense of movement despite the text-based rendering.
 - Consistent ASCII aesthetic throughout the game.
-
-## Planned / future work
-
-- **Enhance sprites**, especially crawling and clambering, which currently feel underdeveloped
-  compared to walking and hanging.

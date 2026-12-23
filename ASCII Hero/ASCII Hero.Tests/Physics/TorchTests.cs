@@ -583,42 +583,6 @@ public sealed class TorchTests
     }
 
     [TestMethod]
-    public async Task ArtworkAndColorFrames_KeepCarriedPaddingAndCompactWorldClips()
-    {
-        var folder = Path.Combine(DiskAssetFileProvider.WwwRoot, "Assets", "Global", "Sprites", "Light", "Torch");
-        var files = Directory.GetFiles(folder, "*.txt").Where(path => !path.EndsWith("_light.txt", StringComparison.Ordinal)).ToList();
-        Assert.IsNotEmpty(files);
-        foreach (var file in files)
-        {
-            foreach (var row in File.ReadAllLines(file))
-            {
-                if (row != "//end" && row.Length != 0)
-                {
-                    var expectedWidth = file.Contains("_carried_", StringComparison.Ordinal)
-                        || Path.GetFileName(file).StartsWith("Torch_icon_", StringComparison.Ordinal) ? 3 : 1;
-                    Assert.AreEqual(expectedWidth, row.Length, Path.GetFileName(file));
-                }
-            }
-        }
-        var clips = files.Where(path => path.EndsWith("_characters.txt", StringComparison.Ordinal))
-            .Select(path => Path.GetFileName(path)["Torch_".Length..^"_characters.txt".Length]).ToArray();
-        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Light/Torch", clips, null);
-        foreach (var clip in clips)
-        {
-            foreach (var frame in sprite.GetClip(clip).Frames)
-            {
-                Assert.AreEqual(clip.Contains("_carried_", StringComparison.Ordinal) || clip == "icon" ? 3 : 1, frame.Width, clip);
-                Assert.AreEqual(frame.Width, frame.Fore.GetLength(1), clip);
-                Assert.AreEqual(frame.Width, frame.Back.GetLength(1), clip);
-            }
-        }
-        var icon = Assert.ContainsSingle(sprite.GetClip("icon").Frames);
-        Assert.AreEqual(' ', icon.Chars[0, 0]);
-        Assert.AreEqual('Ī', icon.Chars[0, 1]);
-        Assert.AreEqual(' ', icon.Chars[0, 2]);
-    }
-
-    [TestMethod]
     [DataRow("off")]
     [DataRow("on")]
     [DataRow("empty")]

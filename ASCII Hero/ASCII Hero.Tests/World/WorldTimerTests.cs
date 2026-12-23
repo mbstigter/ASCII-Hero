@@ -22,9 +22,9 @@ public sealed class WorldTimerTests
 
         public async Task<string?> TryReadTextAsync(string relativePath)
         {
-            var sourcePath = relativePath.Replace("Assets/Worlds/Amiga/1/Amiga_1_objects", "Assets/Worlds/Amiga/Amiga_objects", StringComparison.Ordinal);
+            var sourcePath = relativePath.Replace("Assets/Worlds/_EasterEggs/Amiga/1/Amiga_1_objects", "Assets/Worlds/_EasterEggs/Amiga/Amiga_objects", StringComparison.Ordinal);
             var content = await _disk.TryReadTextAsync(sourcePath);
-            if (relativePath == "Assets/Worlds/Amiga/Amiga_settings.ini")
+            if (relativePath == "Assets/Worlds/_EasterEggs/Amiga/Amiga_settings.ini")
             {
                 return content?.Replace("[World]", "[World]\nTimer = 01:05", StringComparison.Ordinal);
             }
@@ -61,9 +61,9 @@ public sealed class WorldTimerTests
     }
 
     [TestMethod]
-    [DataRow("Amiga")]
-    [DataRow("Atari")]
-    [DataRow("Breakout")]
+    [DataRow("_EasterEggs/Amiga")]
+    [DataRow("_EasterEggs/Atari")]
+    [DataRow("_EasterEggs/Breakout")]
     public async Task DemoWorld_HidesHud(string worldName)
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), worldName);
@@ -75,7 +75,7 @@ public sealed class WorldTimerTests
     [DataRow(true)]
     public async Task PlayerlessWorld_WithTimerIsRejected(bool removeCameraTarget)
     {
-        var error = await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(new PlayerlessTimerProvider(removeCameraTarget), "Amiga"));
+        var error = await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(new PlayerlessTimerProvider(removeCameraTarget), "_EasterEggs/Amiga"));
         Assert.Contains("Amiga", error.Message);
         Assert.Contains("[World] Timer", error.Message);
         Assert.Contains("player placement", error.Message);
@@ -84,7 +84,7 @@ public sealed class WorldTimerTests
     [TestMethod]
     public async Task PlayerlessSubWorld_WithInheritedTimerStillLoads()
     {
-        var world = await World2D.LoadAsync(new PlayerlessTimerProvider(), "Amiga", subWorld: 1);
+        var world = await World2D.LoadAsync(new PlayerlessTimerProvider(), "_EasterEggs/Amiga", subWorld: 1);
         Assert.IsNull(world.Player.Sprite);
         Assert.IsNotNull(world.Timer);
         Assert.AreEqual(65, world.Timer.DurationSeconds);
@@ -160,14 +160,14 @@ public sealed class WorldTimerTests
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "Parallax");
         var timer = world.Timer;
         Assert.IsNotNull(timer);
-        Assert.AreEqual(65, timer.DurationSeconds);
+        Assert.AreEqual(60, timer.DurationSeconds);
         timer.Advance(10);
         world.Respawn();
         Assert.AreSame(timer, world.Timer);
-        Assert.AreEqual(55.0, timer.RemainingSeconds);
+        Assert.AreEqual(50.0, timer.RemainingSeconds);
 
         var freshWorld = await World2D.LoadAsync(new DiskAssetFileProvider(), "Parallax");
         Assert.IsNotNull(freshWorld.Timer);
-        Assert.AreEqual(65.0, freshWorld.Timer.RemainingSeconds);
+        Assert.AreEqual(60.0, freshWorld.Timer.RemainingSeconds);
     }
 }

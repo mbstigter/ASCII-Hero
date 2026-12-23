@@ -63,7 +63,19 @@ JavaScript's `requestAnimationFrame`, which calls back into C# once per frame.
 ## Input
 
 Keyboard input is captured at the browser boundary and exposed to the C# game as game-oriented input
-state. Gameplay code never depends directly on DOM keyboard events.
+state. Gameplay code never depends directly on DOM keyboard events. JavaScript forwards both the
+physical `KeyboardEvent.code` and the character-producing `KeyboardEvent.key`, plus repeat state;
+C# uses `code` for gameplay edge detection and `key` for text-like recognition. This keeps keyboard
+layout and modifier handling separate. Tab browser focus movement is also suppressed at the
+browser boundary.
+
+World selection accepts a small sequence of text-like uppercase key presses only after the menu
+intro has completed: `AMIGA`, `ATARI`, and `BREAKOUT` each map to a nested hidden world under
+`Worlds/_EasterEggs`. Matching letters still operate menu directions, but other matching keys are
+consumed so they cannot confirm a world. Repeated keys are ignored until keyup, and a mismatch
+resets the sequence while still reaching normal menu input. Shift and Caps Lock do not interrupt
+entry. This recognition is menu-only and does not alter the
+normal `WorldSelecting`/`LoadingWorld`/`Playing` state transitions.
 
 ## Physics
 
@@ -183,6 +195,21 @@ force/collision/medium math.
 - The camera's position is always clamped to the world's own bounds, so it never reveals space
   beyond the world and a target near a world edge can reach the true edge of the screen instead of
   the camera trying (and failing) to keep it centered.
+
+## World identity and asset paths
+
+A world name is a relative folder identifier beneath `Assets/Worlds`, using `/` separators. For
+example, `_EasterEggs/Amiga` identifies `Assets/Worlds/_EasterEggs/Amiga`, while `Amiga` remains
+that world's file stem for `Amiga_settings.ini`, `Amiga_objects.*`, thumbnails, art layers,
+parallax files and sub-world prefixes. `WorldCatalog` and `World2D.LoadAsync` therefore keep the
+full identifier for folder and world-local resolution, but call `AssetPathResolver.GetFileStem` for
+asset filenames. Sub-world paths and sprite resolution use the same nested-folder rule.
+
+`Global/Worlds.ini` is an authored catalog of visible selection entries, not a filesystem discovery
+list. Hidden worlds can remain nested under `Assets/Worlds` and are omitted by the catalog; the
+deploy asset manifest recursively includes their files. Nested identifiers allow the hidden worlds
+to use the normal catalog metadata, world loader, sprite, palette and material fallback paths even
+though they do not appear on the selection screen.
 
 ## Build and performance
 
