@@ -27,7 +27,7 @@ categories = [
 	('Flora', ['Plant', 'Flower', 'Grass', 'Foliage', 'Tree']),
 	('Traps & weapons', ['Spike', 'Chainsaw', 'Laser']),
 	('Switches, gates, devices', ['Button', 'Lever', 'Door', 'Hatch', 'Portal', 'Fan', 'Conveyor', 'Light', 'Light/WallLamp', 'Light/LightBar']),
-	('Pickups & equipment', ['Diamond', 'Ring', 'Key', 'HealthPack', 'Light/Torch', 'Light/Flashlight', 'JetPack', 'JetFuel', 'LampOil', 'Battery']),
+	('Pickups & equipment', ['Diamond', 'Ring', 'PowerUp/Invincibility', 'PowerUp/SpeedBoost', 'PowerUp/HighJump', 'Key', 'HealthPack', 'Light/Torch', 'Light/Flashlight', 'JetPack', 'JetFuel', 'LampOil', 'Battery']),
 	('Building blocks', ['Floor', 'Platform', 'Wall', 'Column', 'ColumnBase', 'ColumnCapital',
 		'AnchorHorizontal', 'AnchorVertical', 'Ornament']),
 	('Climbables & movables', ['Ladder', 'Pipe', 'Rope', 'Chain', 'Vine', 'Crate', 'Ball', 'Rock']),

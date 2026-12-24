@@ -765,7 +765,41 @@ Clip = default
 Type = Ring
 ```
 
-### 10.3 Checkpoint
+### 10.3 Power-ups
+
+`Invincibility` blocks hazard and fall damage; `SpeedBoost` doubles sustained player-controlled
+movement without changing jump impulses or equipment thrust; `HighJump` increases ground, climb,
+hang and wall jump push-offs and raises the fall-damage impact-speed threshold while active. The
+normal threshold returns immediately when it expires, even in midair. Each lasts 8 seconds by default.
+`DurationSeconds` accepts a positive finite duration for the placement. Picking up another of the same type restarts its timer with the
+new duration, rather than adding time. Power-ups can be active together; tint priority is invincibility,
+speed boost, then high jump. Timers pause with gameplay, carry through portals and clear on respawn.
+Player tint settings are described in [AssetFormat.md](AssetFormat.md).
+
+```ini
+[ProtectionPickup]
+Kind = Collectable
+Asset = PowerUp/Invincibility
+Clip = default
+Type = Invincibility
+DurationSeconds = 12         ; (optional) default: 8
+
+[SpeedPickup]
+Kind = Collectable
+Asset = PowerUp/SpeedBoost
+Clip = default
+Type = SpeedBoost
+DurationSeconds = 12         ; (optional) default: 8
+
+[JumpPickup]
+Kind = Collectable
+Asset = PowerUp/HighJump
+Clip = default
+Type = HighJump
+DurationSeconds = 12         ; (optional) default: 8
+```
+
+### 10.4 Checkpoint
 
 Sets the respawn point; the effect stays behind as a used marker.
 
@@ -779,7 +813,7 @@ EffectClip = used
 EffectPersists = true
 ```
 
-### 10.4 WorldEnd
+### 10.5 WorldEnd
 
 Ends the world.
 
@@ -791,7 +825,7 @@ Clip = default
 Type = WorldEnd
 ```
 
-### 10.5 Key
+### 10.6 Key
 
 Carried in a gear slot; opens a Gate with the same `Lock`.
 
@@ -804,7 +838,7 @@ Type = Key
 Lock = RedDoor               ; (optional) a key without a lock name does nothing
 ```
 
-### 10.6 Healing containers
+### 10.7 Healing containers
 
 A container sprite with `[Capability.Healing] HealthPerResource` restores missing health on Action1.
 It spends only the needed resource and does nothing at full health or when empty. The shipped health
@@ -821,7 +855,7 @@ Gear = HealingItem
 UseSound = HealingUse
 ```
 
-### 10.7 Resource gear and supplies
+### 10.8 Resource gear and supplies
 
 A `Container` requires `Gear` naming its slot and sprite `[Resource]` settings with `Capacity` and
 `EmptyClip`; `ResourceType` is optional. `[Capability.Healing]`, `[Capability.Thrust]` or

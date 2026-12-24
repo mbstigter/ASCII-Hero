@@ -498,6 +498,68 @@ public sealed class JumpImpulseTests
     }
 
     [TestMethod]
+    [DataRow("Ground")]
+    [DataRow("Climb")]
+    [DataRow("Hang")]
+    [DataRow("Wall")]
+    public async Task HighJump_IncreasesJumpPushOff(string kind)
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "MovingClimbables");
+        var player = world.Player;
+        player.StartHighJump(8);
+        player.Velocity = Vector2D.Zero;
+        player.Friction = 100;
+        if (kind == "Ground")
+        {
+            var floor = world.Objects.First(body => body.IsImmovable && !body.IsPassable && body.CollisionRects.Count > 0);
+            player.AddContact(ContactType.SurfaceBottom, floor);
+        }
+        else if (kind is "Climb" or "Hang")
+        {
+            var support = world.Objects.OfType<KinematicObject2D>().First(body => kind == "Climb" ? body.IsClimbable : body.IsHangable);
+            support.Velocity = Vector2D.Zero;
+            support.Friction = 100;
+            if (kind == "Climb")
+            {
+                player.IsTouchingClimbable = true;
+                player.IsClimbing = true;
+                player.AddContact(ContactType.Climbable, support);
+            }
+            else
+            {
+                player.IsTouchingHangable = true;
+                player.IsHanging = true;
+                player.AddContact(ContactType.Hangable, support);
+            }
+        }
+        else
+        {
+            var wall = world.Objects.First(body => body.IsImmovable && !body.IsPassable && body.CollisionRects.Count > 0);
+            wall.Friction = 100;
+            var playerRect = player.CollisionRects[0];
+            var wallRect = wall.CollisionRects[0];
+            player.Position += new Vector2D(wallRect.Left - playerRect.Right + 0.01, wallRect.Top - playerRect.Bottom + 0.5);
+            player.AddContact(ContactType.SurfaceRight, wall);
+        }
+
+        new PhysicsSystem().Step(world, JumpInput(), 0);
+
+        var speed = kind switch
+        {
+            "Ground" => GameDefaults.GroundJumpSpeed,
+            "Climb" => GameDefaults.ClimbJumpSpeed,
+            "Hang" => GameDefaults.HangJumpSpeed,
+            "Wall" => GameDefaults.WallJumpVerticalSpeed,
+            _ => throw new InvalidOperationException(),
+        };
+        Assert.AreEqual(-speed * GameDefaults.HighJumpMultiplier, player.Velocity.Y, 1e-8);
+        if (kind == "Wall")
+        {
+            Assert.AreEqual(-GameDefaults.WallJumpHorizontalSpeed * GameDefaults.HighJumpMultiplier, player.Velocity.X, 1e-8);
+        }
+    }
+
+    [TestMethod]
     public async Task GroundJump_TakesPriorityOverWallContact()
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "MovingClimbables");

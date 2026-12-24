@@ -142,6 +142,30 @@ public sealed class GameLoopFrameTests
     }
 
     [TestMethod]
+    [DataRow("WorldComplete")]
+    [DataRow("GameOver")]
+    [DataRow("TimeUp")]
+    public async Task EndScreen_RequiresReleaseAfterDismissDelay(string mode)
+    {
+        var (loop, _) = await CreateLoopAsync("Parallax");
+        var modeType = Field("_mode").FieldType;
+        Method("OpenEndScreen").Invoke(loop, [Enum.Parse(modeType, mode)]);
+
+        await (Task)Method("OnEndScreenFrameAsync").Invoke(loop, [0.5])!;
+        loop.OnKeyDown("Space");
+        await (Task)Method("OnEndScreenFrameAsync").Invoke(loop, [0.25])!;
+        Assert.AreEqual(mode, Field("_mode").GetValue(loop)!.ToString());
+
+        await (Task)Method("OnEndScreenFrameAsync").Invoke(loop, [0.25])!;
+        Assert.AreEqual(mode, Field("_mode").GetValue(loop)!.ToString());
+        loop.OnKeyUp("Space");
+        await (Task)Method("OnEndScreenFrameAsync").Invoke(loop, [0.0])!;
+        loop.OnKeyDown("Enter");
+        await (Task)Method("OnEndScreenFrameAsync").Invoke(loop, [0.0])!;
+        Assert.AreEqual("WorldSelecting", Field("_mode").GetValue(loop)!.ToString());
+    }
+
+    [TestMethod]
     public async Task ExitPrompt_DoesNotShowPreviousRunImprovement()
     {
         var (loop, _) = await CreateLoopAsync("Parallax");

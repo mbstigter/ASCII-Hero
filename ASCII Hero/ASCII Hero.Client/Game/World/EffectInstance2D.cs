@@ -35,29 +35,7 @@ public class EffectInstance2D : Body2D
     /// optional <see cref="SpriteClip.TintThirdColor"/> and <see cref="SpriteClip.TintBlinkSeconds"/>.
     /// Null when the clip has no tint, or during a phase that shows the body's normal colors.
     /// </summary>
-    public char? CurrentTintColor
-    {
-        get
-        {
-            if (Clip.TintColor is not { } tint)
-            {
-                return null;
-            }
-
-            if (Clip.TintBlinkSeconds is not { } blinkSeconds)
-            {
-                return tint;
-            }
-
-            var phase = (int)(_elapsedSeconds / blinkSeconds) % (Clip.TintThirdColor is null ? 2 : 3);
-            return phase switch
-            {
-                1 => Clip.TintAlternateColor,
-                2 => Clip.TintThirdColor,
-                _ => tint,
-            };
-        }
-    }
+    public char? CurrentTintColor => Clip.TintAt(_elapsedSeconds);
 
     /// <summary>Whether this instance's lifetime has elapsed and it should now be removed from the world.</summary>
     public bool IsExpiredAndShouldBeRemoved { get; private set; }

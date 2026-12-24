@@ -93,6 +93,13 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
         var requiredPlayerArtwork = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (playerArtworkFolders is not null)
         {
+            foreach (var powerUpClip in new[] { "invincibility", "speedboost", "highjump" })
+            {
+                if (settings.Section($"Animation.{powerUpClip}").Count > 0)
+                {
+                    allClipNames.Add(powerUpClip);
+                }
+            }
             if (poses is null)
             {
                 foreach (var (_, prefix, poseFolder, _) in PlayerPoses)
@@ -227,19 +234,27 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
                 LightOriginY = ParseLightOrigin(settings, assetName, "OriginY", $"Light.{clipName}"),
                 EffectOffsetX = IniValueParser.TryParseInt(clipAnimationSection.GetValueOrDefault("OffsetX"), out var offsetX) ? offsetX : 0,
                 EffectOffsetY = IniValueParser.TryParseInt(clipAnimationSection.GetValueOrDefault("OffsetY"), out var offsetY) ? offsetY : 0,
-                TintColor = IniValueParser.ParseColorCode(clipAnimationSection.GetValueOrDefault("TintColor")),
-                TintAlternateColor = IniValueParser.ParseColorCode(clipAnimationSection.GetValueOrDefault("TintAlternateColor")),
-                TintThirdColor = IniValueParser.ParseColorCode(clipAnimationSection.GetValueOrDefault("TintThirdColor")),
+                TintColor = ParseTintColor(clipAnimationSection, "TintColor", assetName, clipName),
+                TintAlternateColor = ParseTintColor(clipAnimationSection, "TintAlternateColor", assetName, clipName),
+                TintThirdColor = ParseTintColor(clipAnimationSection, "TintThirdColor", assetName, clipName),
                 TintBlinkSeconds = clipAnimationSection.TryGetValue("TintBlinkSeconds", out var tintBlinkText)
                     ? ParseFrameDurationSeconds(tintBlinkText)
                     : null,
             };
-            if (clipAnimationSection.ContainsKey("TintThirdColor") &&
-                (effectSettings.TintThirdColor is null || effectSettings.TintColor is null ||
-                 effectSettings.TintAlternateColor is null || effectSettings.TintBlinkSeconds is not > 0 ||
-                 !double.IsFinite(effectSettings.TintBlinkSeconds.Value)))
+            if (clipAnimationSection.ContainsKey("TintBlinkSeconds") &&
+                (effectSettings.TintBlinkSeconds is not > 0 || !double.IsFinite(effectSettings.TintBlinkSeconds.Value)))
+            {
+                throw new FormatException($"Sprite '{assetName}' [Animation.{clipName}] TintBlinkSeconds must be positive and finite.");
+            }
+            if (effectSettings.TintThirdColor is not null &&
+                (effectSettings.TintColor is null || effectSettings.TintAlternateColor is null || effectSettings.TintBlinkSeconds is null))
             {
                 throw new FormatException($"Sprite '{assetName}' [Animation.{clipName}] TintThirdColor requires three tint colors and a positive finite TintBlinkSeconds.");
+            }
+            if (effectSettings.TintAlternateColor is not null &&
+                (effectSettings.TintColor is null || effectSettings.TintBlinkSeconds is null))
+            {
+                throw new FormatException($"Sprite '{assetName}' [Animation.{clipName}] TintAlternateColor requires TintColor and a positive finite TintBlinkSeconds.");
             }
             // Per-clip [Layout.{clipName}]
             var clipTileAxis = settings.Section($"Layout.{clipName}").TryGetValue("TileAxis", out var clipTileAxisText)
@@ -313,6 +328,24 @@ public class SpriteLoader(IAssetFileProvider fileProvider)
             DefaultBackColor = defaultBackColor,
             DefaultMaterial = defaultMaterial,
         };
+    }
+
+    private static char? ParseTintColor(IReadOnlyDictionary<string, string> section, string key, string assetName, string clipName)
+    {
+        if (!section.TryGetValue(key, out var value))
+        {
+            return null;
+        }
+        value = value.Trim();
+        if (value.Equals("Normal", StringComparison.OrdinalIgnoreCase))
+        {
+            return SpriteClip.NormalTintColor;
+        }
+        if (value.Length == 1 && value[0] != SpriteClip.NormalTintColor)
+        {
+            return value[0];
+        }
+        throw new FormatException($"Sprite '{assetName}' [Animation.{clipName}] {key} must be a palette color code or Normal, not '{value}'.");
     }
 
     private static bool? ParseOptionalBoolean(string? text, string assetName, string section, string key)

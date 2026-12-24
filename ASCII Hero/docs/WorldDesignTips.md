@@ -149,7 +149,7 @@ changes gravity or the player's walk speed changes these numbers too.
   world object definition and place them where they can settle safely. Abstract pickups and keys can
   remain Static. Dropped resource items become Dynamic regardless of their original motion. For
   sprite and supply settings, see [AssetFormat.md](AssetFormat.md#44-globalsettingsini) and
-  [GameObjectOptions.md](GameObjectOptions.md#107-resource-gear-and-supplies).
+  [GameObjectOptions.md](GameObjectOptions.md#108-resource-gear-and-supplies).
 
 ## Repeatable objects
 

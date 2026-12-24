@@ -91,6 +91,7 @@ public class CollisionSystem
     {
         _stepSeconds = stepSeconds;
         world.Player.Recovery.Tick(stepSeconds);
+        world.Player.TickPowerUps(stepSeconds);
         foreach (var body in world.Objects)
         {
             if (body is IHurtableBody hurtable)
@@ -354,7 +355,7 @@ public class CollisionSystem
                 climber.IsTouchingClimbable = false;
                 foreach (var climbable in climbables)
                 {
-                    if (!Overlaps(climber, climbable) || !IsWithinGripSpeed(climber.Velocity - climbable.GetCarryVelocity()))
+                    if (!Overlaps(climber, climbable) || !IsWithinGripSpeed(body, climber.Velocity - climbable.GetCarryVelocity()))
                     {
                         continue;
                     }
@@ -371,7 +372,7 @@ public class CollisionSystem
                 foreach (var hangable in hangables)
                 {
                     var carryVelocity = hangable.GetCarryVelocity();
-                    if (!IsWithinGripSpeed(hanger.Velocity - carryVelocity)
+                    if (!IsWithinGripSpeed(body, hanger.Velocity - carryVelocity)
                         || !(Overlaps(hanger, hangable) && IsAtHandLevel(hanger, hangable)) &&
                            !(_previousHangGrips.TryGetValue(hanger, out var previousGrip) && previousGrip == hangable &&
                              TryGetHangTarget(hanger, hangable, out _)))
@@ -418,10 +419,12 @@ public class CollisionSystem
     /// <summary>
     /// Whether <paramref name="velocity"/> is slow enough, relative to a climbable/hangable
     /// surface, to grip it rather than passing straight through it - see
-    /// <see cref="PhysicsConstants.MaxGripSpeed"/>. Checked against overall speed, not just one axis.
+    /// <see cref="PhysicsConstants.MaxGripSpeed"/>. Checked against overall speed, not just one axis;
+    /// a player's speed boost scales the limit along with its locomotion targets.
     /// </summary>
-    private static bool IsWithinGripSpeed(Vector2D velocity) =>
-        Math.Sqrt(velocity.X * velocity.X + velocity.Y * velocity.Y) <= PhysicsConstants.MaxGripSpeed;
+    private static bool IsWithinGripSpeed(Body2D body, Vector2D velocity) =>
+        Math.Sqrt(velocity.X * velocity.X + velocity.Y * velocity.Y) <=
+            PhysicsConstants.MaxGripSpeed * (body is Player2D player ? player.MovementSpeedMultiplier : 1.0);
 
     /// <summary>
     /// Combines two materials' friction coefficients for a single contact as their geometric mean
@@ -560,9 +563,8 @@ public class CollisionSystem
 
                 // Ordinary (non-killing) hazard contact: consequences are gated to the first
                 // frame of a fresh contact so a sustained contact doesn't repeat every frame.
-                // During the player's post-hazard-hit safe window the contact is not recorded at all,
-                // so a hazard still touching the player when the window ends hurts it then.
-                if (body is Player2D { Recovery.IsActive: true })
+                // Do not record protected contacts, so a hazard still touching when protection ends hurts then.
+                if (body is Player2D player && (player.Recovery.IsActive || player.IsInvincible))
                 {
                     continue;
                 }
@@ -665,8 +667,9 @@ public class CollisionSystem
     /// <summary>
     /// Hurts the player on a hard landing: a bottom contact resolved this step whose impact speed
     /// (the closing speed with the surface landed on, so a moving platform or a falling crate counts
-    /// relative to its own motion) reaches <see cref="Player2D.FallDamageImpactSpeed"/>. Impact speed
-    /// is only nonzero on the step the landing happens, so one landing hurts once. Landing on a
+    /// relative to its own motion) reaches <see cref="Player2D.FallDamageImpactSpeed"/>, scaled while
+    /// high jump is active. Impact speed is only nonzero on the step the landing happens, so one
+    /// landing hurts once. Landing on a
     /// hazard never counts - that is a stomp or a hazard hit, handled by
     /// <see cref="ResolveHazardsAndCollectables"/>.
     /// </summary>
@@ -682,7 +685,8 @@ public class CollisionSystem
             }
         }
 
-        if (impactSpeed > 0 && impactSpeed >= player.FallDamageImpactSpeed)
+        var damageThreshold = player.FallDamageImpactSpeed * player.JumpSpeedMultiplier;
+        if (impactSpeed > 0 && impactSpeed >= damageThreshold)
         {
             InteractionHandler.OnHardLanding(world, player);
         }

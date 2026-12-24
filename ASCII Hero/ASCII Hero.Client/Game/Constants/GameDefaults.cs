@@ -7,6 +7,15 @@ namespace ASCII_Hero.Client.Game.Constants;
 /// </summary>
 public static class GameDefaults
 {
+    /// <summary>Default duration of a timed power-up pickup, in seconds.</summary>
+    public const double PowerUpDurationSeconds = 8.0;
+
+    /// <summary>Multiplier for sustained, player-controlled locomotion during a speed boost.</summary>
+    public const double SpeedBoostMultiplier = 2.0;
+
+    /// <summary>Launch-speed multiplier for approximately twice the jump height at constant gravity.</summary>
+    public const double HighJumpMultiplier = 1.4;
+
     // --- Locomotion speeds (ground/climb/hang/clamber/swim), in world cells/second ---
 
     /// <summary>

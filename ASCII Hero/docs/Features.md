@@ -129,6 +129,14 @@ Collectables serve different purposes, depending on their `Type`:
 
 - **Rewards:** `Diamond` adds 1 to the score. `Ring` adds 5 to the score and counts a ring; every
   25 rings by default (configurable per world) give an extra life, but do not heal.
+- **Power-ups:** `Invincibility` blocks hazard and fall damage; `SpeedBoost` doubles sustained
+  movement speeds without changing jump impulses or JetPack thrust; `HighJump` increases ground,
+  climbing, hanging and wall jump push-offs for roughly twice the height under constant gravity and
+  raises the fall-damage threshold while active. Power-up glows cycle through each pickup's two colors
+  and normal colors. Invincibility's glow has
+  priority, followed by SpeedBoost and HighJump. Each lasts 8 seconds by default; `DurationSeconds`
+  overrides the duration per placement. Another pickup refreshes its timer. Power-ups pause with
+  gameplay, carry through portals and clear on respawn.
 - **Progress markers:** `Checkpoint` sets the player's respawn point; `WorldEnd` finishes the world.
 - **Gear:** `Key` opens a gate with the same `Lock`; `Container` provides a carried item such as a
   health pack, JetPack, torch or flashlight.
@@ -285,7 +293,7 @@ behind as a permanent "already used" marker, for example a lit checkpoint.
 - Lives, a health bar with per-hazard damage, rings, respawn and checkpoints.
 - Gentle fall damage when landing from too high (configurable `FallDamage` and
   `FallDamageImpactSpeed`).
-- A short safe window after a hazard hit, so the same or another hazard can't hit again right away.
+- A short safe window after surviving a hazard hit or hard landing, protecting against both until it ends.
 
 Climbable and hangable surfaces are ordinary terrain objects marked with `Climbable = true` or
 `Hangable = true` in their `objects.ini` section. They are usually also marked `Passable = true`.

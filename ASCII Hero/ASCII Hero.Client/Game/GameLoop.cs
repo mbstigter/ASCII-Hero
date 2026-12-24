@@ -118,8 +118,9 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     // ---------------------------------------------------------------------------------------
 
     private double _pendingTransitionElapsedSeconds;
+    private const double EndScreenDismissDelaySeconds = 1.0;
 
-    /// <summary>Set once no confirm key is held on an end screen, so a key still held from gameplay doesn't dismiss it instantly.</summary>
+    /// <summary>Set once no confirm key is held after the end-screen delay, or on the exit prompt.</summary>
     private bool _endScreenKeysReleased;
 
     /// <summary>Draws the active world-complete, game-over, time-up or exit-confirmation message box.</summary>
@@ -1031,16 +1032,19 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     {
         _endScreenElapsedSeconds += deltaSeconds;
         AdvanceCompletionMedalAnimation(deltaSeconds);
-        var confirmPressed = _input.IsConfirmKeyDown;
-        if (!confirmPressed)
+        if (_endScreenElapsedSeconds >= EndScreenDismissDelaySeconds)
         {
-            _endScreenKeysReleased = true;
-        }
-        else if (_endScreenKeysReleased)
-        {
-            _worldSelect.ResetConfirmation(_input);
-            _mode = GameMode.WorldSelecting;
-            return;
+            var confirmPressed = _input.IsConfirmKeyDown;
+            if (!confirmPressed)
+            {
+                _endScreenKeysReleased = true;
+            }
+            else if (_endScreenKeysReleased)
+            {
+                _worldSelect.ResetConfirmation(_input);
+                _mode = GameMode.WorldSelecting;
+                return;
+            }
         }
 
         await DrawEndScreenAsync();

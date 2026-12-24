@@ -1,4 +1,5 @@
 using ASCII_Hero.Client.Game.Assets;
+using ASCII_Hero.Client.Game.Constants;
 
 namespace ASCII_Hero.Client.Game.World;
 
@@ -38,6 +39,9 @@ public class Collectable2D : Body2D, ICollectableBody, IEffectTrigger, IPhysicsB
     public string? SupplyType { get; set; }
     public double SupplyAmount { get; set; }
     public string? ContainerGearName { get; set; }
+
+    /// <summary>Duration granted by a timed power-up pickup, in seconds.</summary>
+    public double PowerUpDurationSeconds { get; set; } = GameDefaults.PowerUpDurationSeconds;
 
     public bool IsLightOn { get; private set; }
 

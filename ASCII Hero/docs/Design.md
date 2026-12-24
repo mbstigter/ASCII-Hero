@@ -52,6 +52,9 @@ on top.
 - **Health pack.** One non-refillable pack can be carried; it spends only the healing needed and
   drops automatically when depleted. Empty packs can be picked up and moved, or swapped for usable
   ones; empty JetPacks can likewise be swapped for usable packs.
+- **Power-ups.** Invincibility briefly protects against hazards and hard landings, speed boosts
+  double sustained movement speeds, and high jump increases jump push-offs. Each normally lasts
+  eight seconds, with a player glow matching the pickup's colors.
 - **Completion medals.** Your score earns you a Bronze, Silver or Gold medal when you finish a
   world. Each world can set its own score targets. If you don't reach Bronze, there is no medal.
   The completion-screen medal is animated.

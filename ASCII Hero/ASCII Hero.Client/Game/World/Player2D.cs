@@ -314,11 +314,67 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
     public double FallDamageImpactSpeed { get; set; } = GameDefaults.DefaultFallDamageImpactSpeed;
 
     /// <summary>
-    /// The safe window after surviving a hazard hit, during which hazards cannot hurt the player
-    /// (hard landings are not affected). Its length is <see cref="GameDefaults.DefaultPlayerRecoverySeconds"/>
-    /// unless the player's <c>RecoverySeconds</c> ini key overrides it.
+    /// The safe window after surviving a hazard hit or hard landing, configured by the player's
+    /// <c>RecoverySeconds</c> placement key.
     /// </summary>
     public HitRecovery Recovery { get; } = new(GameDefaults.DefaultPlayerRecoverySeconds);
+
+    public double InvincibilityRemainingSeconds { get; private set; }
+    public double InvincibilityElapsedSeconds { get; private set; }
+    public double SpeedBoostRemainingSeconds { get; private set; }
+    public double SpeedBoostElapsedSeconds { get; private set; }
+    public double HighJumpRemainingSeconds { get; private set; }
+    public double HighJumpElapsedSeconds { get; private set; }
+    public bool IsInvincible => InvincibilityRemainingSeconds > 0;
+    public double MovementSpeedMultiplier => SpeedBoostRemainingSeconds > 0 ? GameDefaults.SpeedBoostMultiplier : 1.0;
+    public double JumpSpeedMultiplier => HighJumpRemainingSeconds > 0 ? GameDefaults.HighJumpMultiplier : 1.0;
+
+    public void StartInvincibility(double durationSeconds)
+    {
+        InvincibilityRemainingSeconds = durationSeconds;
+        InvincibilityElapsedSeconds = 0;
+    }
+
+    public void StartSpeedBoost(double durationSeconds)
+    {
+        SpeedBoostRemainingSeconds = durationSeconds;
+        SpeedBoostElapsedSeconds = 0;
+    }
+
+    public void StartHighJump(double durationSeconds)
+    {
+        HighJumpRemainingSeconds = durationSeconds;
+        HighJumpElapsedSeconds = 0;
+    }
+
+    public void TickPowerUps(double deltaSeconds)
+    {
+        if (IsInvincible)
+        {
+            InvincibilityElapsedSeconds += Math.Min(deltaSeconds, InvincibilityRemainingSeconds);
+            InvincibilityRemainingSeconds = Math.Max(0, InvincibilityRemainingSeconds - deltaSeconds);
+        }
+        if (SpeedBoostRemainingSeconds > 0)
+        {
+            SpeedBoostElapsedSeconds += Math.Min(deltaSeconds, SpeedBoostRemainingSeconds);
+            SpeedBoostRemainingSeconds = Math.Max(0, SpeedBoostRemainingSeconds - deltaSeconds);
+        }
+        if (HighJumpRemainingSeconds > 0)
+        {
+            HighJumpElapsedSeconds += Math.Min(deltaSeconds, HighJumpRemainingSeconds);
+            HighJumpRemainingSeconds = Math.Max(0, HighJumpRemainingSeconds - deltaSeconds);
+        }
+    }
+
+    public void ClearPowerUps()
+    {
+        InvincibilityRemainingSeconds = 0;
+        InvincibilityElapsedSeconds = 0;
+        SpeedBoostRemainingSeconds = 0;
+        SpeedBoostElapsedSeconds = 0;
+        HighJumpRemainingSeconds = 0;
+        HighJumpElapsedSeconds = 0;
+    }
 
     /// <summary>Remaining lives (shown in the HUD). Lost when <see cref="Health"/> runs out, gained every <see cref="World2D.RingsPerLife"/> rings.</summary>
     public int Lives { get; set; } = GameDefaults.PlayerStartingLives;
@@ -327,8 +383,8 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
     public int Rings { get; set; }
 
     /// <summary>
-    /// Takes over the progress a player carries from one world to another through a portal: score,
-    /// lives, rings, health, gear (keys included) and the selected gear. Position and everything about the body stay as they are.
+    /// Takes over progress carried through a portal: score, lives, rings, health, power-up timers,
+    /// gear (keys included) and the selected gear. Position and body properties stay as they are.
     /// </summary>
     public void CarryOverFrom(Player2D other)
     {
@@ -336,6 +392,12 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
         Lives = other.Lives;
         Rings = other.Rings;
         Health = other.Health;
+        InvincibilityRemainingSeconds = other.InvincibilityRemainingSeconds;
+        InvincibilityElapsedSeconds = other.InvincibilityElapsedSeconds;
+        SpeedBoostRemainingSeconds = other.SpeedBoostRemainingSeconds;
+        SpeedBoostElapsedSeconds = other.SpeedBoostElapsedSeconds;
+        HighJumpRemainingSeconds = other.HighJumpRemainingSeconds;
+        HighJumpElapsedSeconds = other.HighJumpElapsedSeconds;
         foreach (var gear in Gear)
         {
             if (other.FindGear(gear.Name) is { } otherGear)

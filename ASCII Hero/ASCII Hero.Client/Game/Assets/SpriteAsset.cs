@@ -110,26 +110,40 @@ public class SpriteClip
     /// <inheritdoc cref="EffectOffsetX"/>
     public int EffectOffsetY { get; init; }
 
+    /// <summary>Explicit normal-color phase, distinct from an absent tint setting.</summary>
+    public const char NormalTintColor = '\0';
+
     /// <summary>
-    /// Optional foreground color code (from <c>[Animation.{clipName}] TintColor</c>) that
-    /// temporarily recolors the followed body while this clip plays as an effect. Null means no tint.
+    /// Optional first tint phase from <c>[Animation.{clipName}] TintColor</c>. A phase is a palette
+    /// code or <see cref="NormalTintColor"/>; null means that no tint is configured.
     /// </summary>
     public char? TintColor { get; init; }
 
-    /// <summary>
-    /// Optional second color (from <c>TintAlternateColor</c>) that <see cref="TintColor"/> blinks
-    /// against every <see cref="TintBlinkSeconds"/>. Null blinks against the body's normal colors.
-    /// </summary>
+    /// <summary>Optional second tint phase, from <c>TintAlternateColor</c>.</summary>
     public char? TintAlternateColor { get; init; }
 
-    /// <summary>Optional third color in the tint cycle, from <c>TintThirdColor</c>.</summary>
+    /// <summary>Optional third tint phase, from <c>TintThirdColor</c>.</summary>
     public char? TintThirdColor { get; init; }
 
-    /// <summary>
-    /// How long each tint phase lasts, in seconds (from <c>TintBlinkSeconds</c>).
-    /// Null means a steady tint without blinking.
-    /// </summary>
+    /// <summary>How long each tint phase lasts, in seconds, from <c>TintBlinkSeconds</c>.</summary>
     public double? TintBlinkSeconds { get; init; }
+
+    /// <summary>Returns the tint at the given elapsed time, or null for normal colors.</summary>
+    public char? TintAt(double elapsedSeconds)
+    {
+        var tint = TintColor;
+        if (TintAlternateColor is not null && TintBlinkSeconds is { } blinkSeconds)
+        {
+            var phase = (int)(elapsedSeconds / blinkSeconds) % (TintThirdColor is null ? 2 : 3);
+            tint = phase switch
+            {
+                1 => TintAlternateColor,
+                2 => TintThirdColor,
+                _ => TintColor,
+            };
+        }
+        return tint == NormalTintColor ? null : tint;
+    }
 
     /// <summary>
     /// The frame index this clip starts at when spawned, e.g. a "Center" frame in a

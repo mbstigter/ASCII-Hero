@@ -594,6 +594,7 @@ public partial class World2D
         Player.Velocity = Vector2D.Zero;
         Player.Health = GameDefaults.PlayerFullHealth;
         Player.Recovery.Clear();
+        Player.ClearPowerUps();
     }
 
 }

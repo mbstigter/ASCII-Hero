@@ -57,6 +57,64 @@ public sealed class FallDamageTests
     }
 
     [TestMethod]
+    public async Task HighJump_RoughlyDoublesHeightAndReturnsSafely()
+    {
+        var heights = new List<double>();
+        foreach (var boosted in new[] { false, true })
+        {
+            var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "TheForest");
+            var player = world.Player;
+            var floor = world.Objects.First(body => body.MaterialName == "Earth");
+            world.Objects.RemoveAll(body => body != player && body != floor);
+            player.Position = new Vector2D(20, 18);
+            player.Velocity = Vector2D.Zero;
+            var collision = new CollisionSystem();
+            var input = new InputState();
+            var physics = new PhysicsSystem();
+            physics.Step(world, input, PhysicsConstants.FixedPhysicsStepSeconds);
+            collision.Resolve(world, PhysicsConstants.FixedPhysicsStepSeconds);
+            Assert.IsTrue(player.IsGrounded);
+            var startY = player.Position.Y;
+            var highestY = startY;
+            if (boosted)
+            {
+                player.StartHighJump(8);
+            }
+            input.KeyDown("Space");
+            physics.Step(world, input, PhysicsConstants.FixedPhysicsStepSeconds);
+            collision.Resolve(world, PhysicsConstants.FixedPhysicsStepSeconds);
+            input.KeyUp("Space");
+            for (var i = 0; i < 300 && !player.IsGrounded; i++)
+            {
+                physics.Step(world, input, PhysicsConstants.FixedPhysicsStepSeconds);
+                collision.Resolve(world, PhysicsConstants.FixedPhysicsStepSeconds);
+                highestY = Math.Min(highestY, player.Position.Y);
+            }
+            Assert.IsTrue(player.IsGrounded);
+            Assert.AreEqual(GameDefaults.PlayerFullHealth, player.Health, 1e-9);
+            heights.Add(startY - highestY);
+        }
+        Assert.IsGreaterThan(1.8 * heights[0], heights[1]);
+        Assert.IsLessThan(2.1 * heights[0], heights[1]);
+    }
+
+    [TestMethod]
+    public async Task HighJump_RaisesFallThresholdOnlyWhileActive()
+    {
+        var world = await LoadGroundedPlayerAsync();
+        var player = world.Player;
+        player.StartHighJump(8);
+        LandAt(world, player.FallDamageImpactSpeed * 1.1);
+        Assert.AreEqual(GameDefaults.PlayerFullHealth, player.Health, 1e-9);
+        LandAt(world, player.FallDamageImpactSpeed * (GameDefaults.HighJumpMultiplier + 0.1));
+        Assert.AreEqual(GameDefaults.PlayerFullHealth - player.FallDamage, player.Health, 1e-9);
+        player.Recovery.Clear();
+        player.TickPowerUps(8);
+        LandAt(world, player.FallDamageImpactSpeed * 1.1);
+        Assert.AreEqual(GameDefaults.PlayerFullHealth - 2 * player.FallDamage, player.Health, 1e-9);
+    }
+
+    [TestMethod]
     public async Task HardLanding_RemovesFallDamage()
     {
         var world = await LoadGroundedPlayerAsync();
@@ -68,6 +126,7 @@ public sealed class FallDamageTests
         LandAt(world, player.FallDamageImpactSpeed * 1.2);
 
         Assert.AreEqual(GameDefaults.PlayerFullHealth - GameDefaults.DefaultFallDamage, player.Health, 1e-9);
+        Assert.AreEqual(player.Recovery.DurationSeconds, player.Recovery.RemainingSeconds, 1e-9);
         CollectionAssert.AreEqual(expected, world.DrainPendingSounds().ToArray());
     }
 
@@ -140,7 +199,7 @@ public sealed class FallDamageTests
     }
 
     [TestMethod]
-    public async Task HardLandingDuringHazardRecovery_StillHurts()
+    public async Task HardLandingDuringRecovery_DoesNotHurt()
     {
         var world = await LoadGroundedPlayerAsync();
         var player = world.Player;
@@ -148,6 +207,6 @@ public sealed class FallDamageTests
 
         LandAt(world, player.FallDamageImpactSpeed * 1.2);
 
-        Assert.AreEqual(GameDefaults.PlayerFullHealth - GameDefaults.DefaultFallDamage, player.Health, 1e-9);
+        Assert.AreEqual(GameDefaults.PlayerFullHealth, player.Health, 1e-9);
     }
 }

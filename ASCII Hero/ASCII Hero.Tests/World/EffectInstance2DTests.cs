@@ -70,15 +70,71 @@ public sealed class EffectInstance2DTests
     }
 
     [TestMethod]
+    [DataRow("Normal", "I", "J", null, 'I', 'J')]
+    [DataRow("H", "normal", "J", 'H', null, 'J')]
+    [DataRow("H", "I", "NORMAL", 'H', 'I', null)]
+    public async Task Tint_NormalCanBeAnyPhase(string first, string second, string third, char? expectedFirst, char? expectedSecond, char? expectedThird)
+    {
+        var sprite = await LoadAsync($"[Animation.fx]\nTintColor = {first}\nTintAlternateColor = {second}\nTintThirdColor = {third}\nTintBlinkSeconds = 0.1");
+        var effect = new EffectInstance2D();
+        effect.Spawn(sprite, "fx", new Vector2D(0, 0));
+        Assert.AreEqual(expectedFirst, effect.CurrentTintColor);
+        effect.Tick(0.11);
+        Assert.AreEqual(expectedSecond, effect.CurrentTintColor);
+        effect.Tick(0.1);
+        Assert.AreEqual(expectedThird, effect.CurrentTintColor);
+        effect.Tick(0.1);
+        Assert.AreEqual(expectedFirst, effect.CurrentTintColor);
+    }
+
+    [TestMethod]
     [DataRow("TintColor = H\nTintThirdColor = J\nTintBlinkSeconds = 0.1")]
     [DataRow("TintAlternateColor = I\nTintThirdColor = J\nTintBlinkSeconds = 0.1")]
     [DataRow("TintColor = H\nTintAlternateColor = I\nTintThirdColor = J")]
     [DataRow("TintColor = H\nTintAlternateColor = I\nTintThirdColor = J\nTintBlinkSeconds = 0")]
     [DataRow("TintColor = H\nTintAlternateColor = I\nTintThirdColor = J\nTintBlinkSeconds = NaN")]
-    public async Task ThirdTint_RequiresCompleteValidTiming(string settings)
+    [DataRow("TintAlternateColor = Normal\nTintBlinkSeconds = 0.1")]
+    [DataRow("TintColor = H\nTintAlternateColor = Normal")]
+    [DataRow("TintColor = Nope")]
+    [DataRow("TintColor = H\nTintAlternateColor = ")]
+    [DataRow("TintColor = H\nTintAlternateColor = I\nTintThirdColor = Invalid\nTintBlinkSeconds = 0.1")]
+    public async Task Tint_RejectsInvalidSettings(string settings)
     {
-        var error = await Assert.ThrowsExactlyAsync<FormatException>(() => LoadAsync("[Animation.fx]\n" + settings));
-        Assert.Contains("TintThirdColor", error.Message);
+        await Assert.ThrowsExactlyAsync<FormatException>(() => LoadAsync("[Animation.fx]\n" + settings));
+    }
+
+    [TestMethod]
+    public async Task NormalTint_LoadsGlowOnlyClipWithoutArtwork()
+    {
+        var sprite = await new SpriteLoader(new MemoryAssetFileProvider(new Dictionary<string, string>
+        {
+            [$"{Folder}/Thing_settings.ini"] = "[Animation.glow]\nTintColor = Normal\nTintAlternateColor = L\nTintBlinkSeconds = 0.1",
+            [$"{Folder}/Thing_idle_characters.txt"] = "#",
+        })).LoadAsync("Thing", ["idle", "glow"], worldName: null);
+        var effect = new EffectInstance2D();
+        effect.Spawn(sprite, "glow", new Vector2D(0, 0));
+        Assert.IsNull(effect.CurrentTintColor);
+        effect.Tick(0.11);
+        Assert.AreEqual('L', effect.CurrentTintColor);
+    }
+
+    [TestMethod]
+    public async Task NormalPhase_OverridesEarlierEffectTint()
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "TheForest");
+        var earlier = new EffectInstance2D();
+        earlier.Spawn(world.Player.Sprite, "healed", world.Player.Position, followTarget: world.Player);
+        world.Objects.Add(earlier);
+        var sprite = await LoadAsync("[Animation.fx]\nTintColor = H\nTintAlternateColor = Normal\nTintBlinkSeconds = 0.1");
+        var later = new EffectInstance2D();
+        later.Spawn(sprite, "fx", world.Player.Position, followTarget: world.Player);
+        world.Objects.Add(later);
+
+        var animation = new AnimationSystem();
+        animation.Update(world, 0);
+        Assert.AreEqual('H', world.Player.TintColor);
+        animation.Update(world, 0.11);
+        Assert.IsNull(world.Player.TintColor);
     }
 
     [TestMethod]

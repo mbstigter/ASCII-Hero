@@ -422,23 +422,29 @@ omitted, multi-frame clips remain static at frame `DefaultFrame` (or `0` if that
   of the effect relative to the body it plays for (negative `OffsetY` = higher). Player effects, and
   a hazard's hurt effect, follow their body while they play; other effects stay where they were
   spawned.
-- `TintColor` (optional, per-clip only) — effect clips that follow a body only: palette code that
-  recolors the followed body's foreground while the effect plays. A clip with a `TintColor` and no
-  drawing files is a glow-only effect: nothing is drawn, the body just glows. Enemies' `hurt` clips
-  are glow-only, a short red/orange blink:
+- `TintColor` (optional, per-clip only) — first tint phase for an effect that follows a body: a
+  palette code or `Normal` for the body's usual foreground colors. A clip with a `TintColor` and no
+  drawing files is a glow-only effect: nothing is drawn, only the tint is applied. For example:
 
   ```ini
-  [Animation.hurt]
+  [Animation.glow]
   EffectDurationSeconds = 0.6
   TintColor = L
   TintAlternateColor = M
+  TintThirdColor = Normal
   TintBlinkSeconds = 0.1
   ```
-- `TintAlternateColor` (optional) — color the tint blinks against; when absent it blinks against the
-  body's normal colors.
-- `TintThirdColor` (optional) — a third palette color in the cycle. Requires `TintColor`,
-  `TintAlternateColor` and a positive `TintBlinkSeconds`; phases repeat in that order.
-- `TintBlinkSeconds` (optional) — length of each tint phase; when absent the tint is steady.
+- `TintAlternateColor` (optional) — second phase, a palette code or `Normal`; requires `TintColor`
+  and `TintBlinkSeconds`. If omitted, the first phase remains steady.
+- `TintThirdColor` (optional) — third phase, a palette code or `Normal`; requires `TintColor`,
+  `TintAlternateColor` and `TintBlinkSeconds`. Phases repeat in that order.
+- `TintBlinkSeconds` — positive finite length of each phase; required when using multiple phases.
+
+The player sprite may define `[Animation.invincibility]`, `[Animation.speedboost]` and
+`[Animation.highjump]` using these tint keys. Each tint applies while its power-up is active and uses
+its timer rather than `EffectDurationSeconds`. Power-up tints take precedence over other effects;
+invincibility has priority over speed boost, which has priority over high jump. No artwork file is
+needed. Without a section the corresponding power-up still works but adds no tint.
 
 Animation settings are resolved **per clip**, not asset-wide, since clips of the same asset can have
 very different frame counts and desired pacing (e.g. a 3-frame idle head-turn bouncing slowly vs. a
@@ -893,9 +899,9 @@ icon in a 7x4 box. During the final 10 seconds its border glows in the chosen in
 `SoundLibrary.ini` to change them. The countdown uses gameplay frame time, pauses during loading, the
 gear ring and exit confirmation, and keeps its remaining time across lost lives and portals into sub-worlds.
 Death and portal effects during play still consume time. Reaching WorldEnd stops it immediately;
-expiry before reaching the flag ends the run with a blue "Time's Up!" box. Confirming after releasing
-the confirm keys returns to world selection, just as on other end screens. Starting a new run resets
-the countdown.
+expiry before reaching the flag ends the run with a blue "Time's Up!" box. As on other result screens,
+confirm keys must be released after one second before a fresh press returns to world selection.
+Starting a new run resets the countdown.
 
 A world may omit the unnamed `Kind = Player` placement if a physics body sets `CameraTarget = true`.
 No special world mode or settings key is needed. Playerless worlds use ordinary physics, collision,
@@ -1356,6 +1362,19 @@ marker, instead of fading away like an ordinary pickup:
 - `Diamond` — adds 1 to the score (used for diamonds).
 - `Ring` — counts one ring and adds 5 to the score. Every `RingsPerLife` rings (see §3) the ring
   count returns to 0 and the player gains a life. Does not restore health.
+- `Invincibility` — protects against hazard and fall damage and applies the player's configured
+  invincibility tint, if present.
+- `SpeedBoost` — doubles player-controlled walking, crawling, climbing, hanging, clambering and
+  swimming speeds and applies the player's configured speed-boost tint, if present; jump impulses and
+  equipment thrust are unchanged.
+- `HighJump` — multiplies ground, climb, hang and wall jump target speeds by 1.4, for roughly twice
+  the height under constant gravity; grip and effort limits still apply. While active, it also
+  multiplies the player's fall-damage impact-speed threshold by 1.4 for all landings. Once it expires,
+  the normal threshold returns immediately, even in midair. The player's configured high-jump tint is
+  applied if present.
+  All three power-ups last 8 seconds by default; `DurationSeconds` sets a positive finite duration on
+  their placement. A repeat pickup restarts that power-up's timer. Timers pause with gameplay, carry
+  through portals and clear on respawn.
 - `Checkpoint` — records itself as where the player should next respawn from. Typically paired with
   `EffectPersists = true` so the checkpoint stays visibly marked as reached.
 - `WorldEnd` — finishes the world. Typically paired with `EffectPersists = true` for the same reason
@@ -1782,8 +1801,8 @@ FallDamageImpactSpeed = 30
 ```
 
 **Safe moment after a hit.** `RecoverySeconds` (default `1`) is how long the player cannot be hurt
-by hazards again after surviving a hazard hit. Killable hazards have the same key with their own
-default (see above), so each can be tuned separately. Hard landings ignore it.
+by hazards or hard landings after surviving either. Killable hazards have the same key with their own
+default (see above), so each can be tuned separately.
 
 ```ini
 [Player]

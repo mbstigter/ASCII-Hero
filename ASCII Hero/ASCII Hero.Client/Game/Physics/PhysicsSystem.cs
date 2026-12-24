@@ -281,7 +281,7 @@ public class PhysicsSystem
                 player.IsClimbing = false;
                 if (grip is not null && world.Objects.Contains(grip))
                 {
-                    ApplyGripJump(player, grip, GameDefaults.ClimbJumpSpeed, ref velocity);
+                    ApplyGripJump(player, grip, GameDefaults.ClimbJumpSpeed * player.JumpSpeedMultiplier, ref velocity);
                 }
                 _suppressClimbRegrab = true;
             }
@@ -302,7 +302,7 @@ public class PhysicsSystem
                 player.IsHanging = false;
                 if (grip is not null && world.Objects.Contains(grip))
                 {
-                    ApplyGripJump(player, grip, GameDefaults.HangJumpSpeed, ref velocity);
+                    ApplyGripJump(player, grip, GameDefaults.HangJumpSpeed * player.JumpSpeedMultiplier, ref velocity);
                 }
                 _suppressHangRegrab = true;
             }
@@ -347,6 +347,7 @@ public class PhysicsSystem
             : player.IsSwimming ? GameDefaults.SwimHorizontalSpeed
             : player.IsGrounded && !player.AllowsMovement(player.Stance) ? 0
             : moveSpeed;
+        horizontalSpeed *= player.MovementSpeedMultiplier;
         // Target velocity is expressed relative to whatever solid the player is currently
         // grounded on (see GetGroundVelocityX) rather than an absolute world-frame speed: without
         // this, standing still on a moving platform would target world-frame velocity 0, and
@@ -422,11 +423,11 @@ public class PhysicsSystem
             targetVelocityY = gripVelocity.Y;
             if (input.IsUpKeyDown)
             {
-                targetVelocityY -= GameDefaults.ClimbVerticalSpeed;
+                targetVelocityY -= GameDefaults.ClimbVerticalSpeed * player.MovementSpeedMultiplier;
             }
             if (input.IsDownKeyDown)
             {
-                targetVelocityY += GameDefaults.ClimbVerticalSpeed;
+                targetVelocityY += GameDefaults.ClimbVerticalSpeed * player.MovementSpeedMultiplier;
             }
             // IsGrounded is derived from this frame's SurfaceBottom contact (see Body2D.IsGrounded);
             // clearing it immediately here (rather than waiting for the next collision pass) means
@@ -460,11 +461,11 @@ public class PhysicsSystem
             targetVelocityY = velocity.Y;
             if (input.IsUpKeyDown)
             {
-                targetVelocityY = -GameDefaults.SwimVerticalSpeed;
+                targetVelocityY = -GameDefaults.SwimVerticalSpeed * player.MovementSpeedMultiplier;
             }
             if (input.IsDownKeyDown)
             {
-                targetVelocityY = GameDefaults.SwimVerticalSpeed;
+                targetVelocityY = GameDefaults.SwimVerticalSpeed * player.MovementSpeedMultiplier;
             }
             player.RemoveContact(ContactType.SurfaceBottom);
         }
@@ -496,8 +497,9 @@ public class PhysicsSystem
             return false;
         }
 
-        var maxImpulse = GetMass(player) * GameDefaults.GroundJumpSpeed * GameDefaults.JumpEffortMultiplier;
-        ApplyPushOff(player, support, new Vector2D(0, -1), GameDefaults.GroundJumpSpeed, maxImpulse, ref velocity);
+        var jumpSpeed = GameDefaults.GroundJumpSpeed * player.JumpSpeedMultiplier;
+        var maxImpulse = GetMass(player) * jumpSpeed * GameDefaults.JumpEffortMultiplier;
+        ApplyPushOff(player, support, new Vector2D(0, -1), jumpSpeed, maxImpulse, ref velocity);
         player.RemoveContact(ContactType.SurfaceBottom);
         return true;
     }
@@ -647,11 +649,13 @@ public class PhysicsSystem
     {
         var direction = new Vector2D(directionX, 0);
         var mass = GetMass(player);
-        var normalImpulse = ApplyPushOff(player, wall, direction, GameDefaults.WallJumpHorizontalSpeed,
-            mass * GameDefaults.WallJumpHorizontalSpeed * GameDefaults.JumpEffortMultiplier, ref velocity);
+        var horizontalSpeed = GameDefaults.WallJumpHorizontalSpeed * player.JumpSpeedMultiplier;
+        var verticalSpeed = GameDefaults.WallJumpVerticalSpeed * player.JumpSpeedMultiplier;
+        var normalImpulse = ApplyPushOff(player, wall, direction, horizontalSpeed,
+            mass * horizontalSpeed * GameDefaults.JumpEffortMultiplier, ref velocity);
         var friction = CollisionSystem.CombineFriction(player.Friction, wall.Friction);
-        ApplyPushOff(player, wall, new Vector2D(0, -1), GameDefaults.WallJumpVerticalSpeed,
-            Math.Min(friction * normalImpulse, mass * GameDefaults.WallJumpVerticalSpeed * GameDefaults.JumpEffortMultiplier), ref velocity);
+        ApplyPushOff(player, wall, new Vector2D(0, -1), verticalSpeed,
+            Math.Min(friction * normalImpulse, mass * verticalSpeed * GameDefaults.JumpEffortMultiplier), ref velocity);
         player.WallJumpPending |= normalImpulse > 0;
     }
 

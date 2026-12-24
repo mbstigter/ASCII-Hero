@@ -115,15 +115,31 @@ public class AnimationSystem
             {
                 effect.Tick(deltaSeconds);
                 effect.Follow();
-                if (effect.FollowTarget is { } target && effect.CurrentTintColor is { } tint)
+                if (effect.FollowTarget is { } target && effect.Clip.TintColor is not null)
                 {
-                    target.TintColor = tint;
+                    target.TintColor = effect.CurrentTintColor;
                 }
 
                 if (effect.IsExpiredAndShouldBeRemoved)
                 {
                     world.QueueRemoval(effect);
                 }
+            }
+        }
+
+        if (world.Player.Sprite is { } playerSprite)
+        {
+            if (world.Player.HighJumpRemainingSeconds > 0 && playerSprite.Clips.TryGetValue("highjump", out var highJumpClip))
+            {
+                world.Player.TintColor = highJumpClip.TintAt(world.Player.HighJumpElapsedSeconds);
+            }
+            if (world.Player.SpeedBoostRemainingSeconds > 0 && playerSprite.Clips.TryGetValue("speedboost", out var speedBoostClip))
+            {
+                world.Player.TintColor = speedBoostClip.TintAt(world.Player.SpeedBoostElapsedSeconds);
+            }
+            if (world.Player.IsInvincible && playerSprite.Clips.TryGetValue("invincibility", out var invincibilityClip))
+            {
+                world.Player.TintColor = invincibilityClip.TintAt(world.Player.InvincibilityElapsedSeconds);
             }
         }
     }

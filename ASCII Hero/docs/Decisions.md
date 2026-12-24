@@ -453,12 +453,21 @@ architectural rules, and [Structure.md](Structure.md) describes the components a
   Landing on a hazard is a squash or hazard hit, never fall damage. There is no grace period after a
   spawn or respawn: worlds place the player and checkpoints near the floor instead. World edges
   record no contacts and so never cause fall damage.
-- **A survived hazard hit starts a safe window.** For `GameDefaults.DefaultPlayerRecoverySeconds` (1
-  second; the player's `RecoverySeconds` key overrides it) after a non-fatal hazard hit, hazards
-  can't hurt the player; hazard contacts are not recorded during it, so one still touching when it
-  ends hurts immediately. It is a timer on the player (ticked per physics step), not a per-hazard
-  cooldown, so several hazards cannot stack hits either. Hard landings neither start nor respect it:
-  a hard fall always hurts. Respawn clears it.
+- **A survived hazard hit or hard landing starts the shared safe window.** For
+  `GameDefaults.DefaultPlayerRecoverySeconds` (1 second; the player's `RecoverySeconds` key
+  overrides it), neither hazards nor hard landings can hurt the player. Hazard contacts are not
+  recorded during it, so one still touching when it ends hurts immediately. It is a timer on the
+  player (ticked per physics step), not a per-hazard cooldown, so multiple damage sources cannot
+  stack hits either. Respawn clears it.
+- **Timed pickups affect the player, independently of hit recovery.** Invincibility blocks hazard and
+  fall damage. Speed boost doubles sustained input movement targets and the player's grip-speed limit,
+  not jump impulses, equipment thrust or surface carry. HighJump multiplies ground, climb, hang and
+  wall jump target speeds by 1.4, retaining the normal grip and effort limits. It also multiplies the
+  fall-damage speed threshold by 1.4 while active, including for unrelated falls; expiration restores
+  the normal threshold immediately. Each lasts 8 seconds by default, overridable by a positive finite
+  placement `DurationSeconds`; another pickup refreshes
+  its timer. Timers pause with physics, carry through portals and clear on respawn. Power-up tints take
+  precedence over other effects, ordered invincibility, speed boost, then high jump.
 - **Hurt and died effects are mutually exclusive.** Damage is applied before choosing the effect: a
   hit the player survives plays `HurtEffectClip`, a fatal hit plays only `DiedEffectClip`. An
   already-dead player (during the death delay) gets no further hazard sounds or effects.
@@ -631,8 +640,9 @@ architectural rules, and [Structure.md](Structure.md) describes the components a
 - **Player effects follow the player**: every effect the player plays stays attached to the player
   at its clip's `OffsetX`/`OffsetY`, and may tint the player via
   `TintColor`/`TintAlternateColor`/optional `TintThirdColor`/`TintBlinkSeconds` in the same
-  `[Animation.{clip}]` section (no separate tint structure). The tint is temporary and wins over the
-  normal foreground color chain. A hazard's hurt effect follows (and may tint) the hazard the same
+  `[Animation.{clip}]` section (no separate tint structure). Each phase explicitly names a palette
+  code or `Normal`; a single phase stays steady. The tint is temporary and wins over the normal
+  foreground color chain. A hazard's hurt effect follows (and may tint) the hazard the same
   way; other non-player effects stay where they were spawned. A clip with a tint and no drawing
   files is a glow-only effect (one blank cell); every enemy's `hurt` clip is one, the same short
   red/orange blink (`L`/`M`) the player glows when hurt, without the player's sparks. While a world
@@ -656,8 +666,8 @@ architectural rules, and [Structure.md](Structure.md) describes the components a
   when positive or when a medal was earned.
   The end screens share `OnEndScreenFrameAsync`: the last frame with a centered `UILabel` in a
   `UIFrame` box that ripples inward from a larger size (green for World Complete, red for Game Over,
-  blue for Time's Up), dismissed by a confirm key press only after keys have been released once,
-  then back to `GameMode.WorldSelecting` - the same reset path as a confirmed exit.
+  blue for Time's Up). After one second, all confirm keys must be released before a fresh confirm
+  press returns to `GameMode.WorldSelecting` - the same reset path as a confirmed exit.
 - **HUD visibility is world-configurable.** `[World] HUD = false` hides the player, gear and timer
   boxes and prevents opening the gear wheel. Other gear actions, countdown behavior, warning sounds,
   menus and debug overlays are unchanged. The default is visible; playerless worlds still omit the

@@ -556,9 +556,16 @@ The live game state and the entity types that make it up.
   never reads as a landing; detection history only; fall damage = the player's highest non-hazard
   bottom-contact impact speed this step reaching `Player2D.FallDamageImpactSpeed`, checked by
   `ResolveFallDamage` right after hazards/collectables; while `Player2D.Recovery.IsActive`
-  (post-hazard-hit safe window, ticked down at the start of each `Resolve`) the player's hazard
-  contacts are skipped and not recorded; what each interaction does - kills, damage (including fall
-  damage via `InteractionHandler.OnHardLanding`), lives, score, rings, keys, checkpoints,
+  (shared post-hit safe window, ticked down at the start of each `Resolve`) or invincibility is active,
+  hazard contacts are skipped and not recorded, and fall damage is ignored. Timed pickup state on
+  `Player2D` ticks per physics step, carries through portals and clears on respawn; speed boost scales
+  player-controlled sustained motor targets and high jump scales jump push-off targets and the fall
+  impact-speed threshold while active. `AnimationSystem` applies the player sprite's optional power-up
+  tints after other effects, using their
+  gameplay timers and the same tint cycle as effect clips. Tint priority is invincibility, speed boost,
+  then high jump; an explicit `Normal` phase restores ordinary colors even over an earlier effect.
+  What each interaction does - kills, damage
+  (including fall damage via `InteractionHandler.OnHardLanding`), lives, score, rings, keys, checkpoints,
   world-end/death transitions, their sounds and effects - is applied by **`InteractionHandler`**.
   Player damage from hazards or falls queues the player's own `HurtSound` or `KillSound` according
   to survival), and any `IClimberBody`/`IHangerBody`'s `IsTouchingClimbable`/`IsTouchingHangable`
@@ -1110,9 +1117,9 @@ pickup, `Death` when hazard damage empties `Player2D.Health`
      result screens and the exit prompt. `EndScreenRenderer.AddMessage` draws a trail of shrinking
      `UIFrame` boxes, then the `UILabel` appears with the configured translucent backdrop:
      green for World Complete, red for Game Over and blue for Time's Up; the exit prompt is amber.
-     Once settled, the border glows through its tints while the text stays put. A confirm key press
-     after all confirm keys have been released returns `GameLoop` to `GameMode.WorldSelecting`;
-     there is no minimum wait for the box animation.
+     Once settled, the border glows through its tints while the text stays put. For result screens,
+     after one second all confirm keys must be released before a fresh press returns `GameLoop` to
+     `GameMode.WorldSelecting`. The exit prompt has no minimum wait.
 
 ### Asset loading (global vs. world fallback)
 

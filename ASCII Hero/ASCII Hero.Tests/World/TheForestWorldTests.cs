@@ -24,9 +24,19 @@ public sealed class TheForestWorldTests
         Assert.AreEqual(new Vector2D(240, 4), floor.Size);
         Assert.IsFalse(floor.IsPassable);
         Assert.AreEqual(floor.Position.Y, world.Player.Bottom);
-        var finish = Assert.ContainsSingle(world.Objects.OfType<Collectable2D>());
-        Assert.AreEqual(CollectableType.WorldEnd, finish.Type);
+        var collectables = world.Objects.OfType<Collectable2D>().ToArray();
+        var finish = Assert.ContainsSingle(collectables.Where(item => item.Type == CollectableType.WorldEnd));
         Assert.AreEqual(floor.Position.Y, finish.Bottom);
+        var speed = Assert.ContainsSingle(collectables.Where(item => item.Type == CollectableType.SpeedBoost));
+        var invincibility = Assert.ContainsSingle(collectables.Where(item => item.Type == CollectableType.Invincibility));
+        var highJump = Assert.ContainsSingle(collectables.Where(item => item.Type == CollectableType.HighJump));
+        var pipe = Assert.ContainsSingle(world.Objects.Where(body => body.Sprite?.Name == "Pipe"));
+        Assert.AreEqual(pipe.Right + 2, highJump.Position.X);
+        Assert.AreEqual(floor.Position.Y, highJump.Bottom);
+        Assert.IsLessThanOrEqualTo(world.Player.Position.X, speed.Right);
+        Assert.AreEqual(floor.Position.Y - 1, speed.Bottom);
+        Assert.AreEqual(floor.Position.Y - 1, invincibility.Bottom);
+        Assert.AreEqual(122, invincibility.Position.X);
 
         var trees = world.Decorations.OrderBy(tree => tree.Position.X).ToArray();
         Assert.HasCount(24, trees);

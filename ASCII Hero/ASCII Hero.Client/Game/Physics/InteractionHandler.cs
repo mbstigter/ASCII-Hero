@@ -140,42 +140,43 @@ public static class InteractionHandler
     /// </summary>
     public static void OnHazardHit(World2D world, Body2D body, Body2D hazard)
     {
-        if (body is not Player2D player)
+        if (body is Player2D player)
+        {
+            ApplyPlayerDamage(world, player, ((IHazardBody)hazard).Damage);
+        }
+    }
+
+    /// <summary>
+    /// The player landed hard (see <see cref="Player2D.FallDamageImpactSpeed"/>) and loses
+    /// <see cref="Player2D.FallDamage"/>, which can cost a life just like a hazard hit.
+    /// </summary>
+    public static void OnHardLanding(World2D world, Player2D player)
+    {
+        if (player.FallDamage > 0)
+        {
+            ApplyPlayerDamage(world, player, player.FallDamage);
+        }
+    }
+
+    /// <summary>
+    /// Applies hazard or fall damage unless the player's recovery window or invincibility is active.
+    /// A surviving hit starts recovery and plays the hurt sound/effect; a fatal hit plays death
+    /// feedback instead.
+    /// </summary>
+    private static void ApplyPlayerDamage(World2D world, Player2D player, double damage)
+    {
+        if (player.Health <= 0 || player.Recovery.IsActive || player.IsInvincible)
         {
             return;
         }
 
-        if (player.Health <= 0)
-        {
-            return;
-        }
-
-        if (!DamagePlayer(world, player, ((IHazardBody)hazard).Damage))
+        if (!DamagePlayer(world, player, damage))
         {
             player.Recovery.Start();
             if (player.HurtEffectClipName is { } hurtClipName)
             {
                 SpawnEffect(player, hurtClipName, world);
             }
-        }
-    }
-
-    /// <summary>
-    /// The player landed hard (see <see cref="Player2D.FallDamageImpactSpeed"/>) and loses
-    /// <see cref="Player2D.FallDamage"/>, which can cost a life just like a hazard hit. The player's
-    /// hurt or kill sound plays according to the outcome, along with the corresponding effect.
-    /// </summary>
-    public static void OnHardLanding(World2D world, Player2D player)
-    {
-        if (player.Health <= 0)
-        {
-            return;
-        }
-
-        if (!DamagePlayer(world, player, player.FallDamage)
-            && player.HurtEffectClipName is { } hurtClipName)
-        {
-            SpawnEffect(player, hurtClipName, world);
         }
     }
 
@@ -244,10 +245,9 @@ public static class InteractionHandler
     }
 
     /// <summary>
-    /// A collector body overlaps a collectable. Only the collectable's own effect fires here
-    /// (e.g. a ring's pickup fade) - the collector side is deliberately left silent so a
-    /// collector's own EffectClipName (e.g. a player's hurt spark) never fires on an
-    /// unrelated pickup.
+    /// Handles a collector overlapping a collectable, including its pickup effect and any
+    /// type-specific player effects or power-ups. The collector's generic EffectClipName is not
+    /// triggered by an unrelated pickup.
     /// </summary>
     public static void OnCollected(World2D world, IPhysicsBody movingBody, Body2D collectable)
     {
@@ -263,6 +263,10 @@ public static class InteractionHandler
             return;
         }
         if (!typedCollectable.IsCollectable || typedCollectable.IsAwaitingSeparation)
+        {
+            return;
+        }
+        if (typedCollectable.Type is CollectableType.Invincibility or CollectableType.SpeedBoost or CollectableType.HighJump && movingBody is not Player2D)
         {
             return;
         }
@@ -336,6 +340,28 @@ public static class InteractionHandler
                         ringPlayer.Rings = 0;
                         ringPlayer.Lives++;
                     }
+                }
+                break;
+
+            case CollectableType.Invincibility:
+            case CollectableType.SpeedBoost:
+            case CollectableType.HighJump:
+                if (movingBody is Player2D powerUpPlayer)
+                {
+                    switch (typedCollectable.Type)
+                    {
+                        case CollectableType.Invincibility:
+                            powerUpPlayer.StartInvincibility(typedCollectable.PowerUpDurationSeconds);
+                            break;
+                        case CollectableType.SpeedBoost:
+                            powerUpPlayer.StartSpeedBoost(typedCollectable.PowerUpDurationSeconds);
+                            break;
+                        case CollectableType.HighJump:
+                            powerUpPlayer.StartHighJump(typedCollectable.PowerUpDurationSeconds);
+                            break;
+                    }
+                    SpawnEffectIfConfigured(collectable, world, typedCollectable.EffectPersists);
+                    world.QueueRemoval(collectable);
                 }
                 break;
 

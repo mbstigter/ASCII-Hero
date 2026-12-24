@@ -1103,6 +1103,14 @@ public partial class World2D
                 }
                 collectable.ContainerGearName = collectableType == CollectableType.Container
                     ? section.Required("Gear") : null;
+                if (collectableType is CollectableType.Invincibility or CollectableType.SpeedBoost or CollectableType.HighJump)
+                {
+                    collectable.PowerUpDurationSeconds = section.FiniteNonNegativeNumber("DurationSeconds") ?? GameDefaults.PowerUpDurationSeconds;
+                    if (collectable.PowerUpDurationSeconds <= 0)
+                    {
+                        throw section.Error("requires a positive 'DurationSeconds'");
+                    }
+                }
                 collectable.Spawn(sprite, clipName, frameIndex, position, collectableType, span);
                 if (sprite.Equipment is not null)
                 {

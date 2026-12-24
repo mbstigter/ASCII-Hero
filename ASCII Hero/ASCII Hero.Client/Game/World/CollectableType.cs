@@ -21,6 +21,15 @@ public enum CollectableType
     /// </summary>
     Ring,
 
+    /// <summary>Temporarily protects the player from hazard and fall damage.</summary>
+    Invincibility,
+
+    /// <summary>Temporarily increases the player's sustained movement speed.</summary>
+    SpeedBoost,
+
+    /// <summary>Temporarily increases the player's jump push-off speed.</summary>
+    HighJump,
+
     /// <summary>
     /// Removed on pickup like <see cref="Diamond"/>/<see cref="Ring"/>, but its own
     /// <see cref="Collectable2D.EffectPersists"/> effect remains in its place permanently as a
