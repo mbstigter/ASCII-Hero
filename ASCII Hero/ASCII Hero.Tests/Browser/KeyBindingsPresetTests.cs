@@ -14,10 +14,10 @@ public sealed class KeyBindingsPresetTests
         Retro = Retro
         Custom = Custom
         [KeyBindings.Modern]
-        MoveLeft = A, KeyA
-        MoveRight = D, KeyD
         MoveUp = W, KeyW
+        MoveLeft = A, KeyA
         MoveDown = S, KeyS
+        MoveRight = D, KeyD
         Jump = Spacebar, Space
         Action1 = J, KeyJ
         Action2 = K, KeyK
@@ -44,9 +44,9 @@ public sealed class KeyBindingsPresetTests
 
     private static readonly string[] ExpectedPresetNames = ["Modern", "Retro", "Custom"];
     private static readonly string[] ExpectedShippedPresetNames = ["Retro", "Modern", "GTA"];
-    private static readonly string[] ModernControls = ["        {W}", "Move: {A} {S} {D}   Jump: {Spacebar}   Action1: {J}   Action2: {K}   Gear: {Tab}"];
-    private static readonly string[] RetroControls = ["        {↑}", "Move: {←} {↓} {→}   Jump: {Z}   Action1: {X}   Action2: {C}   Gear: {Tab}"];
-    private static readonly string[] GtaControls = ["        {W}", "Move: {A} {S} {D}   Jump: {Spacebar}   Action1: {E}   Action2: {Q}   Gear: {Tab}"];
+    private static readonly string[] ModernControls = ["", "Move: {W}{A}{S}{D}   Jump: {Spacebar}   Action1: {J}   Action2: {K}   Gear: {Tab}"];
+    private static readonly string[] RetroControls = ["", "Move: {←}{→}{↑}{↓}   Jump: {Z}   Action1: {X}   Action2: {C}   Gear: {Tab}"];
+    private static readonly string[] GtaControls = ["", "Move: {W}{A}{S}{D}   Jump: {Spacebar}   Action1: {E}   Action2: {Q}   Gear: {Tab}"];
 
     private static IReadOnlyList<KeyBindingsPreset> Presets() => KeyBindingsPreset.Load(IniDocument.Parse(Settings));
 
@@ -59,6 +59,20 @@ public sealed class KeyBindingsPresetTests
         Assert.AreEqual(new KeyBinding("C", "KeyC"), presets[1].Action2);
         Assert.AreEqual(new KeyBinding("I", "KeyI"), presets[2].Action1);
         Assert.AreEqual(new KeyBinding("B", "KeyB"), presets[2].Action2);
+    }
+
+    [TestMethod]
+    public void WorldSelection_RestoresPresetByIdAcrossRenameAndReordering()
+    {
+        var settings = Settings.Replace("Custom = Custom", "Custom = Renamed");
+        var presets = KeyBindingsPreset.Load(IniDocument.Parse(settings));
+        var screen = new WorldSelectScreen([], 1, [presets[2], presets[0], presets[1]]);
+        Assert.IsTrue(screen.SelectPreset("CUSTOM"));
+        Assert.AreEqual("Custom", screen.SelectedPreset.Id);
+        Assert.AreEqual("Renamed", screen.SelectedPreset.Name);
+        Assert.AreEqual("KeyI", screen.SelectedPreset.Action1.Code);
+        Assert.IsFalse(screen.SelectPreset("removed"));
+        Assert.AreEqual("Custom", screen.SelectedPreset.Id);
     }
 
     [TestMethod]
@@ -175,6 +189,57 @@ public sealed class KeyBindingsPresetTests
     }
 
     [TestMethod]
+    public void WorldSelection_PageKeysCycleOnlyOnFreshPressAndDoNotTriggerBindings()
+    {
+        var settings = Settings.Replace("MoveUp = ↑, ArrowUp", "MoveUp = PgUp, PageUp")
+            .Replace("Jump = Z, KeyZ", "Jump = PgDn, PageDown");
+        var preset = KeyBindingsPreset.Load(IniDocument.Parse(settings))[1];
+        var input = new InputState { Preset = preset };
+        var screen = new WorldSelectScreen([], 1, [preset]);
+        input.KeyDown("PageUp");
+        screen.Update(input, WorldSelectScreen.IntroDurationSeconds);
+        screen.Update(input, 0.1);
+        Assert.AreEqual(0, screen.ColorCycleDirection);
+        input.KeyUp("PageUp");
+        screen.Update(input, 0.1);
+        input.KeyDown("PageUp");
+        screen.Update(input, 0.1);
+        Assert.AreEqual(-1, screen.ColorCycleDirection);
+        Assert.AreEqual(0, screen.SelectedPresetIndex);
+        Assert.IsTrue(input.IsUpKeyDown);
+        screen.Update(input, 0.1);
+        Assert.AreEqual(0, screen.ColorCycleDirection);
+        input.KeyUp("PageUp");
+        input.KeyDown("PageDown");
+        screen.Update(input, 0.1);
+        Assert.AreEqual(1, screen.ColorCycleDirection);
+        Assert.IsFalse(screen.Confirmed);
+        Assert.IsTrue(input.IsJumpKeyDown);
+        screen.ResetConfirmation(input);
+        screen.Update(input, 0.1);
+        Assert.AreEqual(0, screen.ColorCycleDirection);
+        Assert.IsFalse(screen.Confirmed);
+    }
+
+    [TestMethod]
+    public void WorldSelection_PageKeyMappedToActionCyclesInsteadOfConfirming()
+    {
+        var settings = Settings.Replace("Action1 = X, KeyX", "Action1 = PgDn, PageDown");
+        var preset = KeyBindingsPreset.Load(IniDocument.Parse(settings))[1];
+        var input = new InputState { Preset = preset };
+        var screen = new WorldSelectScreen([], 1, [preset]);
+        screen.Update(input, WorldSelectScreen.IntroDurationSeconds);
+
+        input.KeyDown("PageDown");
+        screen.Update(input, 0.1);
+
+        Assert.AreEqual(1, screen.ColorCycleDirection);
+        Assert.IsFalse(screen.Confirmed);
+        Assert.IsTrue(input.IsAction1KeyDown);
+        Assert.IsTrue(input.IsConfirmKeyDown);
+    }
+
+    [TestMethod]
     public void EnterMappedToDirection_ConfirmsMenuButStillMovesDuringPlay()
     {
         var settings = Settings.Replace("MoveUp = ↑, ArrowUp", "MoveUp = Enter, Enter");
@@ -211,12 +276,23 @@ public sealed class KeyBindingsPresetTests
     }
 
     [TestMethod]
-    public void ControlsLines_ShowOnlyAdvertisedLabelsInTwoHighlightedLines()
+    public void ControlsLines_ShowAdvertisedLabelsInConfiguredOrderAfterBlankLine()
     {
         var presets = Presets();
         CollectionAssert.AreEqual(ModernControls, WorldSelectRenderer.ControlsLines(presets[0]));
         CollectionAssert.AreEqual(RetroControls, WorldSelectRenderer.ControlsLines(presets[1]));
+        Assert.AreEqual("Move: {H}{L}{K}{N}   Jump: {U}   Action1: {I}   Action2: {B}   Gear: {Y}",
+            WorldSelectRenderer.ControlsLines(presets[2])[1]);
         Assert.IsTrue(presets.All(preset => WorldSelectRenderer.ControlsLines(preset).Max(UIRenderer.GetVisibleLength) <= 80));
+    }
+
+    [TestMethod]
+    public void ControlsLines_SeparatesLongLabelsAndReflectsCopiedBindings()
+    {
+        var settings = Settings.Replace("MoveLeft = H, KeyH", "moveleft = Left, KeyH");
+        var preset = KeyBindingsPreset.Load(IniDocument.Parse(settings))[2] with { MoveUp = new KeyBinding("Up", "KeyK") };
+        Assert.AreEqual("Move: {Left} {L} {Up} {N}   Jump: {U}   Action1: {I}   Action2: {B}   Gear: {Y}",
+            WorldSelectRenderer.ControlsLines(preset)[1]);
     }
 
     [TestMethod]
@@ -231,17 +307,15 @@ public sealed class KeyBindingsPresetTests
         var colors = await InterfaceColors.LoadAsync(new TestColorsProvider());
         var glyphs = WorldSelectRenderer.BuildFrame(screen, colors, viewportWidthCells: 80, viewportHeightCells: 40,
             cellWidthPixels: 8, cellHeightPixels: 16);
-        var row = (40 - WorldSelectRenderer.BlockHeight) / 2.0 + WorldSelectRenderer.BlockHeight;
+        var row = (40 - WorldSelectRenderer.BlockHeight) / 2.0 + WorldSelectRenderer.BlockHeight + 1;
         var top = glyphs.Where(g => g.PixelY == row * 16).OrderBy(g => g.PixelX).ToArray();
         var bottom = glyphs.Where(g => g.PixelY == (row + 1) * 16).OrderBy(g => g.PixelX).ToArray();
-        const string expected = "Move: ← ↓ →   Jump: Z   Action1: X   Action2: C   Gear: Tab";
+        const string expected = "Move: ←→↑↓   Jump: Z   Action1: X   Action2: C   Gear: Tab";
         Assert.AreEqual(expected, string.Concat(bottom.Select(g => g.Character)));
         Assert.AreEqual((80 - expected.Length) / 2.0 * 8, bottom[0].PixelX);
-        var up = top.Single(g => g.Character == '↑');
-        var down = bottom.Single(g => g.Character == '↓');
-        Assert.AreEqual(down.PixelX, up.PixelX);
-        Assert.AreEqual("#123456", up.ForeColor);
-        Assert.AreEqual("#123456", down.ForeColor);
+        Assert.IsEmpty(top);
+        Assert.AreEqual("#123456", bottom.Single(g => g.Character == '↑').ForeColor);
+        Assert.AreEqual("#123456", bottom.Single(g => g.Character == '↓').ForeColor);
         Assert.AreEqual("#abcdef", bottom[0].ForeColor);
         Assert.AreEqual("#123456", bottom.Single(g => g.Character == 'X').ForeColor);
     }
@@ -270,6 +344,8 @@ public sealed class KeyBindingsPresetTests
         Assert.AreEqual("KeyE", presets[2].Action1.Code);
         Assert.AreEqual("KeyQ", presets[2].Action2.Code);
         Assert.AreEqual("Tab", presets[2].GearWheel.Code);
+        CollectionAssert.AreEqual(RetroControls, WorldSelectRenderer.ControlsLines(presets[0]));
+        CollectionAssert.AreEqual(ModernControls, WorldSelectRenderer.ControlsLines(presets[1]));
         CollectionAssert.AreEqual(GtaControls, WorldSelectRenderer.ControlsLines(presets[2]));
         Assert.IsLessThanOrEqualTo(80, WorldSelectRenderer.ControlsLines(presets[2]).Max(UIRenderer.GetVisibleLength));
     }

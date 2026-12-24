@@ -62,16 +62,17 @@ This page is a tour of what the engine lets you build. For exact syntax, see
 - **Camera control.** The camera follows the player by default. Mark any body with `CameraTarget =
   true` to follow that instead.
 - **World-selection screen.** Each world can ship an optional (animated) ASCII thumbnail and a
-  title. Worlds are listed in `Worlds.ini`. Up/Down changes the control preset; preset definitions
-  are editable in `Global/Settings.ini`.
+  title. Worlds are listed in `Worlds.ini`. Up/Down changes the control preset; Page Up/Down changes
+  the interface color. Both choices are saved in browser local storage when available. Presets and
+  colors are editable in `Global/Settings.ini` and `Global/InterfaceColors.ini`, respectively.
 - **Timed worlds.** Give a world a countdown timer by adding `Timer = 02:30` under `[World]` in its
   settings file. Leave it out for no time limit. Reach the finish flag before time runs out, or the
   run ends with a "Time's Up!" screen. The clock glows and ticks during the last 10 seconds. Time
   carries across lost lives and sub-worlds, but pauses in the gear and exit menus.
 - **Completion medals.** Finish a world with 10 points for Bronze, 50 for Silver or 100 for Gold.
   Worlds can set their own targets with `[World] BronzeScore`, `SilverScore` and `GoldScore`. The
-  completion screen shows your animated medal; below Bronze, there is no medal. Medals aren't saved
-  after the run.
+  completion screen shows your animated medal; below Bronze, there is no medal. World selection
+  remembers each world's best earned medal in browser local storage when available.
 - **Per-world overrides.** A world can override or extend sprites, the color palette, materials and
   sounds. It needs only its own files, and everything else falls back to `Global/`.
 

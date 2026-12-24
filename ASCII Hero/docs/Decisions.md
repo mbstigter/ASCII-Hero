@@ -645,8 +645,15 @@ architectural rules, and [Structure.md](Structure.md) describes the components a
   `WorldEnd` -> `GameMode.WorldComplete`; `Death` with lives left -> `World2D.Respawn()` and play
   resumes; `Death` with no lives left -> `GameMode.GameOver`. Completing a world compares the run's
   score against its `[World]` Bronze/Silver/Gold thresholds (defaults 10/50/100); the completion
-  screen shows the matching medal sprite, and nothing extra when below Bronze. The rating is
-  not persisted.
+  screen shows the matching medal sprite, or no medal when below Bronze. World selection keeps
+  completion, highest score and best earned medal separately by full world identifier in versioned
+  browser local storage. Completion is recorded even at zero points; the highest score includes
+  completed and failed runs, but not abandoned runs, and medals only count on completed runs. An
+  improved high score is announced on the end screen, below the medal if present. Each completed
+  thumbnail shows its best medal in the top-right corner, alternating ⊙ and | in the medal's two
+  brightest sprite palette colors, or a
+  steady checkmark if no medal was earned. The selected world's high score is shown below its border
+  when positive or when a medal was earned.
   The end screens share `OnEndScreenFrameAsync`: the last frame with a centered `UILabel` in a
   `UIFrame` box that ripples inward from a larger size (green for World Complete, red for Game Over,
   blue for Time's Up), dismissed by a confirm key press only after keys have been released once,
@@ -928,15 +935,27 @@ architectural rules, and [Structure.md](Structure.md) describes the components a
   or `_EasterEggs/Breakout` through the normal loading state and progress bar, with the hidden world
   retained as the error/loading identity rather than the visible selection.
 - **Control presets are authored in `Global/Settings.ini` and chosen on world selection.** Up/Down
-  cycles the ordered list, starting with its first entry on page load; the choice lasts for the
-  session only. The screen advertises each preset's labels, including Action1 (interaction, healing,
+  cycles the ordered list. Browser local storage remembers the selected preset's settings identifier,
+  not its display name or position; if unavailable, the first configured preset is used. The screen
+  advertises each preset's labels, including Action1 (interaction, healing,
   light toggles, throws and held thrust) and Action2 (drop the selected resource item, refillable or
   not). The preset's key codes supplement the always-active WASD, arrows, Space and Tab; conflicts
   between gameplay functions and Escape are rejected. Enter confirms menus, not gameplay by default.
   F and O remain debug shortcuts even if a preset uses them.
+- **Interface color is chosen on world selection.** Page Up/Down cycle the color sections in
+  `Global/InterfaceColors.ini` in file order and wrap. Browser local storage remembers the section
+  name; the configured foreground is used if no saved selection is available. If the configured
+  section is missing, its fallback remains available as the first choice. These keys are reserved for
+  color selection in this menu only.
+- **Browser save data is versioned and local to the origin and browser profile.** Progress and
+  preferences are saved on changes, not per frame. Missing presets or colors fall back to configured
+  defaults without discarding their saved identifiers. Invalid, unreadable or unsupported saves are
+  logged and not overwritten; storage failures leave the game playable in memory. Clearing site
+  data removes saves, and simultaneous tabs do not synchronize their changes.
 - **`Esc` asks before leaving a world.** During play it freezes the game behind an "Exit Game?"
   prompt: Enter or the active Jump or Action1 key confirms and returns to world selection, a second
-  `Esc` cancels. Menu and end-screen confirmations accept the same keys.
+  `Esc` cancels. End screens accept the same confirmation keys; world selection also does, except
+  that Page Up/Down are reserved for color selection.
 
 ## Motion modes
 

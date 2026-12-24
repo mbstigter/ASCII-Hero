@@ -3,6 +3,7 @@
 @using ASCII_Hero.Client.Game
 @using ASCII_Hero.Client.Game.Assets
 @using ASCII_Hero.Client.Game.Browser
+@using ASCII_Hero.Client.Game.Storage
 @implements IAsyncDisposable
 @inject IJSRuntime JsRuntime
 @inject HttpClient Http
@@ -35,6 +36,7 @@
 @code {
     private CanvasBridge? _canvasBridge;
     private WebAudioSoundPlayer? _soundPlayer;
+    private BrowserGameSaveStorage? _saveStorage;
     private GameLoop? _gameLoop;
     private bool _isStarting = true;
 
@@ -44,7 +46,9 @@
         {
             _canvasBridge = new CanvasBridge(JsRuntime);
             _soundPlayer = new WebAudioSoundPlayer(JsRuntime);
-            _gameLoop = new GameLoop(_canvasBridge, new HttpAssetFileProvider(Http, "Assets/manifest.txt"), _soundPlayer);
+            _saveStorage = new BrowserGameSaveStorage(JsRuntime);
+            _gameLoop = new GameLoop(_canvasBridge, new HttpAssetFileProvider(Http, "Assets/manifest.txt"), _soundPlayer,
+                new GameSaveStore(_saveStorage));
             try
             {
                 await _gameLoop.StartAsync("game-canvas");
@@ -69,6 +73,11 @@
         if (_soundPlayer is not null)
         {
             await _soundPlayer.DisposeAsync();
+        }
+
+        if (_saveStorage is not null)
+        {
+            await _saveStorage.DisposeAsync();
         }
     }
 }

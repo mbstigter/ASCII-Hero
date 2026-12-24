@@ -3,6 +3,7 @@ using ASCII_Hero.Client.Game.Assets;
 using ASCII_Hero.Client.Game.Browser;
 using ASCII_Hero.Client.Game.Constants;
 using ASCII_Hero.Client.Game.Menu;
+using ASCII_Hero.Client.Game.World;
 
 namespace ASCII_Hero.Client.Game.Rendering;
 
@@ -28,6 +29,8 @@ public static class WorldSelectRenderer
     // A selected title too long for its slot slides back and forth, pausing equally at each end.
     private const double TitleScrollCharsPerSecond = 4.0;
     private const double TitleScrollPauseSeconds = 1.0;
+
+    private const double MedalFrameSeconds = 0.2;
 
     internal static readonly string VersionLabel = FormatVersionLabel(
         typeof(WorldSelectRenderer).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
@@ -65,16 +68,11 @@ public static class WorldSelectRenderer
     // Keys wrapped in {} are drawn one tint darker than the rest of the text.
     internal static string[] ControlsLines(KeyBindingsPreset preset)
     {
-        var middleWidth = Math.Max(preset.MoveUp.Label.Length, preset.MoveDown.Label.Length);
-        var downPadding = (middleWidth - preset.MoveDown.Label.Length) / 2;
-        var upPadding = (middleWidth - preset.MoveUp.Label.Length) / 2;
-        var top = new string(' ', "Move: ".Length + preset.MoveLeft.Label.Length + 1 + upPadding)
-            + $"{{{preset.MoveUp.Label}}}";
-        var bottom = $"Move: {{{preset.MoveLeft.Label}}} "
-            + new string(' ', downPadding) + $"{{{preset.MoveDown.Label}}}"
-            + new string(' ', middleWidth - preset.MoveDown.Label.Length - downPadding)
-            + $" {{{preset.MoveRight.Label}}}   Jump: {{{preset.Jump.Label}}}   Action1: {{{preset.Action1.Label}}}   Action2: {{{preset.Action2.Label}}}   Gear: {{{preset.GearWheel.Label}}}";
-        return [top, bottom];
+        var movement = preset.MovementBindings;
+        var separator = movement.All(binding => binding.Label.Length == 1) ? "" : " ";
+        var movementLabels = string.Join(separator, movement.Select(binding => $"{{{binding.Label}}}"));
+        var bottom = $"Move: {movementLabels}   Jump: {{{preset.Jump.Label}}}   Action1: {{{preset.Action1.Label}}}   Action2: {{{preset.Action2.Label}}}   Gear: {{{preset.GearWheel.Label}}}";
+        return ["", bottom];
     }
 
     // ---------------------------------------------------------------------------------------
@@ -139,7 +137,7 @@ public static class WorldSelectRenderer
             return glyphs;
         }
 
-        AddControls(glyphs, colors, screen.SelectedPreset, viewportWidthCells, startRow + BlockHeight, cellWidthPixels, cellHeightPixels);
+        AddControls(glyphs, colors, screen.SelectedPreset, viewportWidthCells, startRow + BlockHeight + 1, cellWidthPixels, cellHeightPixels);
 
         for (var slot = 0; slot < screen.VisibleSlotCount; slot++)
         {
@@ -155,15 +153,38 @@ public static class WorldSelectRenderer
             var titleRow = startRow;
             var thumbRow = startRow + TitleRowCount + SlotVerticalPadding;
 
-            var titleScrollSeconds = worldIndex == screen.SelectedIndex ? screen.TitleScrollSeconds : (double?)null;
+            var selected = worldIndex == screen.SelectedIndex;
+            var (completed, highScore, bestMedal) = screen.GetProgress(world.WorldName);
+            var titleScrollSeconds = selected ? screen.TitleScrollSeconds : (double?)null;
             AddTitle(glyphs, colors, world, titleScrollSeconds, thumbCol, titleRow, cellWidthPixels, cellHeightPixels);
 
-            if (worldIndex == screen.SelectedIndex)
+            if (selected)
             {
                 AddSelectionBox(glyphs, colors, screen.TitleScrollSeconds, slotOriginCol, thumbRow, cellWidthPixels, cellHeightPixels);
+                if (highScore > 0 || bestMedal != WorldCompletionRating.None)
+                {
+                    var text = $"High score: {{{highScore}}}";
+                    var width = UIRenderer.GetVisibleLength(text);
+                    var scoreCol = Math.Min(thumbCol, Math.Max(0, viewportWidthCells - width));
+                    var row = startRow + BlockHeight;
+                    var label = new UILabel(scoreCol, row, width: width, height: 1, foreColor: colors.Interface.Normal)
+                    {
+                        HighlightColor = colors.Interface.Dark,
+                    };
+                    label.Lines.Add(text);
+                    UIRenderer.AddLabel(glyphs, label, cellWidthPixels, cellHeightPixels);
+                }
             }
 
             AddThumbnail(glyphs, world, thumbCol, thumbRow, cellWidthPixels, cellHeightPixels);
+            if (completed)
+            {
+                var (character, color) = bestMedal == WorldCompletionRating.None
+                    ? ('✓', colors.Interface.Normal)
+                    : GetMedalFrame(world.Palette, bestMedal, screen.MedalAnimationSeconds);
+                glyphs.Add(GlyphBuilder.BuildGlyph((thumbCol + WorldCatalog.ThumbnailWidth - 1) * cellWidthPixels,
+                    thumbRow * cellHeightPixels, character, color, null));
+            }
 
             if (slot == 0 && screen.ScrollOffset > 0)
             {
@@ -332,6 +353,19 @@ public static class WorldSelectRenderer
         var color = UIRenderer.SelectionColor(selectedSeconds, colors.Interface.Dark, colors.Interface.Normal, colors.Interface.Light);
         var frame = new UIFrame(slotOriginCol, top, SlotPitch, WorldCatalog.ThumbnailHeight + SlotVerticalPadding + 1, foreColor: color);
         UIRenderer.AddFrame(glyphs, frame, cellWidthPixels, cellHeightPixels);
+    }
+
+    private static (char Character, string Color) GetMedalFrame(ColorPalette palette, WorldCompletionRating medal, double elapsedSeconds)
+    {
+        var (normal, light) = medal switch
+        {
+            WorldCompletionRating.Bronze => ('A', 'B'),
+            WorldCompletionRating.Silver => ('V', '3'),
+            WorldCompletionRating.Gold => ('Y', 'Z'),
+            _ => throw new ArgumentOutOfRangeException(nameof(medal)),
+        };
+        var edgeOn = elapsedSeconds % (2 * MedalFrameSeconds) >= MedalFrameSeconds;
+        return (edgeOn ? '|' : '⊙', palette.TryGetColor(edgeOn ? normal : light) ?? GlyphBuilder.DefaultForeColor);
     }
 
     /// <summary>Adds a world's current thumbnail animation frame. Empty cells show the world's backdrop color, if any.</summary>

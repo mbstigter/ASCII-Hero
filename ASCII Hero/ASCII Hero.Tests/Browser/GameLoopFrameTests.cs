@@ -60,6 +60,180 @@ public sealed class GameLoopFrameTests
         return (loop, canvas);
     }
 
+    [TestMethod]
+    public async Task WorldSelection_PageKeysApplyColorAndRedrawImmediately()
+    {
+        var sound = new SilentSound();
+        var (loop, canvas) = await CreateLoopAsync("Parallax", sound);
+        var colors = await InterfaceColors.LoadAsync(new DiskAssetFileProvider());
+        Method("ApplyInterfaceColors").Invoke(loop, [colors]);
+        var screen = (WorldSelectScreen)Field("_worldSelect").GetValue(loop)!;
+        screen.Update(new InputState(), WorldSelectScreen.IntroDurationSeconds);
+        var mode = Field("_mode");
+        mode.SetValue(loop, Enum.Parse(mode.FieldType, "WorldSelecting"));
+
+        loop.OnKeyDown("PageDown");
+        await (Task)Method("OnWorldSelectingFrameAsync").Invoke(loop, [0.1])!;
+        var selected = (InterfaceColors)Field("_colors").GetValue(loop)!;
+        Assert.AreEqual("Amber", selected.ForegroundName);
+        Assert.AreEqual(colors.Amber, selected.Interface);
+        Assert.AreEqual(colors.Green, selected.Green);
+        Assert.AreEqual(selected.Interface.Normal, ((UIFrame)Field("_hudBox").GetValue(loop)!).ForeColor);
+        Assert.Contains(selected.Interface.Normal, (string[])canvas.Arguments[8]!);
+        Assert.Contains("MenuMove", sound.Played);
+        await (Task)Method("OnWorldSelectingFrameAsync").Invoke(loop, [0.1])!;
+        Assert.AreEqual("Amber", ((InterfaceColors)Field("_colors").GetValue(loop)!).ForegroundName);
+        loop.OnKeyUp("PageDown");
+        loop.OnKeyDown("PageUp");
+        await (Task)Method("OnWorldSelectingFrameAsync").Invoke(loop, [0.1])!;
+        Assert.AreEqual("Green", ((InterfaceColors)Field("_colors").GetValue(loop)!).ForegroundName);
+    }
+
+    [TestMethod]
+    public async Task RunEndings_RecordBestScoreAndZeroPointCompletion()
+    {
+        var (loop, _) = await CreateLoopAsync("Parallax");
+        var world = (World2D)Field("_world").GetValue(loop)!;
+        var screen = (WorldSelectScreen)Field("_worldSelect").GetValue(loop)!;
+        var modeType = Field("_mode").FieldType;
+
+        world.Player.Score = 42;
+        Method("OpenEndScreen").Invoke(loop, [Enum.Parse(modeType, "GameOver")]);
+        Assert.AreEqual((false, 42, WorldCompletionRating.None), screen.GetProgress("Parallax"));
+
+        world.Player.Score = 0;
+        Method("OpenEndScreen").Invoke(loop, [Enum.Parse(modeType, "WorldComplete")]);
+        Assert.AreEqual((true, 42, WorldCompletionRating.None), screen.GetProgress("Parallax"));
+
+        world.Player.Score = 70;
+        Method("OpenEndScreen").Invoke(loop, [Enum.Parse(modeType, "TimeUp")]);
+        Assert.AreEqual((true, 70, WorldCompletionRating.None), screen.GetProgress("Parallax"));
+
+        world.Player.Score = 100;
+        Field("_endScreenKeysReleased").SetValue(loop, true);
+        loop.OnKeyDown("Enter");
+        await (Task)Method("OnConfirmExitFrameAsync").Invoke(loop, [0.0])!;
+        Assert.AreEqual((true, 70, WorldCompletionRating.None), screen.GetProgress("Parallax"));
+        Assert.AreEqual("WorldSelecting", Field("_mode").GetValue(loop)!.ToString());
+    }
+
+    [TestMethod]
+    [DataRow("WorldComplete")]
+    [DataRow("GameOver")]
+    [DataRow("TimeUp")]
+    public async Task EndScreen_ShowsImprovedHighScoreOnlyForStrictImprovement(string mode)
+    {
+        var (loop, _) = await CreateLoopAsync("Parallax");
+        var world = (World2D)Field("_world").GetValue(loop)!;
+        var screen = (WorldSelectScreen)Field("_worldSelect").GetValue(loop)!;
+        var modeType = Field("_mode").FieldType;
+        screen.RecordRun("Parallax", 5, completed: false);
+
+        foreach (var (score, expected) in new[] { (6, true), (6, false), (2, false), (0, false) })
+        {
+            world.Player.Score = score;
+            Method("OpenEndScreen").Invoke(loop, [Enum.Parse(modeType, mode)]);
+            Field("_endScreenElapsedSeconds").SetValue(loop, 1.0);
+            var glyphs = new List<Glyph>();
+            Method("AddEndScreenMessage").Invoke(loop, [glyphs, new LightingFrame()]);
+            var text = new string([.. glyphs.Select(glyph => glyph.Character)]);
+            Assert.AreEqual(expected, text.Contains("High score improved!", StringComparison.Ordinal), $"{mode}, score {score}");
+        }
+    }
+
+    [TestMethod]
+    public async Task ExitPrompt_DoesNotShowPreviousRunImprovement()
+    {
+        var (loop, _) = await CreateLoopAsync("Parallax");
+        var world = (World2D)Field("_world").GetValue(loop)!;
+        var mode = Field("_mode");
+        world.Player.Score = 1;
+        Method("OpenEndScreen").Invoke(loop, [Enum.Parse(mode.FieldType, "GameOver")]);
+        mode.SetValue(loop, Enum.Parse(mode.FieldType, "ConfirmExit"));
+        Field("_endScreenElapsedSeconds").SetValue(loop, 1.0);
+
+        var glyphs = new List<Glyph>();
+        Method("AddEndScreenMessage").Invoke(loop, [glyphs, new LightingFrame()]);
+        var text = new string([.. glyphs.Select(glyph => glyph.Character)]);
+        Assert.Contains("Exit Game?", text);
+        Assert.DoesNotContain("High score improved!", text);
+    }
+
+    [TestMethod]
+    public async Task ConfirmExit_LeavesPriorProgressUnchanged()
+    {
+        var (loop, _) = await CreateLoopAsync("Parallax");
+        var world = (World2D)Field("_world").GetValue(loop)!;
+        var screen = (WorldSelectScreen)Field("_worldSelect").GetValue(loop)!;
+        screen.RecordRun("Parallax", 5, completed: true, medal: WorldCompletionRating.Bronze);
+        world.Player.Score = 100;
+
+        loop.OnKeyDown("Escape");
+        await (Task)Method("OnPlayingFrameAsync").Invoke(loop, [0.0])!;
+        Assert.AreEqual("ConfirmExit", Field("_mode").GetValue(loop)!.ToString());
+        loop.OnKeyUp("Escape");
+        await (Task)Method("OnConfirmExitFrameAsync").Invoke(loop, [0.0])!;
+        loop.OnKeyDown("Enter");
+        await (Task)Method("OnConfirmExitFrameAsync").Invoke(loop, [0.0])!;
+
+        Assert.AreEqual("WorldSelecting", Field("_mode").GetValue(loop)!.ToString());
+        Assert.AreEqual((true, 5, WorldCompletionRating.Bronze), screen.GetProgress("Parallax"));
+    }
+
+    [TestMethod]
+    public async Task CancelExit_DoesNotRecordAnUnfinishedRun()
+    {
+        var (loop, _) = await CreateLoopAsync("Parallax");
+        var world = (World2D)Field("_world").GetValue(loop)!;
+        var screen = (WorldSelectScreen)Field("_worldSelect").GetValue(loop)!;
+        world.Player.Score = 50;
+        loop.OnKeyDown("Escape");
+
+        await (Task)Method("OnConfirmExitFrameAsync").Invoke(loop, [0.0])!;
+
+        Assert.AreEqual("Playing", Field("_mode").GetValue(loop)!.ToString());
+        Assert.AreEqual((false, 0, WorldCompletionRating.None), screen.GetProgress("Parallax"));
+    }
+
+    [TestMethod]
+    public async Task WorldCompletion_WithMedalAndImprovedScore_ShowsFooterBelowMedal()
+    {
+        var (loop, _) = await CreateLoopAsync("Parallax");
+        var world = (World2D)Field("_world").GetValue(loop)!;
+        var modeType = Field("_mode").FieldType;
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("CompletionMedal", ["bronze", "silver", "gold"], worldName: null);
+        Field("_completionMedalSprite").SetValue(loop, sprite);
+        world.Player.Score = world.GoldScoreThreshold;
+        Method("OpenEndScreen").Invoke(loop, [Enum.Parse(modeType, "WorldComplete")]);
+        Field("_endScreenElapsedSeconds").SetValue(loop, 1.0);
+
+        var glyphs = new List<Glyph>();
+        Method("AddEndScreenMessage").Invoke(loop, [glyphs, new LightingFrame()]);
+        var footer = glyphs.TakeLast(" High score improved! ".Length).ToArray();
+        Assert.AreEqual(" High score improved! ", new string([.. footer.Select(glyph => glyph.Character)]));
+        var footerY = footer[0].PixelY;
+        Assert.IsTrue(glyphs.Any(glyph => glyph.PixelY < footerY - 32 && glyph.Character != ' '));
+        Assert.AreEqual((true, world.GoldScoreThreshold, WorldCompletionRating.Gold),
+            ((WorldSelectScreen)Field("_worldSelect").GetValue(loop)!).GetProgress("Parallax"));
+    }
+
+    [TestMethod]
+    public async Task WorldCompletion_RecordsEarnedMedalSeparatelyFromFailedHighScore()
+    {
+        var (loop, _) = await CreateLoopAsync("Parallax");
+        var world = (World2D)Field("_world").GetValue(loop)!;
+        var screen = (WorldSelectScreen)Field("_worldSelect").GetValue(loop)!;
+        var modeType = Field("_mode").FieldType;
+        var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("CompletionMedal", ["bronze", "silver", "gold"], worldName: null);
+        Field("_completionMedalSprite").SetValue(loop, sprite);
+        world.Player.Score = world.GoldScoreThreshold;
+        Method("OpenEndScreen").Invoke(loop, [Enum.Parse(modeType, "GameOver")]);
+        world.Player.Score = world.SilverScoreThreshold;
+        Method("OpenEndScreen").Invoke(loop, [Enum.Parse(modeType, "WorldComplete")]);
+
+        Assert.AreEqual((true, world.GoldScoreThreshold, WorldCompletionRating.Silver), screen.GetProgress("Parallax"));
+    }
+
     private sealed class HiddenHudProvider : IAssetFileProvider
     {
         private readonly DiskAssetFileProvider _disk = new();

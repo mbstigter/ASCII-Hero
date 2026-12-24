@@ -54,7 +54,12 @@ on top.
   ones; empty JetPacks can likewise be swapped for usable packs.
 - **Completion medals.** Your score earns you a Bronze, Silver or Gold medal when you finish a
   world. Each world can set its own score targets. If you don't reach Bronze, there is no medal.
-  The medal is animated and isn't saved after the run.
+  The completion-screen medal is animated.
+- **Saved progress.** World selection marks each completed world with its spinning best medal, or
+  a checkmark if it has no medal, even when completed with zero points. The selected world's high
+  score is shown when positive or when a medal was earned. Scores from completed and failed runs count;
+  abandoned runs do not. End screens announce an improved high score. Progress and the chosen interface
+  color and control preset are saved in browser local storage when available.
 - **Timed worlds.** A world can have a countdown timer: reach the finish flag before time runs out.
   The clock glows and ticks during the last 10 seconds. The timer keeps running after you lose a
   life and when you enter a sub-world, but pauses in the gear and exit menus. If time runs out,

@@ -35,9 +35,9 @@ export async function initialize(canvasElementId, dotNetObjectRef, fontFamily, v
 
     dotNetRef = dotNetObjectRef;
 
-    // Tab opens the gear ring in game, so the browser must not also move focus away from the canvas.
+    // Game controls must not also move focus or scroll the browser page.
     keydownHandler = (e) => {
-        if (e.code === 'Tab') {
+        if (e.code === 'Tab' || e.code === 'PageUp' || e.code === 'PageDown') {
             e.preventDefault();
         }
         dotNetRef.invokeMethodAsync('OnKeyDown', e.code, e.key, e.repeat);

@@ -56,9 +56,9 @@ JavaScript's `requestAnimationFrame`, which calls back into C# once per frame.
 ## JavaScript interop
 
 - Interop is limited to browser capabilities that are impractical in C# (Canvas 2D context, keyboard
-  events, `requestAnimationFrame`).
-- Interop is isolated behind a small C# abstraction (`CanvasBridge`); game logic must never depend
-  directly on JavaScript APIs.
+  events, `requestAnimationFrame`, audio and local storage).
+- Interop is isolated behind C# adapters (`CanvasBridge`, `WebAudioSoundPlayer` and
+  `BrowserGameSaveStorage`); game logic must never depend directly on JavaScript APIs.
 
 ## Input
 
@@ -66,8 +66,8 @@ Keyboard input is captured at the browser boundary and exposed to the C# game as
 state. Gameplay code never depends directly on DOM keyboard events. JavaScript forwards both the
 physical `KeyboardEvent.code` and the character-producing `KeyboardEvent.key`, plus repeat state;
 C# uses `code` for gameplay edge detection and `key` for text-like recognition. This keeps keyboard
-layout and modifier handling separate. Tab browser focus movement is also suppressed at the
-browser boundary.
+layout and modifier handling separate. Tab browser focus movement and Page Up/Down page scrolling are
+also suppressed at the browser boundary.
 
 World selection accepts a small sequence of text-like uppercase key presses only after the menu
 intro has completed: `AMIGA`, `ATARI`, and `BREAKOUT` each map to a nested hidden world under

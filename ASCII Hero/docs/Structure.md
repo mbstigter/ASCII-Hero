@@ -784,8 +784,13 @@ The live game state and the entity types that make it up.
   with a vertical gradient of the interface tints (light top two rows, normal middle two, dark
   bottom row), and the scroll chevrons likewise (light top row, normal middle, dark bottom row). The
   selector box is lit right after the selection moves and then glows (`UIRenderer.SelectionColor`,
-  shared with the gear ring). While `WorldSelectScreen.IsIntroComplete` is false only the logo is
-  drawn, with "ASCII" sliding in from the left and "Hero" from the right
+  shared with the gear ring). Each completed thumbnail has a transparent top-right overlay: its best
+  medal alternates glyphs and the medal's two brightest completion-sprite palette colors, or a steady
+  checkmark when no medal was earned. A positive high score appears below the selected border, above
+  the controls; a zero score is also shown when a medal has been earned. The score starts at the
+  thumbnail's left edge unless it must shift left to fit the viewport. A blank row separates it from the single-line
+  control hint. While `WorldSelectScreen.IsIntroComplete` is false only the logo is drawn, with
+  "ASCII" sliding in from the left and "Hero" from the right
   (`WorldSelectScreen.IntroSeconds`; menu input is ignored until it finishes).
 - **`WorldLoadingRenderer`** - creates the "Loading..." `UIBar` (`CreateLoadingBar`) and draws the
   frozen selection layout plus that bar while a world loads (`BuildLoadingFrame`).
@@ -796,8 +801,9 @@ The live game state and the entity types that make it up.
   the chosen interface tint; the icon stays normal and the time uses the same dark tint as other HUD
   numbers. The box uses the world's `InterfaceBackdrop`.
 - **`EndScreenRenderer`** - draws the centered end-screen message box (ripple, glow and label) for a
-  given text, tint set and elapsed time. It builds glyphs and an optional final-box backdrop;
-  `GameLoop` decides the mode, text, colors and timing. HUD, gear ring, message and debug renderers
+  given text, tint set and elapsed time. An optional footer appears after a blank row below the text
+  or medal. It builds glyphs and an optional final-box backdrop; `GameLoop` decides the mode, text,
+  colors and timing. HUD, gear ring, message and debug renderers
   collect screen-space black backdrop rectangles using the world's `InterfaceBackdrop` percentage
   (default 25). The canvas composites them with the lighting mask rasterizer after world lighting
   and before UI glyphs; overlapping rectangles do not stack.
@@ -831,12 +837,15 @@ The live game state and the entity types that make it up.
   to `null`. It rounds their bounds to pixels and writes the resolved color/opacity or signed
   black/white value in one reusable pixel buffer, with no area/source accumulation or brightness
   tuning. Packed pixel rows are filled in bulk; only the previous mask bounds are cleared and only
-  the current bounds copied into ImageData. A reusable offscreen canvas composites it between world
+  the  current bounds copied into ImageData. A reusable offscreen canvas composites it between world
   and interface glyphs; no world-pixel readback is needed. No lighting work is performed when the
-  visible frame has no contributions. No other game code talks to JavaScript directly.
+  visible frame has no contributions. Audio and storage use separate browser adapters.
+- **`BrowserGameSaveStorage`** - implements `IGameSaveStorage` through `game-storage.js` and browser
+  localStorage. `GameSaveStore` validates and writes a versioned JSON document; it logs storage and
+  format errors, protects unreadable or unsupported saves from overwrites, and serializes writes.
 - **`KeyBindingsPreset`** - loads and validates the ordered control presets in
-  `Global/Settings.ini`, including the labels and physical keyboard codes advertised for each
-  gameplay function.
+  `Global/Settings.ini`, including a stable settings ID, labels and physical keyboard codes advertised
+  for each gameplay function. Movement labels retain their section order for the world-selection hint.
 - **`InputState`** - tracks held keyboard codes and exposes game-oriented queries. The selected
   preset supplements always-active WASD, arrow keys, Space and Tab; Action1 confirms menus, while
   Action2 drops selected resource gear, refillable or not, only in play. Enter also confirms menus.
@@ -860,10 +869,15 @@ The live game state and the entity types that make it up.
 - **`WorldSelectScreen`** world-selection screen (see docs/AssetFormat.md §3.2): which world is
   currently selected, how many thumbnail slots are visible, and the scrolled window (`ScrollOffset`)
   that keeps the selection centered in the middle slot once there are enough worlds on both sides.
-  Edge-triggers Left/Right for worlds and Up/Down for the ordered control presets (wrapping in
-  either direction), applies the chosen preset to `InputState`, and exposes `Confirmed` when a
-  confirm key is pressed. The choice persists until page reload. Also keeps `TitleScrollSeconds`,
-  reset on each world selection change.
+  Edge-triggers Left/Right for worlds, Up/Down for control presets and Page Up/Down for interface
+  colors (wrapping in either direction). It applies the chosen preset to `InputState`, requests color
+  changes from `GameLoop`, and exposes `Confirmed` when a confirm key is pressed. `GameLoop` restores
+  saved preferences and progress before making the screen active, then saves changes to local storage.
+  Also keeps `TitleScrollSeconds`, reset on each world selection change, a medal animation timer,
+  completion, best scores and best earned medals keyed by world identifier. `GameLoop` records scores on completion
+  or failure, but not confirmed exit, and medals only on completion; completion is independent of
+  score, including zero-point runs and runs finished in sub-worlds. `RecordRun` reports a strictly
+  improved high score for the end-screen footer.
 - **`EasterEggCode`** recognizes fresh uppercase name keystrokes only after the world-selection intro
   is complete. It recognizes `AMIGA`, `ATARI`, and `BREAKOUT`, maps them to `_EasterEggs/Amiga`,
   `_EasterEggs/Atari`, and `_EasterEggs/Breakout`, resets on a mismatch, and leaves the sequence
@@ -924,12 +938,13 @@ The live game state and the entity types that make it up.
    - Loads every world's lightweight `WorldSummary` up front via `WorldCatalog.LoadAllAsync`
      (reading `Global/Worlds.ini` for the world list, then each world's title + thumbnail only, not
      a full `World2D`).
-   - Loads and validates the control presets from `Global/Settings.ini` and selects the first; their
-     control labels must fit the configured viewport.
+   - Loads and validates the control presets from `Global/Settings.ini`; their control labels must
+     fit the configured viewport.
    - Initializes `CanvasBridge`, which sets up the canvas at the configured `[Render]` cell size and
      returns it as `CellMetrics`.
-   - Builds the initial `WorldSelectScreen` (how many thumbnail slots fit the viewport width and the
-     first configured control preset) and puts `GameLoop` into its `WorldSelecting` `GameMode`.
+   - Loads saved progress and preferences, builds the initial `WorldSelectScreen`, restores the
+     selected color and preset (or their configured defaults), and applies the preset to `InputState`
+     before putting `GameLoop` into its `WorldSelecting` `GameMode`.
 4. From here, `OnFrame` drives the world-selection screen (see below) until the player confirms a
    world, at which point `GameLoop` switches to its `LoadingWorld` `GameMode`, creates a `UIBar`
    sized to `World2D.LoadStepCount` (`WorldLoadingRenderer.CreateLoadingBar`), and loads that
@@ -1088,10 +1103,12 @@ pickup, `Death` when hazard damage empties `Player2D.Health`
      and 2 cells), played in `PingPong` mode at 0.15 seconds per frame. Only the width changes:
      the visible height stays fixed, with a stationary ribbon and fixed 8x6 canvas.
      `EndScreenRenderer` draws its current frame in screen space using the world's color palette,
-     with a blank row below it and at least 80% black backdrop inside the box border; the border
-     keeps the world's `InterfaceBackdrop`. In all end modes gameplay is frozen and the last world
-     frame is redrawn behind the centered message. `EndScreenRenderer.AddMessage` draws a trail of
-     shrinking `UIFrame` boxes, then the `UILabel` appears with the configured translucent backdrop:
+     with at least 80% black backdrop inside the box border; the border keeps the world's
+     `InterfaceBackdrop`. A strictly improved high score appears as the last line, separated by a
+     blank row from the message or medal. In all end modes gameplay is frozen;
+     `GameLoop.DrawEndScreenAsync` redraws the world and HUD behind the centered message for both
+     result screens and the exit prompt. `EndScreenRenderer.AddMessage` draws a trail of shrinking
+     `UIFrame` boxes, then the `UILabel` appears with the configured translucent backdrop:
      green for World Complete, red for Game Over and blue for Time's Up; the exit prompt is amber.
      Once settled, the border glows through its tints while the text stays put. A confirm key press
      after all confirm keys have been released returns `GameLoop` to `GameMode.WorldSelecting`;

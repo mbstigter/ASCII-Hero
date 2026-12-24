@@ -11,7 +11,7 @@ public readonly record struct CellMetrics(double CellWidthPixels, double CellHei
 
 /// <summary>
 /// Thin, isolated interop boundary between C# and the browser Canvas/keyboard APIs.
-/// Audio has its own separate adapter; no other game code talks to JavaScript.
+/// Audio and local storage have their own separate adapters.
 /// </summary>
 public class CanvasBridge(IJSRuntime jsRuntime) : IAsyncDisposable
 {

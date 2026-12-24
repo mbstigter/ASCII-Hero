@@ -5,6 +5,7 @@ using ASCII_Hero.Client.Game.Constants;
 using ASCII_Hero.Client.Game.Menu;
 using ASCII_Hero.Client.Game.Physics;
 using ASCII_Hero.Client.Game.Rendering;
+using ASCII_Hero.Client.Game.Storage;
 using ASCII_Hero.Client.Game.World;
 using Microsoft.JSInterop;
 
@@ -14,7 +15,7 @@ namespace ASCII_Hero.Client.Game;
 /// Ties together world state, physics, collision, camera and rendering, and drives them once
 /// per animation frame. Invoked from JS via requestAnimationFrame, never via Blazor's StateHasChanged.
 /// </summary>
-public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFileProvider, ISoundPlayer soundPlayer)
+public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFileProvider, ISoundPlayer soundPlayer, GameSaveStore? saveStore = null)
 {
     // ---------------------------------------------------------------------------------------
     // Modes
@@ -81,6 +82,8 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     /// </summary>
     private readonly Dictionary<int, World2D> _sessionWorlds = [];
     private WorldSelectScreen _worldSelect = null!;
+    private string? _savedColorName;
+    private string? _savedPresetId;
 
     /// <summary>Unspent time carried between frames by the fixed-timestep physics loop (always less than one fixed step).</summary>
     private double _physicsAccumulatorSeconds;
@@ -124,6 +127,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
 
     /// <summary>Time since the end screen opened; drives the ripple animation.</summary>
     private double _endScreenElapsedSeconds;
+    private bool _highScoreImproved;
 
     private SpriteAsset _completionMedalSprite = null!;
     private SpriteClip? _completionMedalClip;
@@ -280,8 +284,34 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             return;
         }
 
+        var saved = saveStore is null ? null : await saveStore.LoadAsync();
+        if (_isStopped)
+        {
+            return;
+        }
         var visibleSlotCount = WorldSelectRenderer.ComputeVisibleSlotCount(_viewportWidthCells, worlds.Count);
-        _worldSelect = new WorldSelectScreen(worlds, visibleSlotCount, presets);
+        var worldSelect = new WorldSelectScreen(worlds, visibleSlotCount, presets);
+        if (saved is not null)
+        {
+            worldSelect.RestoreProgress(saved.Worlds);
+            if (!worldSelect.SelectPreset(saved.PresetId))
+            {
+                Console.Error.WriteLine($"Saved control preset '{saved.PresetId}' is unavailable; using the configured default.");
+            }
+            var restoredColors = _colors.FindForeground(saved.InterfaceColor);
+            if (restoredColors is null)
+            {
+                Console.Error.WriteLine($"Saved interface color '{saved.InterfaceColor}' is unavailable; using the configured default.");
+            }
+            else
+            {
+                ApplyInterfaceColors(restoredColors);
+            }
+        }
+        _input.Preset = worldSelect.SelectedPreset;
+        _savedPresetId = saved?.PresetId ?? worldSelect.SelectedPreset.Id;
+        _savedColorName = saved?.InterfaceColor ?? _colors.ForegroundName;
+        _worldSelect = worldSelect;
         _mode = GameMode.WorldSelecting;
     }
 
@@ -472,7 +502,25 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         var previousPresetIndex = _worldSelect.SelectedPresetIndex;
         _worldSelect.Update(_input, deltaSeconds);
 
-        if (_worldSelect.SelectedIndex != previousSelectedIndex || _worldSelect.SelectedPresetIndex != previousPresetIndex)
+        if (_worldSelect.ColorCycleDirection != 0)
+        {
+            ApplyInterfaceColors(_colors.CycleForeground(_worldSelect.ColorCycleDirection));
+            _savedColorName = _colors.ForegroundName;
+        }
+        if (_worldSelect.SelectedPresetIndex != previousPresetIndex)
+        {
+            _savedPresetId = _worldSelect.SelectedPreset.Id;
+        }
+        if (_worldSelect.ColorCycleDirection != 0 || _worldSelect.SelectedPresetIndex != previousPresetIndex)
+        {
+            await SaveProgressAsync();
+            if (_isStopped)
+            {
+                return;
+            }
+        }
+        if (_worldSelect.SelectedIndex != previousSelectedIndex || _worldSelect.SelectedPresetIndex != previousPresetIndex
+            || _worldSelect.ColorCycleDirection != 0)
         {
             soundPlayer.Play(MenuMoveSoundName);
         }
@@ -669,7 +717,11 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
                 _world.PendingTransition = PendingTransition.None;
                 _world.PendingPortal = null;
                 OpenEndScreen(GameMode.TimeUp);
-                await OnEndScreenFrameAsync(0);
+                await SaveProgressAsync();
+                if (!_isStopped)
+                {
+                    await OnEndScreenFrameAsync(0);
+                }
                 return;
             }
             if (timer.RemainingSeconds <= TimerWarningSeconds)
@@ -712,6 +764,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         }
         else if (_world.PendingTransition != PendingTransition.None && AdvancePendingTransition(deltaSeconds))
         {
+            await SaveProgressAsync();
             return;
         }
 
@@ -775,8 +828,16 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         return true;
     }
 
+    private Task SaveProgressAsync() => saveStore is null
+        ? Task.CompletedTask
+        : saveStore.SaveAsync(new GameSaveData(_savedColorName ?? _colors.ForegroundName,
+            _savedPresetId ?? _worldSelect.SelectedPreset.Id, _worldSelect.SnapshotProgress()));
+
     private void OpenEndScreen(GameMode mode)
     {
+        var completed = mode == GameMode.WorldComplete;
+        var medal = completed ? _world.GetCompletionRating(_world.Player.Score) : WorldCompletionRating.None;
+        _highScoreImproved = _worldSelect.RecordRun(_world.WorldName, _world.Player.Score, completed, medal);
         _mode = mode;
         _endScreenKeysReleased = false;
         _endScreenElapsedSeconds = 0;
@@ -982,17 +1043,12 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             return;
         }
 
-        var glyphs = _renderer.BuildFrame(_world, _camera, _viewportWidthCells, _viewportHeightCells);
-        var worldGlyphCount = glyphs.Count;
-        var backdrop = new LightingFrame();
-        AddHud(glyphs, backdrop);
-        AddEndScreenMessage(glyphs, backdrop);
-        await DrawWorldAsync(glyphs, worldGlyphCount, backdrop);
+        await DrawEndScreenAsync();
     }
 
     /// <summary>
-    /// Draws the frozen frame
-    /// selection; a fresh Escape press cancels and resumes play.
+    /// Draws the frozen frame with the exit prompt. A confirm press returns to world selection
+    /// without recording the run; a fresh Escape press cancels and resumes play.
     /// </summary>
     private async Task OnConfirmExitFrameAsync(double deltaSeconds)
     {
@@ -1019,12 +1075,17 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             return;
         }
 
+        await DrawEndScreenAsync();
+    }
+
+    private Task DrawEndScreenAsync()
+    {
         var glyphs = _renderer.BuildFrame(_world, _camera, _viewportWidthCells, _viewportHeightCells);
         var worldGlyphCount = glyphs.Count;
         var backdrop = new LightingFrame();
         AddHud(glyphs, backdrop);
         AddEndScreenMessage(glyphs, backdrop);
-        await DrawWorldAsync(glyphs, worldGlyphCount, backdrop);
+        return DrawWorldAsync(glyphs, worldGlyphCount, backdrop);
     }
 
     /// <summary>
@@ -1116,7 +1177,8 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             glyphs, lines, tints.Dark, tints.Normal, tints.Light, backColor: null, _endScreenElapsedSeconds,
             _viewportWidthCells, _viewportHeightCells, _renderer.CellWidthPixels, _renderer.CellHeightPixels,
             backdrop, _world.InterfaceBackdrop,
-            medalFrame is null ? null : _completionMedalSprite, medalFrame, medalFrame is null ? null : _world.Palette);
+            medalFrame is null ? null : _completionMedalSprite, medalFrame, medalFrame is null ? null : _world.Palette,
+            footer: !isConfirmExit && _highScoreImproved ? "High score improved!" : null);
     }
 
     private void StartCompletionMedalAnimation()

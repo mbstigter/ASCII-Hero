@@ -12,18 +12,37 @@
 /// </summary>
 public class InterfaceColors
 {
-    private InterfaceColors(IniDocument ini)
+    private readonly IniDocument _ini;
+    private readonly List<string> _foregroundNames;
+
+    private InterfaceColors(IniDocument ini, string? foregroundName = null)
     {
+        _ini = ini;
+        var defaultName = ini.TryGetValue("Defaults", "Foreground") ?? "Green";
+        ForegroundName = foregroundName ?? defaultName;
+        var names = ini.SectionNames.Where(name => !string.IsNullOrWhiteSpace(name)
+            && !name.Equals("Defaults", StringComparison.OrdinalIgnoreCase)
+            && (ini.TryGetValue(name, $"{name}Dark") is not null
+                || ini.TryGetValue(name, $"{name}Normal") is not null
+                || ini.TryGetValue(name, $"{name}Light") is not null)).ToList();
+        if (!names.Contains(defaultName, StringComparer.OrdinalIgnoreCase))
+        {
+            names.Insert(0, defaultName);
+        }
+        _foregroundNames = names;
         Green = GetTints(ini, "Green");
         Amber = GetTints(ini, "Amber");
         Red = GetTints(ini, "Red");
         Blue = GetTints(ini, "Blue");
         White = GetTints(ini, "White");
-        Interface = GetTints(ini, ini.TryGetValue("Defaults", "Foreground") ?? "Green");
+        Interface = GetTints(ini, ForegroundName);
         Background = ini.TryGetValue("Defaults", "Background") ?? Constants.RenderConstants.DefaultBackgroundColor;
     }
 
-    /// <summary>The interface color (menu, logo, HUD, loading bar, ...), chosen by <c>[Defaults] Foreground</c>. Also the fallback color of uncolored world characters.</summary>
+    /// <summary>The selected interface color section.</summary>
+    public string ForegroundName { get; }
+
+    /// <summary>The selected interface color, initially from <c>[Defaults] Foreground</c>; also the fallback for uncolored world characters.</summary>
     public ColorTints Interface { get; }
 
     /// <summary>The color behind everything (<c>[Defaults] Background</c>), unless a world has its own backdrop.</summary>
@@ -51,6 +70,28 @@ public class InterfaceColors
     {
         var content = await fileProvider.TryReadTextAsync($"{AssetPathResolver.GlobalRoot}/InterfaceColors.ini");
         return content is null ? Fallback : new InterfaceColors(IniDocument.Parse(content));
+    }
+
+    /// <summary>Selects a configured color by name, or returns null if it is unavailable.</summary>
+    public InterfaceColors? FindForeground(string name)
+    {
+        var match = _foregroundNames.FirstOrDefault(candidate => string.Equals(candidate, name, StringComparison.OrdinalIgnoreCase));
+        return match is null ? null : new InterfaceColors(_ini, match);
+    }
+
+    /// <summary>Selects the previous or next configured interface color, wrapping at either end.</summary>
+    public InterfaceColors CycleForeground(int direction)
+    {
+        if (direction is not (-1 or 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(direction));
+        }
+        var index = 0;
+        while (!string.Equals(_foregroundNames[index], ForegroundName, StringComparison.OrdinalIgnoreCase))
+        {
+            index++;
+        }
+        return new InterfaceColors(_ini, _foregroundNames[(index + direction + _foregroundNames.Count) % _foregroundNames.Count]);
     }
 
     private static ColorTints GetTints(IniDocument ini, string name) =>

@@ -7,7 +7,7 @@ namespace ASCII_Hero.Client.Game.Browser;
 /// <summary>
 /// <see cref="ISoundPlayer"/> backed by the Web Audio API through the small, isolated
 /// <c>audio.js</c> module, which synthesizes each sound from its <see cref="SoundDefinition"/>.
-/// Together with <see cref="CanvasBridge"/> this is the only code that talks to JavaScript.
+/// Canvas and local storage use separate browser adapters.
 /// </summary>
 public class WebAudioSoundPlayer(IJSRuntime jsRuntime) : ISoundPlayer, IAsyncDisposable
 {

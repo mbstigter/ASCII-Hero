@@ -36,6 +36,47 @@ public sealed class InterfaceBackdropTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Message_FooterFollowsBlankRowBelowTextOrMedal(bool hasMedal)
+    {
+        var provider = new DiskAssetFileProvider();
+        var sprite = await new SpriteLoader(provider).LoadAsync(
+            "CompletionMedal", ["bronze", "silver", "gold"], worldName: null);
+        var medal = sprite.GetClip("gold").Frames[0];
+        var palette = await ColorPalette.LoadAsync(provider, worldName: null);
+        var renderer = new EndScreenRenderer();
+        var glyphs = new List<Glyph>();
+        var backdrop = new LightingFrame();
+
+        renderer.AddMessage(glyphs, ["World Complete!"], "dark", "normal", "light", null, 1,
+            80, 25, 8, 16, backdrop, backdropDarkness: 25,
+            medalSprite: hasMedal ? sprite : null, medalFrame: hasMedal ? medal : null,
+            medalPalette: hasMedal ? palette : null, footer: "High score improved!");
+
+        var frame = backdrop.Rectangles[0];
+        Assert.AreEqual(24 * 8, frame.Width);
+        Assert.AreEqual((hasMedal ? 12 : 5) * 16, frame.Height);
+        var headerY = frame.Y + 16;
+        var footerY = frame.Y + frame.Height - 32;
+        var header = string.Concat(glyphs.Where(glyph => glyph.PixelY == headerY).OrderBy(glyph => glyph.PixelX).Select(glyph => glyph.Character));
+        var footer = string.Concat(glyphs.Where(glyph => glyph.PixelY == footerY).OrderBy(glyph => glyph.PixelX).Select(glyph => glyph.Character));
+        Assert.Contains("World Complete!", header);
+        Assert.Contains("High score improved!", footer);
+        Assert.IsFalse(glyphs.Any(glyph => glyph.PixelY == footerY - 16
+            && glyph.PixelX > frame.X && glyph.PixelX < frame.X + frame.Width - 8));
+        if (hasMedal)
+        {
+            Assert.IsTrue(glyphs.Any(glyph => glyph.PixelY > headerY + 16 && glyph.PixelY < footerY - 16
+                && glyph.PixelX > frame.X && glyph.PixelX < frame.X + frame.Width - 8));
+        }
+        else
+        {
+            Assert.AreEqual(headerY + 32, footerY);
+        }
+    }
+
+    [TestMethod]
     [DataRow("gold", 0)]
     [DataRow("gold", 1)]
     [DataRow("gold", 2)]

@@ -54,7 +54,7 @@ public class IniDocument
         return doc;
     }
 
-    /// <summary>Every key/value pair defined under the given section, or empty if the section is absent.</summary>
+    /// <summary>Key/value pairs in first-encountered order, or empty if the section is absent.</summary>
     public IReadOnlyDictionary<string, string> Section(string sectionName) =>
         _sections.TryGetValue(sectionName, out var section) ? section : [];
 

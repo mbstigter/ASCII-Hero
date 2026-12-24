@@ -10,7 +10,7 @@ namespace ASCII_Hero.Client.Game.Rendering;
 public static class WorldLoadingRenderer
 {
     private const int LoadingBarWidth = 30;
-    private const int LoadingBarGapRows = 4;
+    private const int LoadingBarGapRows = 5;
     private const string LoadingLabelText = "Loading...";
 
     /// <summary>

@@ -24,11 +24,14 @@ public class InputState
 
     public bool IsJumpKeyDown => IsKeyDown("Space") || IsKeyDown(Preset.Jump.Code);
 
-    // Enter always confirms menus, even if a preset uses it for a gameplay direction.
-    public bool IsMenuLeftKeyDown => IsKeyDown("ArrowLeft") || IsKeyDown("KeyA") || (Preset.MoveLeft.Code != "Enter" && IsKeyDown(Preset.MoveLeft.Code));
-    public bool IsMenuRightKeyDown => IsKeyDown("ArrowRight") || IsKeyDown("KeyD") || (Preset.MoveRight.Code != "Enter" && IsKeyDown(Preset.MoveRight.Code));
-    public bool IsMenuUpKeyDown => IsKeyDown("ArrowUp") || IsKeyDown("KeyW") || (Preset.MoveUp.Code != "Enter" && IsKeyDown(Preset.MoveUp.Code));
-    public bool IsMenuDownKeyDown => IsKeyDown("ArrowDown") || IsKeyDown("KeyS") || (Preset.MoveDown.Code != "Enter" && IsKeyDown(Preset.MoveDown.Code));
+    // Enter confirms menus; Page Up/Down select interface colors on the world-selection screen.
+    private bool IsWorldSelectBindingDown(string code) => code is not ("Enter" or "PageUp" or "PageDown") && IsKeyDown(code);
+    public bool IsMenuLeftKeyDown => IsKeyDown("ArrowLeft") || IsKeyDown("KeyA") || IsWorldSelectBindingDown(Preset.MoveLeft.Code);
+    public bool IsMenuRightKeyDown => IsKeyDown("ArrowRight") || IsKeyDown("KeyD") || IsWorldSelectBindingDown(Preset.MoveRight.Code);
+    public bool IsMenuUpKeyDown => IsKeyDown("ArrowUp") || IsKeyDown("KeyW") || IsWorldSelectBindingDown(Preset.MoveUp.Code);
+    public bool IsMenuDownKeyDown => IsKeyDown("ArrowDown") || IsKeyDown("KeyS") || IsWorldSelectBindingDown(Preset.MoveDown.Code);
+    public bool IsWorldSelectConfirmKeyDown => IsKeyDown("Enter") || IsKeyDown("Space")
+        || IsWorldSelectBindingDown(Preset.Jump.Code) || IsWorldSelectBindingDown(Preset.Action1.Code);
 
     public bool IsMenuDirectionKey(string code) =>
         code is "ArrowLeft" or "ArrowRight" or "ArrowUp" or "ArrowDown" or "KeyA" or "KeyD" or "KeyW" or "KeyS"
@@ -52,14 +55,14 @@ public class InputState
     public bool IsGearRingKeyDown => IsKeyDown("Tab") || IsKeyDown(Preset.GearWheel.Code);
 
     /// <summary>Dev/testing shortcut - toggles the FPS debug overlay (see
-    /// <see cref="GameLoop.OnFrame"/>). "F" is otherwise unused by any gameplay input.</summary>
+    /// <see cref="GameLoop.OnFrame"/>), even when F is assigned to gameplay.</summary>
     public bool IsFpsToggleKeyDown => IsKeyDown("KeyF");
 
     /// <summary>Dev/testing shortcut - toggles the world object-count debug overlay (see
-    /// <see cref="GameLoop.OnFrame"/>). "O" is otherwise unused by any gameplay input.</summary>
+    /// <see cref="GameLoop.OnFrame"/>), even when O is assigned to gameplay.</summary>
     public bool IsObjectCounterToggleKeyDown => IsKeyDown("KeyO");
 
     /// <summary>Temporary dev/testing shortcut - shows the world's next parallax variant (see
-    /// <see cref="GameLoop.OnFrame"/>). "P" is otherwise unused by any gameplay input.</summary>
+    /// <see cref="GameLoop.OnFrame"/>), even when P is assigned to gameplay.</summary>
     public bool IsParallaxCycleKeyDown => IsKeyDown("KeyP");
 }

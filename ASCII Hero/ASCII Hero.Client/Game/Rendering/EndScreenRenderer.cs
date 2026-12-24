@@ -38,15 +38,15 @@ public class EndScreenRenderer
         List<Glyph> glyphs, string text, string darkColor, string color, string lightColor, string? backColor, double elapsedSeconds,
         double viewportWidthCells, double viewportHeightCells, double cellWidthPixels, double cellHeightPixels,
         LightingFrame? backdrop = null, double backdropDarkness = 0) =>
-        AddMessage(glyphs, new[] { text }, darkColor, color, lightColor, backColor, elapsedSeconds,
+        AddMessage(glyphs, [text], darkColor, color, lightColor, backColor, elapsedSeconds,
             viewportWidthCells, viewportHeightCells, cellWidthPixels, cellHeightPixels, backdrop, backdropDarkness);
 
-    /// <summary>Adds the ripple/glow box and settled multi-line message, with an optional medal sprite and translucent backdrop.</summary>
+    /// <summary>Adds the ripple/glow box and settled message, with an optional medal, footer and translucent backdrop.</summary>
     public void AddMessage(
         List<Glyph> glyphs, IReadOnlyList<string> lines, string darkColor, string color, string lightColor, string? backColor, double elapsedSeconds,
         double viewportWidthCells, double viewportHeightCells, double cellWidthPixels, double cellHeightPixels,
         LightingFrame? backdrop = null, double backdropDarkness = 0,
-        SpriteAsset? medalSprite = null, SpriteFrame? medalFrame = null, ColorPalette? medalPalette = null)
+        SpriteAsset? medalSprite = null, SpriteFrame? medalFrame = null, ColorPalette? medalPalette = null, string? footer = null)
     {
         if (lines.Count == 0)
         {
@@ -58,11 +58,12 @@ public class EndScreenRenderer
         }
 
         _label.BackColor = backColor;
-        var longestLine = lines.Max(line => line.Length);
+        var longestLine = Math.Max(lines.Max(line => line.Length), footer?.Length ?? 0);
         var hasMedal = medalFrame is not null;
         var finalWidth = Math.Max(longestLine + 4, medalFrame?.Width ?? 0);
-        // A medal sits one blank row below the text and keeps one blank row above the bottom border.
-        var finalHeight = lines.Count + 2 + (hasMedal ? medalFrame!.Height + 2 : 0);
+        // A medal sits one blank row below the text; the footer follows a blank row after the content.
+        var finalHeight = lines.Count + 2 + (hasMedal ? medalFrame!.Height + 2 : 0)
+            + (footer is null ? 0 : hasMedal ? 1 : 2);
 
         // Level 0 is the final box; each level above it is StepCells larger on each axis.
         var level = Math.Max(0, RippleSteps - (int)(elapsedSeconds / StepSeconds));
@@ -117,6 +118,15 @@ public class EndScreenRenderer
             AddSpriteFrame(glyphs, medalSprite!, medalFrame, medalPalette!,
                 Math.Floor((viewportWidthCells - medalFrame.Width) / 2), medalTopRow,
                 cellWidthPixels, cellHeightPixels);
+        }
+
+        if (footer is not null)
+        {
+            _label.Row = _frame.Row + _frame.Height - 2;
+            _label.Height = 1;
+            _label.Lines.Clear();
+            _label.Lines.Add($" {footer.PadLeft((longestLine + footer.Length) / 2).PadRight(longestLine)} ");
+            UIRenderer.AddLabel(glyphs, _label, cellWidthPixels, cellHeightPixels);
         }
     }
 

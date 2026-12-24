@@ -861,7 +861,8 @@ set the minimum scores for
 the medals shown when the player completes the world; each threshold is a non-negative integer and
 they must be ordered Bronze <= Silver <= Gold. A missing key uses its default, and invalid or
 out-of-order values fail loading. The highest threshold met determines the medal; scores below Bronze
-earn no medal. The completion screen displays an animated medal when earned; the result is not saved.
+earn no medal. The completion screen displays an animated medal when earned; the best medal earned
+for each world is saved in browser local storage when available.
 The player's health is a bar that is always full at the start of each life; hazards
 remove part of it (see `Damage` below) and an empty bar costs one life.
 
@@ -938,21 +939,22 @@ one's `Title` (see `[World]` above) displayed above it, styled the same way as i
 rendering (same font/cell grid, same `Global/ColorPalette.ini` palette, plain CP437 box-drawing
 glyphs for the selector box).
 
-- The row shows either 5 or 3 thumbnails at once (whichever largest odd count fits the viewport's
-  width - odd so one slot is always exactly in the middle), further capped to however many worlds
-  actually exist.
+- The row shows 5, 3 or 1 thumbnail slots, choosing the largest odd count that fits the viewport
+  and does not exceed the number of worlds.
 - The default selection is the first world listed in `Global/Worlds.ini` (§4.6). The selector box
-  always sits around the same, fixed middle slot; what scrolls is which worlds occupy the row, not
-  the box itself. With fewer worlds than slots (e.g. exactly 3 worlds shown in a 3-wide row), the
-  row never needs to scroll at all - moving the selection just moves which of the already-visible
-  slots is boxed.
+  surrounds the selected thumbnail and moves between the visible slots. When selection moves beyond
+  the visible row, the row scrolls to bring it into view.
 - Left/Right (or A/D) moves the selection one world at a time (edge-triggered - holding the key down
   does not repeat); the row only scrolls once the selection would otherwise land outside the visible
   slots, at which point it shifts by one thumbnail so the selection stays visible.
-- Up/Down (or W/S) cycles the control presets from `Global/Settings.ini` (§4.4). The two-line
-  control display shows only the selected preset's advertised keys. The selection lasts for the
-  session and resets on page reload.
-- Enter, Space, or the selected preset's Jump or Action1 key confirms the selected world.
+- Up/Down (or W/S) cycles the control presets from `Global/Settings.ini` (§4.4). The single-line
+  control display shows only the selected preset's advertised keys, with an empty row above it.
+  The selection is saved by preset identifier in browser local storage when available; if that
+  identifier is no longer configured, the first preset is used.
+- Page Up/Down cycles the interface colors (§4.2). These keys are reserved for color cycling on
+  this screen, even if a preset assigns them to another function.
+- Enter, Space, or the selected preset's Jump or Action1 key confirms the selected world, except
+  when that preset key is Page Up/Down.
 - Hidden worlds can be launched by typing their uppercase names after the introductory animation.
   Shift and Caps Lock do not interrupt entry. Matching letters still operate menu directions, but
   do not confirm a world. A mismatching key resets the sequence and works normally for menu controls;
@@ -2065,7 +2067,10 @@ GreenLight = #9dff9d
 - `[Defaults] Foreground` - names one of the color sections. Its Dark, Normal and Light tints color
   the entire interface (menu, logo, arrows, control keys, HUD, loading bar), so switching it (e.g.
   to `Blue`) recolors everything at once. Its Normal tint is also the last-resort color of any world
-  character with no color of its own. Defaults to `Green`.
+  character with no color of its own. Defaults to `Green`. On world selection, Page Up/Down cycle
+  sections containing at least one matching tint in file order. The selected section is saved in
+  browser local storage when available. If the saved choice is unavailable, the configured foreground
+  is used; if that section is missing or has no matching tints, it remains the first fallback choice.
 - `[Defaults] Background` - the canvas color wherever nothing else is drawn, unless the world sets a
   `WorldBackdrop`. The world's `InterfaceBackdrop` controls translucent black panels behind in-world
   interface items (§3).
@@ -2241,7 +2246,8 @@ NightStart = 20
 
 The required `[KeyBindingsPresets]` section lists control presets in selection order; the first is
 the default. Each identifier names a `[KeyBindings.<identifier>]` section, while its value is the
-preset's name. Add an entry and matching section for another preset. Each function has a display
+preset's name. The identifier also identifies saved selections, so keep it stable when renaming or
+reordering presets. Add an entry and matching section for another preset. Each function has a display
 label followed by a browser `KeyboardEvent.code` for the physical key, separated by a comma:
 
 ```ini
@@ -2260,11 +2266,12 @@ GearWheel = Tab, Tab
 ```
 
 All eight bindings are required. The label is displayed exactly as authored; use characters
-available in the game font, including arrow glyphs such as `↑`. Labels cannot be empty or contain
-commas, braces, control characters, or supplementary Unicode characters, and the complete two-line
-display must fit `ViewportColumns`. Key codes are case-sensitive physical key identifiers, not
-characters typed; for example, `KeyA` refers to a key position even on a keyboard layout that labels
-it differently. Common letter, digit, arrow, function, modifier, punctuation, navigation and numpad
+available in the game font, including arrow glyphs such as `↑`. Movement labels appear in their
+section order, without separators if all are single characters, or separated by spaces otherwise.
+Labels cannot be empty or contain commas, braces, control characters, or supplementary Unicode
+characters, and the complete control line must fit `ViewportColumns`. Key codes are case-sensitive
+physical key identifiers, not characters typed; for example, `KeyA` refers to a key position even on
+a keyboard layout that labels it differently. Common letter, digit, arrow, function, modifier, punctuation, navigation and numpad
 codes are supported. Browser and operating-system shortcuts may intercept some keys.
 
 WASD and the arrows always move, Space always jumps, and Tab always opens the gear ring, in addition
@@ -2273,8 +2280,10 @@ toggles portable lights, throws selected gear, and activates held thrust equipme
 selected resource item, whether refillable or not. Each effective key must belong to only one
 gameplay function; Escape is reserved for cancel/exit. Q is available for a preset to use. Enter
 always confirms menus, even if a preset assigns it to a movement direction or the gear wheel; use
-the other movement keys for menu navigation in that case. While the gear ring is open, number-row
-and numpad keys select slots directly and take priority over simultaneous movement keys; avoid
+the other movement keys for menu navigation in that case. Page Up/Down select interface colors on
+world selection regardless of their preset bindings, but retain those bindings during gameplay and
+in other menus. While the gear ring is open, number-row and numpad keys select slots directly and
+take priority over simultaneous movement keys; avoid
 assigning them to gear-wheel navigation if both functions are needed there. F and O remain
 development shortcuts and are not reserved; assigning either will also toggle its debug overlay.
 Invalid presets fail loading with an error identifying the setting.

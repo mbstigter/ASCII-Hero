@@ -72,6 +72,17 @@ public sealed class ShippedWorldsTests
     }
 
     [TestMethod]
+    [DataRow("Parallax")]
+    [DataRow("TheForest")]
+    [DataRow("TheMountains")]
+    public async Task WorldEnd_PlayerHasReachedEffect(string worldName)
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), worldName);
+
+        Assert.AreEqual("worldendreached", world.Player.WorldEndReachedEffectClipName);
+    }
+
+    [TestMethod]
     public async Task Parallax_PickupGroupsHaveExpectedSpacingCountsAndScore()
     {
         var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "Parallax");

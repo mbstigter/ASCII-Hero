@@ -15,6 +15,24 @@ public sealed partial record KeyBindingsPreset(
         "Modern", new("A", "KeyA"), new("D", "KeyD"), new("W", "KeyW"), new("S", "KeyS"),
         new("Spacebar", "Space"), new("J", "KeyJ"), new("K", "KeyK"), new("Tab", "Tab"));
 
+    /// <summary>Stable settings identifier, independent of the displayed name and list order.</summary>
+    public string Id { get; init; } = Name;
+
+    private enum MovementDirection { Left, Right, Up, Down }
+
+    private IReadOnlyList<MovementDirection> MovementOrder { get; init; } =
+        [MovementDirection.Up, MovementDirection.Left, MovementDirection.Down, MovementDirection.Right];
+
+    /// <summary>Movement bindings in their configured display order.</summary>
+    public IReadOnlyList<KeyBinding> MovementBindings => [.. MovementOrder.Select(direction => direction switch
+    {
+        MovementDirection.Left => MoveLeft,
+        MovementDirection.Right => MoveRight,
+        MovementDirection.Up => MoveUp,
+        MovementDirection.Down => MoveDown,
+        _ => throw new InvalidOperationException($"Unknown movement direction: {direction}."),
+    })];
+
     public static IReadOnlyList<KeyBindingsPreset> Load(IniDocument settings)
     {
         var entries = settings.Section("KeyBindingsPresets");
@@ -53,8 +71,19 @@ public sealed partial record KeyBindingsPreset(
                 return new KeyBinding(label, code);
             }
 
+            var movementNames = new Dictionary<string, MovementDirection>(StringComparer.OrdinalIgnoreCase)
+            {
+                [nameof(MoveLeft)] = MovementDirection.Left,
+                [nameof(MoveRight)] = MovementDirection.Right,
+                [nameof(MoveUp)] = MovementDirection.Up,
+                [nameof(MoveDown)] = MovementDirection.Down,
+            };
             var preset = new KeyBindingsPreset(name, Read("MoveLeft"), Read("MoveRight"), Read("MoveUp"), Read("MoveDown"),
-                Read("Jump"), Read("Action1"), Read("Action2"), Read("GearWheel"));
+                Read("Jump"), Read("Action1"), Read("Action2"), Read("GearWheel"))
+            {
+                Id = id,
+                MovementOrder = [.. settings.Section(section).Keys.Where(movementNames.ContainsKey).Select(key => movementNames[key])],
+            };
             Validate(preset, section);
             presets.Add(preset);
         }
