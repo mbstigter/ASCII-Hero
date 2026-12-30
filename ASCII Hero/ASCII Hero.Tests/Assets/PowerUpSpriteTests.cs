@@ -15,6 +15,8 @@ public sealed class PowerUpSpriteTests
         Assert.HasCount(4, clip.Frames);
         Assert.AreEqual(AnimationMode.Loop, clip.AnimationMode);
         Assert.AreEqual(0.25, clip.FrameDurationSeconds);
+        Assert.AreEqual(-5, sprite.LightOffsetX);
+        Assert.AreEqual(-3, sprite.LightOffsetY);
         Assert.AreEqual(IniValueParser.NoFillColorCode, sprite.DefaultBackColor);
         var glyphs = new[] { '♦', '■', '♦', '■' };
         var colors = new[] { 'I', 'I', 'J', 'J' };
@@ -25,7 +27,21 @@ public sealed class PowerUpSpriteTests
             Assert.AreEqual(1, frame.Height);
             Assert.AreEqual(glyphs[i], frame.Chars[0, 0]);
             Assert.AreEqual(colors[i], frame.Fore[0, 0]);
+            Assert.IsNotNull(frame.Light);
+            Assert.AreEqual(7, frame.Light.GetLength(0));
+            Assert.AreEqual(11, frame.Light.GetLength(1));
+            Assert.AreEqual((byte)(i < 2 ? 9 : 10), frame.Light[3, 5]);
+            for (var row = 0; row < 7; row++)
+            {
+                for (var col = 0; col < 11; col++)
+                {
+                    Assert.AreEqual(frame.Light[row, col], frame.Light[6 - row, col]);
+                    Assert.AreEqual(frame.Light[row, col], frame.Light[row, 10 - col]);
+                    Assert.AreEqual(clip.Frames[i < 2 ? 0 : 2].Light![row, col], frame.Light[row, col]);
+                }
+            }
         }
+        Assert.AreNotEqual(clip.Frames[0].Light![1, 3], clip.Frames[2].Light![1, 3]);
     }
 
     [TestMethod]

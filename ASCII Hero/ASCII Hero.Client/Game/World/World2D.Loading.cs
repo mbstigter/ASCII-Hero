@@ -497,7 +497,7 @@ public partial class World2D
         }
         foreach (var key in new[] { "ClipWhenOn", "InitialState", "OnSeconds", "OffSeconds", "EffectPersists",
             "EffectClip", "HurtEffectClip", "CheckpointReachedEffectClip", "WorldEndReachedEffectClip",
-            "DiedEffectClip", "HealedEffectClip", "PortalEnteredEffectClip", "PortalArrivedEffectClip" })
+            "DiedEffectClip", "HealedEffectClip", "ExtraLifeEffectClip", "PortalEnteredEffectClip", "PortalArrivedEffectClip" })
         {
             if (section.Values.ContainsKey(key))
             {
@@ -696,6 +696,7 @@ public partial class World2D
         RequireSoundKind("OperateSound", kind is "Switch" or "Gate" or "Device" or "FlowZone" or "KinematicObject");
         RequireSoundKind("HurtSound", isPlayer || isHazard);
         RequireSoundKind("KillSound", isPlayer || isHazard);
+        RequireSoundKind("ExtraLifeSound", isPlayer);
         RequireSoundKind("PortalEnteredSound", isPlayer);
         RequireSoundKind("PortalArrivedSound", isPlayer);
 
@@ -1276,6 +1277,8 @@ public partial class World2D
         player.WorldEndReachedEffectClipName = effects.WorldEndReached;
         player.DiedEffectClipName = effects.Died;
         player.HealedEffectClipName = effects.Healed;
+        player.ExtraLifeEffectClipName = effects.ExtraLife;
+        player.ExtraLifeSoundName = section.Text("ExtraLifeSound");
         player.PortalEnteredEffectClipName = effects.PortalEntered;
         player.PortalEnteredSoundName = section.Text("PortalEnteredSound");
         player.PortalArrivedEffectClipName = effects.PortalArrived;
@@ -1725,9 +1728,9 @@ public partial class World2D
     private readonly record struct PatrolRoute(double? MinX, double? MaxX, double? MinY, double? MaxY, bool? TowardMaxX, bool? TowardMaxY);
 
     /// <summary>The effect clips a placement names; all null for a materials-only object.</summary>
-    private sealed record EffectClips(string? Effect, string? Hurt, string? CheckpointReached, string? WorldEndReached, string? Died, string? Healed, string? PortalEntered, string? PortalArrived)
+    private sealed record EffectClips(string? Effect, string? Hurt, string? CheckpointReached, string? WorldEndReached, string? Died, string? Healed, string? ExtraLife, string? PortalEntered, string? PortalArrived)
     {
-        public static readonly EffectClips None = new(null, null, null, null, null, null, null, null);
+        public static readonly EffectClips None = new(null, null, null, null, null, null, null, null, null);
 
         public static EffectClips Read(ObjectSection section) => new(
             section.Text("EffectClip"),
@@ -1736,10 +1739,11 @@ public partial class World2D
             section.Text("WorldEndReachedEffectClip"),
             section.Text("DiedEffectClip"),
             section.Text("HealedEffectClip"),
+            section.Text("ExtraLifeEffectClip"),
             section.Text("PortalEnteredEffectClip"),
             section.Text("PortalArrivedEffectClip"));
 
-        public IEnumerable<string> Names => new[] { Effect, Hurt, CheckpointReached, WorldEndReached, Died, Healed, PortalEntered, PortalArrived }.OfType<string>();
+        public IEnumerable<string> Names => new[] { Effect, Hurt, CheckpointReached, WorldEndReached, Died, Healed, ExtraLife, PortalEntered, PortalArrived }.OfType<string>();
     }
 
     /// <summary>

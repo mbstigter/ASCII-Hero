@@ -1,8 +1,9 @@
 # ASCII Hero — Asset file format reference
 
-This document is the authoritative reference for how sprites, worlds, colors, and materials are
-authored as plain text files. Every file described here is meant to be readable and editable
-directly in Notepad — no binary formats, no special tooling required.
+Sprites, worlds, colors, materials, and sounds are described in text files you can edit directly.
+This reference explains how those files fit together. If you're new to world building, start with
+the [world-building guide](WorldBuildingGuide.md); for placement options, see
+[game object options](GameObjectOptions.md).
 
 ## 1. Folder structure
 
@@ -18,6 +19,7 @@ Assets/
 		SoundLibrary.ini
 		SoundLibrary.htm
 		MaterialLibrary.ini
+		MaterialLibrary.htm
 		Worlds.ini
 		Sprites/
 			Hero/
@@ -53,6 +55,7 @@ Assets/
 			World1_thumb_foregroundcolors.txt  (optional)
 			ColorPalette.ini      (optional, world-specific overrides/additions)
 			MaterialLibrary.ini   (optional, world-specific overrides/additions)
+			SoundLibrary.ini      (optional, world-specific overrides/additions)
 			Sprites/
 				WorldHazard/         (optional, world-specific sprite - a hazard unique
 									 to this world, for example)
@@ -81,23 +84,26 @@ casing on the published asset path.
 
 ### 1.1 Override/fallback resolution
 
-When resolving an asset (sprite, color code, or material code) for a world, that world's own
-`Worlds/{WorldName}/` folder is checked **first**, and `Global/` is the fallback:
+For a world, local sprite files take precedence over shared sprites, while the local color, material
+and sound libraries merge over their global counterparts:
 
 - **Sprites**: `Worlds/{WorldName}/Sprites/{AssetName}/` is checked before
   `Global/Sprites/{AssetName}/`. This lets a world override a global sprite (e.g. a world-specific
-  reskinned platform) simply by placing a same-named folder locally. The presence of the
-  world-local folder is the override. This resolution happens per asset name, not per world: a world that overrides one sprite still gets every other
+  reskinned platform) by placing its settings file in a same-named local folder. The presence of the
+  world-local settings file selects the entire local sprite. Overriding one sprite leaves every other
   sprite from `Global/Sprites/` as normal.
 - **Group folders**: related sprites may be grouped under a shared folder by including it in the
   asset name, e.g. `Asset = Group/Variant` reads `Sprites/Group/Variant/`. Each grouped sprite is a
   complete asset with its own settings, and its files keep the plain variant name as their prefix
   (`Variant_settings.ini`, `Variant_{clipName}_characters.txt`).
-- **Colors/materials**: a world's own `ColorPalette.ini`/`MaterialLibrary.ini` (if present) is
-  merged over `Global/ColorPalette.ini`/`Global/MaterialLibrary.ini` - entries with the same
-  code/section name in the world file take precedence; entries only defined globally still apply
-  unchanged. A world with no local `ColorPalette.ini`/`MaterialLibrary.ini` simply uses the global
-  ones as-is.
+- **Colors**: a local `ColorPalette.ini` replaces matching global color codes; other global codes
+  remain available.
+- **Materials**: a local `MaterialLibrary.ini` replaces each matching global material **section as
+  a whole**, not just the keys it names. Include every property you want to retain in the local
+  section; omitted properties use their normal defaults, not values from the global section. Other
+  global materials remain available.
+- **Sounds**: a local `SoundLibrary.ini` likewise replaces matching sound sections as a whole;
+  omitted properties do not inherit their global values. Other global sounds remain available.
 
 This keeps the common case (everything shared globally) requiring zero extra files, while still
 allowing full per-world customization when actually needed.
@@ -116,12 +122,16 @@ capitalized subfolder; its value must match the folder exactly.
 
 ## 2. Sprite files
 
-Each sprite asset lives in its own folder and is made of per-clip layer files named
-`{AssetName}_{clipName}_{characters|foregroundcolors|backgroundcolors|light}.txt` plus one
-`{AssetName}_settings.ini` per asset folder.
+Each sprite asset lives in its own folder, with per-clip layer files named
+`{AssetName}_{clipName}_{characters|foregroundcolors|backgroundcolors|light}.txt`. Its
+`{AssetName}_settings.ini` supplies settings shared by its clips. A global sprite can omit that
+file and use defaults, but a world-local sprite needs its settings file to select the local folder
+instead of the global one (see §1.1).
 
-- A placement that omits `Clip` requests `default`; use it for an asset's ordinary appearance.
-- Animated assets have one set of layer files per clip (`walk_idle`, `walk_left`, ...).
+- A sprite placement requests `default` when it omits `Clip`. The exception is a timed hazard
+  with `ClipWhenOn`, which can omit `Clip` to be invisible while off. Player placements also request
+  a clip at load time, even though movement poses select the player's displayed clips afterward.
+- Each clip has its own layer files (`walk_idle`, `walk_left`, ...), whether it is static or animated.
 - The asset name's last path segment supplies `AssetName`; a missing required layer fails loading.
 
 Use lowercase clip names and, where applicable, order their parts as style, orientation, state,
@@ -143,39 +153,20 @@ can also supply a flow or conveyor direction where the placement does not specif
 | `_backgroundcolors.txt`     | Background color code per cell (see `Global/ColorPalette.ini`). Optional.  |
 | `_light.txt`                | Light strength per cell, with independent dimensions. Optional; see below. |
 
-The character and color layers for the same clip share identical dimensions (rows and columns).
-Dimensions are never authored explicitly — they're inferred from the content of `_characters.txt`
-(its longest line and line count). Lines shorter than the inferred width are padded on the right
-with `EmptyChar`, so trailing empty columns never need to actually be typed out. The same padding
-applies to missing rows: if `_foregroundcolors.txt` or `_backgroundcolors.txt` has fewer lines than
-`_characters.txt` (or is missing a file entirely, for the optional layers), the missing rows are
-treated as entirely `EmptyChar`.
+Each character frame determines its own dimensions from its longest line and line count. Short
+lines are padded on the right with `EmptyChar`. Corresponding color frames are padded or truncated
+to those dimensions; missing frames, rows or files are treated as empty. A light layer instead has
+its own dimensions and must have the same number of frames as the character layer.
 
-Multiple **frames** within one clip are separated by a line containing only `//end`. This is a
-**frame** separator, not a clip separator — different clips (`walk_idle`, `walk_left`, ...) always
-live in their own separate files (per the naming pattern above) and never need a delimiter between
-them, since a clip's files only ever contain that one clip's frame(s). A single-frame clip (the
-common case, e.g. `Wall_default`) simply omits `//end` entirely - there is nothing to separate. The
-frame boundary, when used, applies at identical line positions across character/color layer files
-for that clip (a `_foregroundcolors.txt` frame boundary lines up with the corresponding
-`_characters.txt` frame boundary).
+Separate multiple **frames** of a clip with a line containing only `//end`. This separates frames,
+not clips: each clip has its own files. A single-frame clip needs no separator. Color frames are
+matched to character frames by order, so their separator lines need not occur at the same line
+numbers. For predictable artwork, author each color frame to match its character frame.
 
-Frames within a clip serve two purposes, both using the exact same `//end`-separated mechanism:
-
-- **True animation** — frames play back over time when the asset declares animation timing via an
-  `[Animation]` section in its settings.ini (see §2.4). Examples: `Hero_walk_idle` (3 subtle frames
-  cycling to avoid a perfectly static character) and a hazard's `idle` clip animating
-  left/middle/right frames. The clip's starting frame is controlled asset-wide by `[Animation]
-  DefaultFrame` (see §2.4) — e.g. a Left/Center/Right clip can start at the Center frame so
-  `PingPong` mode bounces symmetrically (Center, Right, Center, Left, ...).
-- **Static shape variants** (when no `[Animation]` section exists) — frames are not played back over
-  time at all; a clip simply always renders its `DefaultFrame` (or frame 0 if unset), letting one
-  clip describe several interchangeable silhouettes of a non-animating object without needing
-  separate clips per shape (e.g. a fence post with left-cap/middle/right-cap frames), even though
-  only one is ever shown per asset.
-
-A clip's frames animate when the asset's `settings.ini` contains an `[Animation]` section for it.
-Without that section, the clip uses its static frame selection.
+A multi-frame clip can animate over time or in response to travel, using settings in `[Animation]`
+or `[Animation.{clipName}]`. It can instead hold a static frame when it has no applicable timing or
+its mode is `Off`. `DefaultFrame` normally chooses the starting or held frame and can be set for the
+asset or an individual clip. See §2.4 for timing, playback modes and the temporary-effect exception.
 
 #### Sprite light masks (`_light.txt`)
 
@@ -218,14 +209,15 @@ mask stays anchored once. A sprite with fixed ends can instead repeat its light 
 together with its artwork (see §2.5). Light masks work on fixed, moving and attached sprites, but
 not UI icons or thumbnails. Their strength proportionally removes local area darkness and adds a
 restrained glow, white by default: full strength removes all darkness and adds 50% white
-brightening, including in daylight. Solid structure blocks light: a fixed or platform object that is
-not passable lights its face towards the light and casts a shadow behind it. The player, crates and
-other movable objects never block light, which passes in front of and behind them. Each light is
-blocked separately, so another light can still reach a shadowed cell. Passable objects and hidden or
-open gates never block, so keep light sources passable. A placement can override this with
+brightening, including in daylight. By default, solid structure blocks light: a fixed or platform
+object that is not passable lights its face towards the light and casts a shadow behind it. The
+player, crates, other movable objects, passable objects and hidden or open gates do not block by
+default. Each light is blocked separately, so another light can still reach a shadowed cell. A
+placement can override the default with
 `LightPassable = true` (a solid object that lets light through, such as a grille) or `LightPassable =
 false` (a passable or movable object that blocks light, such as a dense bush). The value must be
-`true` or `false`; omit it to follow the default. Decorations never block light and reject the key.
+`true` or `false`; omit it to follow the default. Player placements do not apply this override;
+decorations never block light and reject the key.
 
 The light shines from the middle of its mask unless the sprite's `[Light]` section names a different
 spot, in whole or fractional cells from the sprite's top-left corner:
@@ -264,44 +256,46 @@ The comma-separated names `Idle`, `Left`, `Right`, `Up` and `Down` are case-inse
 an empty value disables smoothing; booleans, numbers and unrecognized names are invalid. The final
 `_idle`, `_left`, `_right`, `_up` or `_down` clip suffix selects the facing for both world and
 carried sprites. Clips without a recognized final suffix never smooth, even when `Idle` is listed.
-There are no per-clip overrides: `VerticalSmoothing` in `[Light.{clipName}]` is an error. After whole-world-cell coverage is computed, the upper half uses 75% of the
-current cell's strength plus 25% of the cell above; the lower half uses 75% plus 25% of the cell
-below. Missing neighbors have zero strength, producing a half-character fade fringe beyond the mask.
+There are no per-clip overrides: `VerticalSmoothing` in `[Light.{clipName}]` is an error. After
+whole-world-cell coverage is computed, the upper half uses 75% of the current cell's strength plus
+25% of the cell above; the lower half uses 75% plus 25% of the cell below. Missing neighbors have
+zero strength, producing a half-character fade fringe beyond the mask.
 Each half is uniformly lit, with no horizontal smoothing or pixel blur. Narrow peaks soften;
 constant-strength interiors retain their brightness. Frame counts and authored rows stay unchanged.
 
 A placement may set `DimLight = 50` to remove 50% of every sprite light cell's strength. The default
 is 0 (unchanged); 100 emits no sprite light. Values must be finite numbers from 0 to 100, without a
-percent sign. Fractional strengths are retained. This applies across clips and frames, including
-carried equipment, without modifying shared masks, artwork or collisions. It does not dim
-`LightingArea` rectangles or generated gate beams (which use `LightStrength`). Arrival spots do not
-accept `DimLight`.
+percent sign. Fractional strengths are retained. This applies across the placement's clips and frames
+without modifying shared masks, artwork or collisions. A gear item retains its own dimming when
+carried; the player's dimming does not override it. The setting does not dim `LightingArea` rectangles
+or generated gate beams (which use `LightStrength`). Arrival spots do not accept `DimLight`.
 
 A sprite placement may also set `LightColor = N` to tint its emitted light. The value must be one
 defined single-character code (`0`-`9` or `A`-`Z`) in the merged global/world palette, with a `#RGB`
-or `#RRGGBB` color. Omission gives white. It follows all clips and attached equipment without
-changing the sprite or artwork. It does not color lighting areas or gate beams, and is not accepted
-on arrival spots. Overlapping sprite colors mix by their actual, unsaturated strengths, including
-white sources; dimming and fractional cell coverage therefore affect the mix. Tint remains visible
-in darkness.
+or `#RRGGBB` color. Omission gives white. It applies across that placement's clips without changing
+the sprite or artwork. A carried item retains its own light color, independent of the player's. It
+does not color lighting areas or gate beams, and is not accepted on arrival spots. Overlapping sprite
+colors mix by their actual, unsaturated strengths, including white sources; dimming and fractional
+cell coverage therefore affect the mix. Tint remains visible in darkness.
 
 ### 2.2 Empty space
 
-A plain space character (`' '`) means "no cell here" in every layer. This is the default and covers
-the common case directly (sprites naturally have blank padding around their silhouette, e.g. the
-corners of a round ball's bounding box).
+By default, a plain space character (`' '`) means "no cell here" in the character and color layers.
+This covers the common case directly: sprites can have blank padding around their silhouette, for
+example at the corners of a round ball's bounding box. Light masks always use spaces for no light,
+regardless of the setting below.
 
-This is overridable per-asset via `settings.ini`, for the rare case a sprite actually needs literal
-blank-glyph cells that still physically exist:
+You can choose a different marker per asset in its settings file. For example, using a dot allows
+literal spaces in the character layer to represent occupied cells:
 
 ```ini
 [Layout]
-EmptyChar = ' '
+EmptyChar = '.'
 ```
 
-A cell is "empty" (not part of the object at all — no glyph, no color, no material, excluded from
-collision) wherever `_characters.txt` contains `EmptyChar` at that position. Other layer files must
-also use `EmptyChar` at the same position; empty markers do not differ between layers.
+A character-layer cell containing `EmptyChar` is not part of the object and is excluded from
+collision. The same marker means no authored value in the color layers; values at empty character
+cells do not make those cells part of the sprite.
 
 ### 2.3 Materials
 
@@ -372,19 +366,20 @@ color analog of `[Physics] DefaultMaterial` (§2.3):
   clip, overriding the asset-wide default. A configured name must be nonempty and the selected
   material must exist in the world's material library.
 
-**`[Animation]`** (optional) — controls frame-over-time playback for clips with multiple frames. If
-omitted, multi-frame clips remain static at frame `DefaultFrame` (or `0` if that's also unset):
-- `FrameDurationSeconds` (required for animation to occur) — how long each frame displays before
-  advancing to the next, in seconds. Must be parseable as a floating-point number. If absent or
-  unparseable, the clip does not animate (unless it is travel-driven, see `CellsPerFrame`).
-- `CellsPerFrame` (optional) ? makes the clip **travel-driven** instead of time-driven: it steps to
+**`[Animation]`** (optional) — provides asset-wide defaults for multi-frame playback. Individual
+`[Animation.{clipName}]` sections can override them or supply settings without an asset-wide
+section. Without time or travel timing, a clip holds its starting frame:
+- `FrameDurationSeconds` — how long each frame displays before advancing to the next, in seconds.
+  Use a positive number. If it is absent, unparseable or not positive, the clip does not advance by
+  time (unless it is travel-driven, see `CellsPerFrame`).
+- `CellsPerFrame` (optional) makes the clip **travel-driven** instead of time-driven: it steps to
   the next frame each time the body has travelled this many cells, so the animation keeps pace with
-  actual movement (and holds while the body stands still or is blocked). Must be a positive number;
-  anything else is ignored. Travel is measured along the clip's own axis (horizontal for a
+  actual movement (and holds while the body stands still or is blocked). It must be a positive finite
+  number; anything else is ignored. Travel is measured along the clip's own axis (horizontal for a
   `_left`/`_right` clip, vertical for an `_up`/`_down` clip, total speed otherwise) and relative to
   what the body moves against:
   - a moving body: its velocity relative to the ground it stands on, the ladder/rope it grips
-    (including that surface's own running speed), or the flowing water it swims in ? so a body
+    (including that surface's own running speed), or the flowing water it swims in, so a body
     carried along without moving itself does not animate;
   - a body that stays put: its own running surface speed (`ConveyorSpeed`/`ConveyorDirection`, e.g.
     a running rope or belt), or the flow of a `FlowZone` (zero while switched off, so the frame
@@ -401,7 +396,7 @@ omitted, multi-frame clips remain static at frame `DefaultFrame` (or `0` if that
     play through once and then stay there (e.g. a hazard's "crumble" clip on being killed, if the
     object persists afterward as a decorative husk) - as opposed to `Off`, which never animates at
     all.
-  - `Off`: disables playback entirely — the clip holds forever on `DefaultFrame` even though it has
+  - `Off`: disables playback entirely — the clip holds its starting frame even though it has
     multiple frames and `FrameDurationSeconds` is set. Useful for an inanimate variant of an
     otherwise-animated asset that still wants to share the same multi-frame art/settings file (e.g.
     a dead hazard variant that should render a fixed pose while a living one animates).
@@ -409,19 +404,21 @@ omitted, multi-frame clips remain static at frame `DefaultFrame` (or `0` if that
   `Loop` wraps from frame 0 to the last frame, and `PingPong` starts in the reverse direction and
   bounces at either endpoint. At an endpoint, `PingPong` always moves inward. This also applies to
   travel-driven clips.
-- `DefaultFrame` — the frame index a clip starts at; defaults to `0`, or the last frame when
-  `Reverse = true`. An explicit asset-wide or per-clip value overrides that default. For `PingPong`,
-  a middle frame lets the initial direction be visible. Static shape-variant clips can also select a
-  frame other than `0`.
-- `EffectDurationSeconds` (optional, per-clip only) — only used when the clip is played as an effect
-  (e.g. a `hurt`/`checkpointreached` clip): how long it plays before it disappears
-  `FrameDurationSeconds` (one pass). A looping clip therefore keeps looping for this long. It does
-  not stop a persistent effect (one that holds its last frame, like a crumbled husk) from
-  persisting.
-- `OffsetX` / `OffsetY` (optional, per-clip only, default `0`) — effect clips only: shift in cells
-  of the effect relative to the body it plays for (negative `OffsetY` = higher). Player effects, and
-  a hazard's hurt effect, follow their body while they play; other effects stay where they were
-  spawned.
+- `DefaultFrame` — the frame index a clip normally starts at; defaults to `0`, or the last frame
+  when `Reverse = true`. An explicit asset-wide or per-clip value overrides that default. For
+  `PingPong`, a middle frame lets the initial direction be visible. Static shape-variant clips can
+  also select a frame other than `0`. A temporary effect is an exception: a forward-playing effect
+  starts at frame `0`; a reversed effect starts at its `DefaultFrame`.
+- `EffectDurationSeconds` (optional, per-clip only) — how long a temporary effect lasts. Use a
+  positive finite number: a zero or negative duration does not expire the effect. If omitted, its
+  lifetime is the number of frames times `FrameDurationSeconds`, or the game's fallback effect
+  lifetime when no frame duration is configured. Use a positive finite frame duration for that
+  calculation too. A looping clip continues looping for its lifetime. This does not shorten a
+  persistent used marker.
+- `OffsetX` / `OffsetY` (optional, per-clip only, default `0`) — shift a following effect relative
+  to its body, in cells (negative `OffsetY` = higher). Player effects and a hazard's hurt effect
+  follow their body; effects without a follow target stay at their spawn position and do not use
+  these offsets.
 - `TintColor` (optional, per-clip only) — first tint phase for an effect that follows a body: a
   palette code or `Normal` for the body's usual foreground colors. A clip with a `TintColor` and no
   drawing files is a glow-only effect: nothing is drawn, only the tint is applied. For example:
@@ -446,11 +443,10 @@ its timer rather than `EffectDurationSeconds`. Power-up tints take precedence ov
 invincibility has priority over speed boost, which has priority over high jump. No artwork file is
 needed. Without a section the corresponding power-up still works but adds no tint.
 
-Animation settings are resolved **per clip**, not asset-wide, since clips of the same asset can have
-very different frame counts and desired pacing (e.g. a 3-frame idle head-turn bouncing slowly vs. a
-2-frame walk cycle looping quickly). The `[Animation]` section above is the **default** applied to
-every clip of the asset; an optional `[Animation.{clipName}]` section overrides any of its keys for
-one specific clip only, falling back to the asset-wide default for any key it doesn't itself set:
+Animation settings are resolved **per clip**, since clips of the same asset can have different
+frame counts and pacing. `[Animation]` supplies defaults for `FrameDurationSeconds`, `CellsPerFrame`,
+`Mode`, `DefaultFrame` and `Reverse`; `[Animation.{clipName}]` can override each of these for a
+specific clip. Effect duration, offsets and tint settings are per-clip only:
 
 ```ini
 [Animation]
@@ -464,10 +460,9 @@ Mode = Loop
 DefaultFrame = 0
 ```
 
-Here, every clip defaults to the slow `PingPong` idle-style timing, except `walk_left`, which is a
-`Loop`ing walk cycle starting at frame `0` that steps once per 2.4 cells walked. A genuinely
-different animation *state* (e.g. dead vs. alive) still requires a separate asset (its own
-settings.ini) — per-clip `[Animation.{clipName}]` overrides one clip's timing for that clip.
+Here, every clip defaults to the slow `PingPong` timing, except `walk_left`, which starts at frame
+`0` and advances one frame per 2.4 cells walked, looping at the end. Different artwork states can
+use separate clips of the same asset, each with its own animation settings.
 
 ### 2.5 Tileable assets
 
@@ -550,10 +545,10 @@ viewer for a pose that moves horizontally, or whatever a pose's own neutral dire
 e.g. facing the climbable while climbing), or one of four directions: `Left`/`Right` (horizontal -
 walking, crawling, jumping, hanging), `Up`/`Down` (vertical - climbing), or any combination of all
 four at once (e.g. swimming, which can move in all four directions). This is a second, orthogonal
-axis on top of everything in §2.1-§2.5: whichever clip is currently selected for the active
-pose/facing combination still authors its own frames, `EmptyChar`, materials, and its own resolved
-`[Animation]`/`[Animation.{clipName}]` timing exactly as described above — a pose/facing pair is
-simply *which clip* is currently active, not a new kind of clip content. For the player, stance is
+axis on top of everything in §2.1-§2.5: each selected clip has its own frames and resolved
+`[Animation]`/`[Animation.{clipName}]` timing. `EmptyChar` belongs to the asset; material is chosen
+when the object spawns, not each time its pose changes. A pose/facing pair simply selects a clip,
+not a new kind of clip content. For the player, stance is
 the stored `Walk` or `Crawl` choice; the resolved pose also depends on the player's situation, so it
 can be `Climb`, `Jump` or another movement pose. Equipment may change its artwork without changing
 the movement pose or its sound. Pose changes also update collision shape from the selected frame.
@@ -590,7 +585,10 @@ Declared via an optional `[Poses]` section in `settings.ini`:
 Default = Walk
 Walk = walk_idle, walk_left, walk_right
 Crawl = crawl_idle, crawl_left, crawl_right
+Jump = jump_idle, jump_left, jump_right
 Climb = climb_idle, climb_up, climb_down
+Hang = hang_idle, hang_left, hang_right
+Clamber = clamber_idle, clamber_left, clamber_right
 Shimmy = climb_shimmy_idle, climb_shimmy_up, climb_shimmy_down
 Swim = swim_idle
 ```
@@ -665,9 +663,9 @@ crawl = Crawl
 - Its value is the subfolder name (relative to the asset's own folder) that clip's files are read
   from, e.g. `Hero_walk_idle_characters.txt` lives at `Hero/Walk/Hero_walk_idle_characters.txt`
   instead of directly under `Hero/`.
-- A clip whose name (or prefix) has no entry in `[ClipFolders]` is read from the asset's own root
-  folder, unaffected - this is what keeps `[ClipFolders]` fully optional and opt-in per clip, not an
-  all-or-nothing switch for the whole asset. `{AssetName}_settings.ini` itself always stays in the
+- A clip whose name (or prefix) has no mapping is read from the asset's own root folder. Standard
+  player poses are an exception: player loading supplies their conventional folder mappings when
+  `[Poses]` is absent, as described in §2.6. `{AssetName}_settings.ini` itself always stays in the
   asset's root folder regardless of `[ClipFolders]`.
 - This is purely a file-organization convenience — it has no effect on `[Poses]`,
   `[Animation.{clipName}]`, tiling, or anything else described above, all of which keep referring to
@@ -680,8 +678,8 @@ A busy multi-pose asset (such as a playable character) can use this: its `{Asset
 
 ### 2.8 Building kits (styles as clips)
 
-Architectural pieces come in **styles** (an era or theme). Each kind of piece is one sprite asset,
-and each style is one clip of it:
+A building kit can group architectural pieces by **style** (an era or theme): make each kind of
+piece a sprite asset and give it a clip for each style. For example:
 
 ```
 Sprites/
@@ -695,25 +693,27 @@ Sprites/
 		...
 ```
 
-- Clip names are the lowercase style name, optionally followed by a variant (`stylea_left`,
+- Clip names can use the lowercase style name, optionally followed by a variant (`stylea_left`,
   `stylea_1`).
-- Styles share the same placed footprint and tiling axis, so a world can switch style by changing
-  only `Clip` (and `Material`) in its `_objects.ini`, without moving anything. Tileable units may
-  have different lengths along their tiling axis when a placement supplies `Span`.
-- Each style has its own material in `MaterialLibrary.ini` for its physics and default colors; set
-  it with `Material` on the placement or with `DefaultMaterial` on the asset or initial clip.
-- Whether a piece blocks the player (a load-bearing column) or stands in the background is chosen
-  per placement with `Passable` (§3.4), not per clip.
-- Shared, style-neutral pieces (ladders, pipes, doors, hatches) keep their own sprites and take the
-  style's colors through the placement's `ForegroundColor`/`BackgroundColor` and `Material`.
+- For interchangeable styles, give clips the same placed footprint and tiling axis. A world can
+  then change `Clip` (and, if needed, `Material`) without moving the placement. Tileable source
+  units can have different lengths along their tiling axis when a placement supplies `Span`.
+- Materials determine physics and default colors. Styles can share a material or use different
+  ones; select one with `Material` on the placement or `DefaultMaterial` on the asset or initial
+  clip.
+- A solid placement can be made passable with `Passable` (§3.4). For purely visual scenery that
+  never participates in physics, use a background or foreground decoration instead.
+- Pieces shared between styles can use placement colors and materials; they can also have their own
+  style-specific clips when different artwork is useful.
 
 ## 3. World files
 
 Structurally, a world is a mandatory object-placement layer (the world's sole authoritative layout
-definition) plus optional purely-visual parallax/background/ foreground art layers.
+definition) plus optional purely visual parallax, background and foreground art layers. The names
+below use `World1` as an example world name, not a required prefix.
 
 ```
-World1_settings.ini
+World1_settings.ini                    (optional)
 World1_parallax_characters.txt          (optional)
 World1_parallax_foregroundcolors.txt    (optional)
 World1_parallax_backgroundcolors.txt    (optional)
@@ -729,17 +729,16 @@ World1_objects.ini
 ```
 
 - `World1_objects.txt`/`World1_objects.ini` are the world's **mandatory, sole authoritative** layout
-  definition. The world's width and height come from `World1_objects.txt` (widest line and line
-  count) — never from the background or foreground layers, which are always purely visual and
-  optional, padded to those dimensions with any missing rows/columns filled
-  with `EmptyChar`, exactly like any other secondary layer. `World1_objects.txt` marks where object
-  instances spawn; it never overwrites or conflicts with the background/foreground layers — all are
-  composited independently at load/render time.
-- `World1_background_*` follows the exact same rules as a sprite clip (empty cells, `//end` frames —
-  though a world background typically has a single frame). This layer is purely visual/background
-  terrain (e.g. distant mountains) and is never physically solid. Entirely optional - a world with
-  no `World1_background_characters.txt` simply has nothing drawn on this layer, same as an absent
-  `World1_foreground_characters.txt`.
+  definition. Use a single grid in `World1_objects.txt`, without `//end` frame separators. Its
+  widest line and line count set the world's width and height — never the background or foreground
+  layers, which are always purely visual and optional, padded to those dimensions with any missing
+  rows/columns filled with `EmptyChar`. `World1_objects.txt` marks where object instances spawn;
+  it never overwrites or conflicts with the background/foreground layers — all are composited
+  independently at load/render time.
+- `World1_background_*` is optional, purely visual background art, such as distant mountains; it is
+  never physically solid. Unlike an animated sprite, the world background uses only the first frame
+  of each layer. Missing rows and columns are padded and excess artwork is clipped to the world
+  size. An absent characters file leaves nothing drawn on this layer.
 - `World1_foreground_*` is the background layer's counterpart on the other side of the scene: purely
   visual, drawn last — on top of every game object and foreground decoration (see section 3.6) —
   instead of first. This is for static drawn
@@ -757,23 +756,25 @@ World1_objects.ini
   be at most as tall as the world, but keep it to the sky above the playing area (a handful of rows)
   - it only scrolls sideways at its own pace (`[Parallax] Speed`), while going up or down moves it
   along with the world. Like a sprite clip it may hold several `//end`-separated frames, all the
-  same size, that animate with the `[Parallax]` animation keys (e.g. twinkling stars); each frame
-  needs its own block in the color files too. Color it like any sprite: to fill a sky, draw spaces
-  with a background color (e.g. one color per row for a gradient), or set one `[Parallax] Backdrop`
-  color behind the whole strip; otherwise empty cells stay transparent and show the world's
-  `WorldBackdrop`. It is purely visual, never physically solid, and is darkened by lighting like any
+  same size, that animate with the `[Parallax]` animation keys (e.g. twinkling stars). Color frames
+  correspond by order; missing frames are empty. To fill a sky with per-cell background colors,
+  choose a world `EmptyChar` other than space and draw literal spaces with background color codes.
+  Alternatively, set one `[Parallax] Backdrop` color behind the whole strip. Empty-marker cells
+  remain transparent and show the backdrop or, without one, the world's `WorldBackdrop`. It is
+  purely visual, never physically solid, and is darkened by lighting like any
   other part of the world. Entirely optional; a sub-world never has one.
 - `World1_parallax_day_*`, `World1_parallax_dusk_*`, `World1_parallax_dawn_*` and
   `World1_parallax_night_*` are optional time-of-day versions of the parallax strip, each with the
-  same three files and rules (they may differ in size). A world has either the plain
-  `World1_parallax_*` strip, or versions for exactly day and night, or versions for all four of
+  same layer rules (they may differ in size). Each needs a characters file; color files are optional.
+  A world has either the plain `World1_parallax_*` strip, or versions for exactly day and night, or versions for all four of
   dawn, day, dusk and night; any other set of versions is a load error, and a plain strip next to
-  time-of-day versions is ignored. The world shows the version for the player's local time when it
-  starts (the hours are set in `Global/Settings.ini` `[TimeOfDay]`, §4.4). Every version is checked
-  at load, whatever the time.
+  time-of-day versions is ignored. With `Clip = Auto`, the world selects a version for the player's
+  local time when it starts (the hours are set in `Global/Settings.ini` `[TimeOfDay]`, §4.4). Every
+  used version is checked at load, whatever the time; `Clip` can also select a version explicitly.
 
 
-`World1_settings.ini` mirrors an asset's `settings.ini` (§2.4), but at world scope:
+The optional `World1_settings.ini` supplies settings at world scope. If it is absent, the game uses
+the applicable defaults. For example:
 
 ```ini
 [Layout]
@@ -810,9 +811,11 @@ world's own background/object-placement grids.
   twice. When the World Complete box shows a medal, the area inside its border uses at least `80`
   so the medal stands out; the border itself still follows this setting.
 
-**`[Parallax]`** (optional) — settings for the parallax layer above. Only allowed when the world has
-a `World1_parallax_characters.txt` or time-of-day versions; an unknown key or section is a load
-error.
+**`[Parallax]`** (optional) — settings for the parallax layer above. It requires a
+`World1_parallax_characters.txt` file or time-of-day versions. Unknown parallax keys and unknown
+`[Parallax.<version>]` sections cause a load error.
+
+For example, with both day and night character files (or all four time-of-day files):
 
 ```ini
 [Parallax]
@@ -827,9 +830,9 @@ FrameDurationSeconds = 1
 ```
 
 - `Clip` — which version of the strip to show: `Auto` (the default) shows the plain strip, or
-  follows the local time of day; `Default`, `Dawn`, `Day`, `Dusk` or `Night` always shows that
-  version, which the world must be using. Handy for previewing a version. Only allowed in
-  `[Parallax]` itself.
+  selects a version for the local time when the world loads. `Default`, `Dawn`, `Day`, `Dusk` or
+  `Night` selects that version instead, which the world must be using. Handy for previewing a
+  version. Only allowed in `[Parallax]` itself.
 - `Speed` — how fast the layer scrolls sideways compared to the world: `0` keeps it fixed on screen
   (infinitely far away), `1` moves it along with the world, and values in between make it lag
   behind. A number from `0` to `1`; the default is `0.2`. The farther away the scenery is meant to
@@ -843,10 +846,11 @@ FrameDurationSeconds = 1
   `World1_parallax_characters.txt` one column wide, with one line per row to color, each holding
   just the world's `EmptyChar`, and set `Backdrop`.
 - `FrameDurationSeconds`, `Mode`, `DefaultFrame` and `Reverse` — animate a strip with several frames
-  exactly like a sprite clip's `[Animation]` keys (§2.4), but checked strictly:
-  `FrameDurationSeconds` must be above `0`, `Mode` one of `Loop`, `PingPong`, `Once` or `Off`,
-  `DefaultFrame` an existing frame number and `Reverse` `true` or `false`. Without
-  `FrameDurationSeconds` the strip stays on `DefaultFrame` (default `0`).
+  using the same playback modes as sprite clips (§2.4), but checked strictly:
+  `FrameDurationSeconds` must be finite and above `0`, `Mode` one of `Loop`, `PingPong`, `Once` or
+  `Off`, `DefaultFrame` an existing frame number and `Reverse` `true` or `false`. `DefaultFrame`
+  defaults to `0`, including when `Reverse = true`; set it explicitly to start at the last frame.
+  Without `FrameDurationSeconds` the strip stays on `DefaultFrame`.
 
 `[Parallax.Dawn]`, `[Parallax.Day]`, `[Parallax.Dusk]` and `[Parallax.Night]` give a time-of-day
 version its own values for any of these keys except `Clip`; a key a version does not set falls back
@@ -862,15 +866,14 @@ gravity a finite cap gives no patrol force; an unset (unlimited) horizontal cap 
 **`[World]`** (optional) — `Title` names this world on the world-selection screen (see §3.2). It
 falls back to the last folder name (for example `World1` for `Worlds/WorldGroup/World1/`) if omitted.
 `Lives` (default 3) is the number of lives the player starts with. `RingsPerLife` (default 25) is how
-many rings give an extra life. `BronzeScore`, `SilverScore` and `GoldScore` (defaults 10, 50 and 100)
-set the minimum scores for
-the medals shown when the player completes the world; each threshold is a non-negative integer and
-they must be ordered Bronze <= Silver <= Gold. A missing key uses its default, and invalid or
-out-of-order values fail loading. The highest threshold met determines the medal; scores below Bronze
-earn no medal. The completion screen displays an animated medal when earned; the best medal earned
-for each world is saved in browser local storage when available.
-The player's health is a bar that is always full at the start of each life; hazards
-remove part of it (see `Damage` below) and an empty bar costs one life.
+many rings give an extra life. Use positive integers: if either is missing, invalid or not positive,
+its default is used. `BronzeScore`, `SilverScore` and `GoldScore` (defaults 10, 50 and 100) set the
+minimum scores for the medals shown when the player completes the world. Each threshold is a
+non-negative integer and they must be ordered Bronze <= Silver <= Gold. A missing key uses its
+default; invalid or out-of-order values fail loading. The highest threshold met determines the medal;
+scores below Bronze earn no medal. The completion screen displays an animated medal when earned; the
+best medal earned for each world is saved in browser local storage when available. The player's
+health is full at the start of each life; hazards can reduce it, and an empty bar costs one life.
 
 `HUD` controls the player, gear and timer boxes together. It defaults to `true`; set it to `false`
 for an unobstructed view, such as a demo:
@@ -922,13 +925,11 @@ World1_thumb_backgroundcolors.txt   (optional)
   8 tall**, not derived from its own content or any other file. This is what the world-selection
   screen (§3.2) renders for every world in its row, so every world's thumbnail needs to agree on one
   fixed size for that row to line up.
-- Animates exactly like a sprite clip if given more than one `//end`-separated frame and an
-  `[Animation.Thumbnail]` section in that world's own `settings.ini` (same
-  `FrameDurationSeconds`/`Mode`/`DefaultFrame` keys as a sprite's own
-  `[Animation]`/`[Animation.{clipName}]` - see §2.4), named distinctly from a sprite's own
-  `[Animation]` since a thumbnail isn't a clip and this section lives in the world's `settings.ini`,
-  not a sprite's. Absent `[Animation.Thumbnail]`, a multi-frame thumbnail simply holds on its first
-  (or `DefaultFrame`) frame forever, same as an un-configured sprite clip.
+- For animation, use multiple `//end`-separated frames and set `FrameDurationSeconds` and optionally
+  `Mode` and `DefaultFrame` in `[Animation.Thumbnail]` in the world's settings. The playback modes
+  match sprite clips (§2.4), but thumbnails do not use sprite `Reverse` or travel-driven settings.
+  Without a positive frame duration, the thumbnail holds on its selected `DefaultFrame`; without
+  the section, it holds on frame 0.
 - Background color follows the same resolution precedence as an in-game cell (§2.4): a cell's own
   `_thumb_backgroundcolors.txt` code, then this world's own `[Colors] DefaultBackgroundColor` (§3),
   then the world's `WorldBackdrop`, which also fills the thumbnail's empty cells. A thumbnail has no
@@ -941,9 +942,9 @@ World1_thumb_backgroundcolors.txt   (optional)
 ### 3.2 World-selection screen
 
 Before any world loads and plays, the game shows a single row of world thumbnails (§3.1) with each
-one's `Title` (see `[World]` above) displayed above it, styled the same way as in-game ASCII
-rendering (same font/cell grid, same `Global/ColorPalette.ini` palette, plain CP437 box-drawing
-glyphs for the selector box).
+one's `Title` (see `[World]` above) displayed above it. Thumbnails use the same font and cell grid as
+the game and resolve colors through their world's merged palette. The selector uses box-drawing
+glyphs in the chosen interface color.
 
 - The row shows 5, 3 or 1 thumbnail slots, choosing the largest odd count that fits the viewport
   and does not exceed the number of worlds.
@@ -961,10 +962,10 @@ glyphs for the selector box).
   this screen, even if a preset assigns them to another function.
 - Enter, Space, or the selected preset's Jump or Action1 key confirms the selected world, except
   when that preset key is Page Up/Down.
-- Hidden worlds can be launched by typing their uppercase names after the introductory animation.
-  Shift and Caps Lock do not interrupt entry. Matching letters still operate menu directions, but
-  do not confirm a world. A mismatching key resets the sequence and works normally for menu controls;
-  a held key does not repeat code entry.
+- Easter egg codes can be entered in uppercase after the introductory animation. Shift and Caps
+  Lock do not interrupt entry. Matching letters still operate menu directions, but do not confirm a
+  world. A mismatching key resets the sequence and works normally for menu controls; a held key
+  does not repeat code entry.
 
 The available selection is an authored manifest (`Global/Worlds.ini`, §4.6), so worlds omitted from
 that list do not appear in the thumbnail row. Nested worlds may still exist outside the manifest.
@@ -984,14 +985,14 @@ that list do not appear in the thumbnail row. Nested worlds may still exist outs
 - A marker only needs to appear once, at an object's anchor cell (its top-left). The object's own
   sprite dimensions (from its `_characters.txt`) determine its full footprint — multi-cell objects
   do not need repeated markers.
-- Empty cells in `World1_objects.txt` use the same space-is-empty convention as every other layer.
+- Empty cells in `World1_objects.txt` use the world's `[Layout] EmptyChar` (a space by default).
+  A marker with no matching `[ObjectCodes]` entry is ignored; if an object does not appear, check
+  its code and mapping as well as its placement.
 
 ### 3.4 `World1_objects.ini`
 
 ```ini
 [ObjectCodes]
-0 = Player
-1 = BrickPlatform
 P = Player
 C = Creature
 
@@ -1006,20 +1007,21 @@ Clip = idle
 Kind = DynamicHazard
 ```
 
-Every placement section requires `Kind` (which of the game's object categories it spawns as - see
-below) plus **either** `Asset` (which sprite asset to spawn) **or** `Material` + `Width` + `Height`
-(a materials-only object with no sprite asset at all - see below). Both are validated at load time;
-a section with neither `Asset` nor `Material`, or missing `Kind`, throws a load error rather than
-silently spawning something unintended. `Clip` (default `"default"`) selects which clip within the
-asset to display/collide against, and only applies to `Asset`-based sections.
+Every placement section requires `Kind`, which chooses the object category; use the exact casing
+shown in the object options, such as `StaticObject`. Most also need either `Asset`, naming a sprite,
+or `Material` plus `Width` and `Height` for a materials-only object. A `LightingArea` is the
+exception: it is a visual rectangle with its own required settings and no sprite or material.
+Missing required settings cause a load error. For sprite-based placements, `Clip` normally defaults
+to `"default"`; the requested clip must exist even for an invisible named player entry. Some kinds
+select different clips for their pose or state, as described below.
 
 #### Materials-only objects
 
 A section may skip `Asset`/`Clip` entirely and instead name a `Material` (one already defined in
-`MaterialLibrary.ini`, see §4.3) plus cells. This spawns a solid rectangular body of that size,
-filled with that material's own `Character` glyph and colored by that material's own
-`ForegroundColor`/`BackgroundColor` - with no authored sprite asset/`_characters.txt` required at
-all:
+`MaterialLibrary.ini`, see §4.3), `Width` and `Height`. This creates a rectangular body filled with
+that material's `Character` glyph and colored by its `ForegroundColor`/`BackgroundColor`, without an
+authored sprite asset or `_characters.txt`. Its kind and interaction flags determine whether it is
+solid or passable:
 
 ```ini
 [StoneBlock]
@@ -1031,13 +1033,12 @@ Kind = StaticObject
 
 The material named must have a `Character` configured in `MaterialLibrary.ini`, **or** the section
 itself must supply its own `Character` override (see below); one with neither cannot be used for a
-materials-only object, and loading throws an error explaining which key is missing. Aside from that
-fallback role, a material's `Character` has no effect on any `Asset`-based placement, whose glyphs
-always come from its own sprite's `_characters.txt`.
+materials-only object, and loading throws an error explaining which key is missing. For a sprite-based
+placement, the material's `Character` can also supply glyphs where the sprite uses its configured
+`MaterialChar` placeholder; literal glyphs remain unchanged.
 
 A materials-only section may also override any of its three visual keys away from the shared
-material's own defaults, same as an `Asset`-based placement already can via
-`ForegroundColor`/`BackgroundColor` (see the placement-key table above):
+material's own defaults, as a sprite-based placement can for its foreground and background colors:
 
 - `Character` — overrides the glyph away from the material's own `Character`, for this placement
   only.
@@ -1055,10 +1056,12 @@ Height = 3
 Kind = StaticObject
 Character = ~
 ForegroundColor = G
+Passable = true
+Medium = true
 ```
 
-Materials-only objects are meant for simple, uniformly-filled shapes only (a solid slab of one
-material) - they have no `Clip`/`EffectClip`, no tiling (`Width`/`Height` already give the
+Materials-only objects are meant for simple, uniformly-filled shapes, such as a slab or a medium
+volume. They have no `Clip`/`EffectClip`, no tiling (`Width`/`Height` already give the
 placement's final size directly, so `Span`/`TileAxis` do not apply), and no per-cell layering (e.g.
 a strip of grass on top of brick needs an authored sprite, not a materials-only object). The table
 below summarizes what each style supports:
@@ -1070,29 +1073,21 @@ below summarizes what each style supports:
 | Per-cell character/color layering | Yes | No (one glyph/color for the whole shape) |
 | `Clip`/`EffectClip` | Yes | No |
 | `Span`/`TileAxis` tiling | Yes (if the asset is tileable) | No (not applicable) |
-| `Character`/`ForegroundColor`/`BackgroundColor` overrides | `ForegroundColor`/`BackgroundColor` only (glyphs come from the sprite) | All three (`Character` overrides the material's own `Character`) |
-| Glyph source | Sprite's authored characters | Material's `Character` |
-| Color source | Sprite defaults, then `Material` override, then world default | Material's `ForegroundColor`/`BackgroundColor` |
+| `Character`/`ForegroundColor`/`BackgroundColor` overrides | `ForegroundColor`/`BackgroundColor` only | All three (`Character` overrides the material's own `Character`) |
+| Glyph source | Sprite artwork; `MaterialChar` cells use the material's `Character` | Material's `Character` or the placement's `Character` override |
+| Color source | Per-cell colors, placement and sprite defaults, material, world defaults, then interface foreground | Placement and material colors, then applicable world defaults |
 | `Material` key's role | Optional override of the spawned material | Required - names the object's only material |
-| Best for | Animated or visually detailed objects | Simple solid slabs (platforms, blocks) of one material |
+| Best for | Animated or visually detailed objects | Uniform slabs or medium volumes of one material |
 
-Each `[ObjectCodes]` entry maps a placement code to a section name, which in turn specifies which
-sprite asset/clip to spawn and any additional per-type properties. Per-instance overrides (e.g. one
-specific hazard with a custom patrol range) use `2 = CreatureNarrowPatrol` alongside `1 = Creature`
+Each `[ObjectCodes]` entry maps a placement code to a section. Every occurrence of that code uses
+the settings in the same section. To give one creature a different patrol range, for example,
+create another section and map a different code to it; you can then place that code wherever you
+want the variation. The loader also collects sprite and clip dependencies from mapped sections whose
+codes do not appear in the grid, so a missing referenced asset or clip can still prevent loading.
 
-Throughout the rest of this section, "an object type" (or "a section") means one `[SectionName]`
-block in a world's `{WorldName}_objects.ini`. Every key (e.g. `Restitution`,
-`PatrolForceMultiplierX`, `WalkSpeed`, etc.) is set once per section and therefore applies to every
-cell in `{WorldName}_objects.txt` that uses that section's code - placing the same code at five
-different spots spawns five bodies that all share that one section's tuning. To give one specific
-occurrence its own values instead one particular creature patrolling it under its own code/section
-(the per-instance override just above) rather than editing the shared section - that section is then
-itself "an object type" in the sense used below, just one used by only a single occurrence.
-
-There is no placement-time frame-selection key — a clip's starting/static frame is always controlled
-asset-wide via `[Animation] DefaultFrame` in the asset's own settings.ini (see §2.4), not
-per-placement. This keeps starting frame a purely asset-level concern rather than something every
-placement needs to repeat.
+There is no placement-time frame-selection key. A clip's starting or static frame is controlled in
+its sprite settings by `[Animation] DefaultFrame`, optionally overridden by the clip's own
+`[Animation.{clip}]` section (see §2.4).
 
 An optional `Span` key sets the total length, in cells, of a tileable asset (see §2.5, `TileAxis`)
 along its declared axis for this placed instance: width for a horizontal asset, height for a
@@ -1100,17 +1095,18 @@ vertical one. The authored unit is repeated to fill it; for fixed-end sprites, o
 repeats. When the span is not a whole multiple of the unit, the last repetition is cut off. Omitting
 `Span` uses the authored length. It has no effect on non-tileable assets. This lets one small
 authored unit produce platforms/walls of whatever length each placement actually needs, without
-hand-authoring a separate asset per length:
+hand-authoring a separate asset per length. For example, with your own horizontally tileable
+`MyPlatform` and vertically tileable `MyWall`, each providing a `default` clip:
 
 ```ini
 [Platform]
-Asset = Platform
+Asset = MyPlatform
 Clip = default
 Kind = StaticObject
 Span = 8
 
 [Wall]
-Asset = Wall
+Asset = MyWall
 Clip = default
 Kind = StaticObject
 Span = 6
@@ -1143,206 +1139,23 @@ placed separately.
 The result is one body. Its material is the placement's `Material`, or the middle clip's or asset's
 default, in that order. The middle asset supplies default colors; per-cell colors on each piece are
 preserved. End assets' defaults do not apply. Each component's empty and material placeholder
-characters retain their meaning. The selected component clips must be static and have no light
-masks, effects, section layouts, poses or capabilities. A non-animated multi-frame clip uses its
-`DefaultFrame`. Component assembly supports `StaticObject`, `DynamicObject`, `KinematicObject`,
-`BackgroundDecoration` and `ForegroundDecoration`, without effect or two-state settings. Use
-separate placements when pieces need different materials or behavior.
+characters retain their meaning; they must not be the same character. The selected component clips
+must be static and have no light masks, effect settings or section layouts. Component assets cannot
+have poses, pose sounds or capabilities. A non-animated multi-frame clip uses its `DefaultFrame`.
+Component assembly supports `StaticObject`, `DynamicObject`, `KinematicObject`, `BackgroundDecoration`
+and `ForegroundDecoration`, without effect or two-state settings. Use separate placements when
+pieces need different materials or behavior.
 
-A `Kind` value of `DynamicObject` marks a placement as a body that moves under its own velocity and
-forces (a `DynamicObject2D`, e.g. a bouncing ball). Dynamic bodies are affected by gravity by
-default; set `GravityAffected = false` only for deliberately weightless objects. Otherwise upward
-patrol force, buoyancy or other forces must physically oppose gravity when a body remains aloft.
-`Restitution` (default `1.0`) and `InitialVelocityX`/`InitialVelocityY` (default `0`) configure its
-initial motion:
+For dynamic bodies, including gravity, velocity and impact damage settings, see
+[DynamicObject options](GameObjectOptions.md#5-dynamicobject).
 
-```ini
-[BouncingBall]
-Asset = Ball
-Clip = medium
-Kind = DynamicObject
-Restitution = 1.0
-InitialVelocityX = 14
-InitialVelocityY = 10
-```
+`Kind` is mandatory for every placement; there is no default category or separate `Static` key.
+For the available kinds, placement settings and examples, see
+[game object options](GameObjectOptions.md#13-kind-summary).
 
-A `DynamicObject` can optionally damage killable hazards on impact: `ImpactDamage` sets the
-finite, non-negative damage (absent or zero disables it), and `ImpactHitSpeed` sets the minimum
-impact speed in cells/second (finite and non-negative, default 5; requires `ImpactDamage`). Each
-fresh contact applies damage once, using the usual hazard health and recovery rules. Solid contacts
-use normal closing speed; passable overlaps use relative speed. This does not make the object
-pick-up-able or change throwable behavior.
-
-`Kind` is a **mandatory** key for every placement - there is no default category and no separate
-`Static` key to fall back on. Valid values: `Player` (the player's spawn point and sprite - at
-most one unnamed placement; worlds without one must designate another camera target), `StaticObject`
-(immovable terrain, e.g. a platform), `DynamicObject` (moves under its own velocity/gravity, e.g. a
-bouncing ball), `ThrowableObject` (a `DynamicObject` the player can pick up and throw, see
-"Throwable objects" below), `KinematicObject` (moves at a prescribed velocity, easing to rest at
-route ends - never affected by gravity or restitution), `DynamicHazard` (a hazard that moves like a
-`DynamicObject`, e.g. a toxic leaf or a patrolling creature, and damages the player on contact),
-`KinematicHazard` (a hazard that moves like a `KinematicObject`, e.g. a saw blade or laser),
-`StaticHazard` (a non-moving hazard, e.g. spikes), `Collectable` (a non-solid, non-moving item
-removed from the world when the player contacts it), and the switchable `Gate`, `Switch`, `Device`
-and `FlowZone` (see their own sections below), plus `LightingArea` (a purely visual signed lighting
-rectangle; see section 3.5) and `BackgroundDecoration`/`ForegroundDecoration` (purely visual artwork
-drawn behind or in front of every other object; see section 3.6). `DynamicObject`, `ThrowableObject`
-and `DynamicHazard` use ordinary dynamic physics. `Collectable`, kinematic and static kinds do not:
-
-```ini
-[Coin]
-Asset = Coin
-Clip = default
-Kind = Collectable
-
-[SpikeTrap]
-Asset = Spikes
-Clip = default
-
-```
-
-A `Kind = DynamicHazard` placement may additionally set `Patrol = true` (default `false`) to have it
-move back and forth under its own force (mass-scaled, integrated the same way as gravity - see
-docs/Decisions.md), rather than only ever sitting still or moving at a fixed `InitialVelocityX`/`Y`.
-Patrol can be configured independently on the X and/or Y axis - a placement with both axes
-configured patrols diagonally, each axis bouncing between its own bounds on its own schedule, with
-no separate "diagonal mode" needed:
-
-- `PatrolMinX`/`PatrolMaxX` (world-space X, in cells) bound horizontal patrol,
-  `PatrolMinY`/`PatrolMaxY` (world-space Y, in cells) vertical patrol. Setting either bound of an
-  axis patrols that axis; a missing bound defaults to that edge of the world. Bounds must be numbers
-  of 0 or more, and an axis's minimum may not exceed its maximum (equal bounds hold that position).
-  Patrol speeds and force multipliers must also be numbers of 0 or more; a maximum patrol force may
-  additionally be `Infinity` (no cap). An unreadable or out-of-range patrol value stops the world
-  from loading with an error naming the section.
-- Setting any patrol bound also switches patrol on, so `Patrol = true` is only needed when no bound
-  is given. `Patrol = false` keeps the object still even when bounds are set.
-- With `Patrol = true` and no bounds at all, the object patrols the entire width of the world -
-  enough to "just patrol the world" with no further authoring.
-
-Further optional keys tune the patrol force itself rather than its range: `PatrolForceMultiplierX`
-and `PatrolForceMultiplierY` (numbers, default `33`) scale how strongly - i.e. how "strong" this
-hazard is, its "muscle power" - it accelerates toward its cruising speed on each axis (mass-scaled
-like gravity, converging on that target speed rather than accelerating forever - see
-docs/Decisions.md); `PatrolCruiseSpeedX` (cells/second, default `6`) is the target horizontal speed,
-i.e. how fast this hazard patrols along X once it gets there; `PatrolCruiseSpeedY` (cells/second,
-default `6`, independent of X) is the equivalent target speed for vertical patrol, letting a
-diagonally- or vertically-patrolling hazard cruise at a different pace on each axis;
-`PatrolInitialDirectionX` (`Left` or `Right`) overrides which way it starts heading horizontally the
-instant the world loads, in place of the default inference (toward whichever patrol bound is farther
-from its spawn position); `PatrolInitialDirectionY` (`Up` or `Down`) is the equivalent override for
-vertical patrol:
-
-```ini
-[Creature]
-Asset = Creature
-Clip = idle
-Kind = DynamicHazard
-PatrolMinX = 20
-PatrolMaxX = 35
-PatrolForceMultiplierX = 50
-PatrolCruiseSpeedX = 10
-PatrolInitialDirectionX = Right
-```
-
-```ini
-[FlyingCreature]
-Asset = FlyingCreature
-Clip = fly_idle
-Kind = DynamicHazard
-PatrolMaxForceY = 2
-PatrolMinY = 4
-PatrolMaxY = 12
-PatrolCruiseSpeedY = 5
-PatrolInitialDirectionY = Up
-```
-
-**Vertical patrol, gravity and wings:** gravity is an ordinary force; there is no special case for
-climbing or descending. `PatrolMaxForceX` and `PatrolMaxForceY` (numbers, in multiples of the body's
-own weight) cap the force the patrol can apply on each axis - unlike the gain keys above (how
-responsive), these say how strong. `PatrolMaxForceY` is the vertical "wing power": a value of `1`
-can just hover; above `1` it can also climb. Climbing saturates the wings to beat gravity, while
-descending needs little force since gravity helps. A weak `PatrolMaxForceX` lets flow or drag push
-the body around. Patrol turns around once a bound is reached or passed, so a body that gets bumped
-heads back. `PatrolMaxForceX` defaults to unlimited and `PatrolMaxForceY` defaults to `0` (no
-vertical thrust, so a walker just falls); caps only limit force and never enable or disable an axis.
-An axis with no range holds the column (respectively height) the hazard was placed at, returning to
-it after a bump - which only works if the cap allows force there, so a flier keeps gravity on and
-sets `PatrolMaxForceY`.
-
-**Turning around when blocked:** a patrolling object that runs into something before reaching its
-patrol bound keeps pushing for a while, then gives up and turns around. `PatrolBlockedTurnTime`
-(seconds, default `1`) is how long it keeps trying without getting anywhere. A strong object that
-manages to shove the obstacle aside keeps going, while a weaker one - or any object up against a
-wall - turns back once the time is up. A hazard walking into the player keeps pushing (and hurting)
-for that whole time first. Being slowed down by water or currents alone never makes it turn; only
-something actually in its way does. `0` turns around as soon as it stalls against something;
-`Infinity` never gives up. Applies to both axes, so a flier blocked by a ceiling or floor turns as
-well.
-
-**Patrolling a platform:** `PatrolStayOnPlatform = true` (default `false`) makes the horizontal
-range follow the static or kinematic solid the body is standing on, so it patrols that platform edge
-to edge - and keeps doing so while the platform moves - without walking off. While it is not
-standing on such a solid (spawning, falling) the last range stays in effect: initially `PatrolMinX`
-/ `PatrolMaxX` if given, otherwise the full world width. It follows a single solid, so a platform
-tiled from several pieces is patrolled one piece at a time.
-
-**Attacking hazards:** A patrolling `DynamicHazard` may set `Attacker = true` (default `false`)
-so it chases the player within `AttackRange` (default `8`). Distance is between body centres in
-character widths: `sqrt(dx*dx + 4*dy*dy)`, so one row counts as two columns. It gives up when the
-player is farther away than `RetreatRange` (default `AttackRange * 1.25`), returns to its patrol
-area, and can detect the player again while returning. Both ranges must be finite, `AttackRange`
-positive and `RetreatRange` greater than `AttackRange`. An attacker requires a patrol.
-
-Chase movement aims the hazard's centre at the top-centre of the player's head; detection and
-retreat still measure centre-to-centre distances. Chasing may take it beyond its patrol bounds;
-`PatrolStayOnPlatform` still limits horizontal movement to the current support.
-Walkers pursue horizontally and fall normally; fliers use their
-existing vertical speed and force settings to pursue vertically. The existing patrol speeds and
-forces also control pursuit and return. After retreat, normal patrol brings each axis back toward
-its route, so a flier can patrol horizontally while returning to its height. A blocked attacker keeps
-trying until the player escapes; there is no line-of-sight check, jumping or pathfinding. A hazard
-unable to return because of terrain does not teleport.
-
-A `Kind = KinematicObject` or `Kind = KinematicHazard` placement (e.g. a moving platform or saw
-blade) may likewise patrol, switched on and bounded by exactly the same rules as `DynamicHazard`
-above: `PatrolMinX`/`PatrolMaxX` patrol it horizontally, `PatrolMinY`/`PatrolMaxY` vertically, and
-an axis without bounds never moves on its own. `PatrolSpeedX`/`PatrolSpeedY` (cells/second, default
-`6`) set the speed per axis and are always a positive magnitude, never a direction - the initial
-heading is inferred automatically (toward whichever bound is farther from the spawn position) unless
-overridden by `PatrolInitialDirectionX` (`Left` or `Right`) / `PatrolInitialDirectionY` (`Up` or
-`Down`), the same keys as for `DynamicHazard`, each spelled out as a direction word since each key
-name already identifies its own axis. Y grows downward (see docs/Architecture.md's Coordinate
-System), so `Down` means toward the axis's max bound, same as `Up` means toward its min bound. Note
-`KinematicObject` moves at a prescribed velocity (easing to rest at each route end) rather than
-force/gravity integration, so it has no equivalent of `DynamicHazard`'s gravity-asymmetric vertical
-patrol described above:
-
-```ini
-[HorizontalPlatform]
-Asset = MovingPlatform
-Clip = default
-Kind = KinematicObject
-Patrol = true
-PatrolMinX = 5
-PatrolMaxX = 24
-PatrolSpeedX = 8
-PatrolInitialDirectionX = Left
-
-[VerticalPlatform]
-Asset = MovingPlatform
-Clip = default
-Kind = KinematicObject
-Patrol = true
-PatrolMinY = 8
-PatrolMaxY = 18
-PatrolSpeedY = 6
-```
-
-Any object type (the `Player` section, or a non-static object) may also set `CameraTarget = true` to
-have the camera follow that body instead of the player. If no section sets it, the camera defaults
-to following the player; if more than one does, the last one loaded (in top-to-bottom, left-to-right
-grid scan order) wins:
+A physics body, including the player, may set `CameraTarget = true` to have the camera follow it.
+If no eligible placement sets it, the camera defaults to the player. If several do, the last one
+loaded in top-to-bottom, left-to-right grid scan order wins:
 
 ```ini
 [BouncingBall]
@@ -1352,118 +1165,12 @@ Kind = DynamicObject
 CameraTarget = true
 ```
 
-A `Kind = Collectable` placement must set a `Type` key choosing what picking it up actually does —
-there is no default variant; an omitted or unrecognized `Type` makes the collectable inert (no
-effect, not removed, no player state changed) on pickup. Successful pickups are removed from the
-world; containers and supplies remain when their pickup conditions are not met. A placement's own
-`EffectPersists = true` (see below) leaves its pickup effect behind as a permanent "already used"
-marker, instead of fading away like an ordinary pickup:
+For pickup types, motion, resource gear and effects, see
+[collectable options](GameObjectOptions.md#10-collectable).
 
-- `Diamond` — adds 1 to the score (used for diamonds).
-- `Ring` — counts one ring and adds 5 to the score. Every `RingsPerLife` rings (see §3) the ring
-  count returns to 0 and the player gains a life. Does not restore health.
-- `Invincibility` — protects against hazard and fall damage and applies the player's configured
-  invincibility tint, if present.
-- `SpeedBoost` — doubles player-controlled walking, crawling, climbing, hanging, clambering and
-  swimming speeds and applies the player's configured speed-boost tint, if present; jump impulses and
-  equipment thrust are unchanged.
-- `HighJump` — multiplies ground, climb, hang and wall jump target speeds by 1.4, for roughly twice
-  the height under constant gravity; grip and effort limits still apply. While active, it also
-  multiplies the player's fall-damage impact-speed threshold by 1.4 for all landings. Once it expires,
-  the normal threshold returns immediately, even in midair. The player's configured high-jump tint is
-  applied if present.
-  All three power-ups last 8 seconds by default; `DurationSeconds` sets a positive finite duration on
-  their placement. A repeat pickup restarts that power-up's timer. Timers pause with gameplay, carry
-  through portals and clear on respawn.
-- `Checkpoint` — records itself as where the player should next respawn from. Typically paired with
-  `EffectPersists = true` so the checkpoint stays visibly marked as reached.
-- `WorldEnd` — finishes the world. Typically paired with `EffectPersists = true` for the same reason
-  as `Checkpoint`.
-- `Key` — adds a key to the player's inventory and is removed. Requires a `Lock = <name>` key naming
-  the lock it opens; a key without `Lock` is inert (like a missing `Type`). Optional `UseSound =
-  <name>` is played when the key is turned in its gate, before the gate's own `OperateSound`. See
-  "Gates, keys and switches" below.
-- `Container` — a resource item; `Gear` names its slot and the sprite's `[Resource]` must declare
-  `Capacity` and `EmptyClip`. Its optional `[Capability.Healing]`, `[Capability.Thrust]` or
-  `[Capability.Light]` section declares what using it does (see §4.4); thrust and light also require
-  `[Equipment]`.
-
-Each container slot carries one item. A usable container pickup replaces a carried empty container
-in that slot, leaving it at the pickup's position; otherwise another stays in the world. Action2
-drops the selected item at any fill level. A resource item with `ResourceType` stays carried when
-depleted and accepts matching supplies; without it, the item is automatically dropped when depleted
-by use. Dropped items, including empty non-refillable items, remain collectable after the player
-moves away; picking up an empty item does not immediately drop it again.
-
-- `Resource` — a one-shot supply with `ResourceType` and positive finite `Amount`. On contact it
-  refills the first carried matching resource item with room, in gear-slot order, regardless of
-  selected slot. Matching is case-insensitive. If none has room, it stays in the world; any amount
-  beyond capacity is lost. For example:
-
-```ini
-[Supply]
-Asset = Supply
-Kind = Collectable
-Type = Resource
-ResourceType = Fuel
-Amount = 100
-```
-
-A dropped resource item retains its exact contents and can be collected after separation, also when
-empty (it then shows its empty clip). Only items with `ResourceType` can be refilled. These objects
-remain when travelling between sub-worlds, but a new session from world selection starts fresh.
-
-A collectable placement may set an optional `Motion` key (`Static`, `Kinematic` or `Dynamic`) saying
-whether it stays put, follows a prescribed motion, or falls and settles under gravity (and can be
-pushed). All collectables default to `Static`; use `Motion = Dynamic` for physical pickups intended
-to fall and be pushed. Dropped resource items become Dynamic regardless of their original placement
-motion. `Motion` is only read for `Kind = Collectable`; any other `Kind` that sets it fails loading.
-
-```ini
-[Ring]
-Asset = Ring
-Clip = default
-Kind = Collectable
-Type = Ring
-EffectClip = fade
-
-[Checkpoint]
-Asset = Checkpoint
-Clip = default
-Kind = Collectable
-Type = Checkpoint
-EffectClip = reached
-EffectPersists = true
-```
-
-**Gates, keys and switches.** A *gate* (`Kind = Gate`) is a door, hatch or similar passage: solid
-while closed, passable while open. It can use `Clip` (closed) and `ClipWhenOn` (open), or a single
-timed one-shot `Clip` with no `ClipWhenOn`. For the single-clip form, the first frame is closed and
-the last is open. Clip names are free; `Clip` defaults to `default` when omitted. `Span`,
-`ForegroundColor` etc. work as for any sprite placement. A gate is opened in one of two ways, never
-both (a gate with both `Lock` and `Link` is a load error):
-
-- **By key**: `Lock = <name>`. Pick up a key (`Kind = Collectable`, `Type = Key`) with the same lock
-  name, select the Key gear, and press the preset's Action1 key next to the gate. Names match
-  case-insensitively. A closed gate opens and an open gate closes, and the gate's `OperateSound`
-  plays. The key is never used up, and stays with the player on respawn and across portals. Lock
-  names should be unique across a world and all its sub-worlds.
-- **By switch**: `Link = <name>`, see below.
-
-A *switch* (`Kind = Switch`) is a button or lever: a passable object with an off clip (`Clip`) and
-an on clip (`ClipWhenOn`). The player operates it by standing next to it (within one cell) and
-pressing Action1. It drives every target that has the same `Link` name (a `Gate`, a `Device`, a
-`FlowZone`, a `LightingArea`, or a `KinematicObject`, which stops while off and moves while on). A
-`Device` is a machine-like object (fan, lamp, pump) that swaps between its off and on clips; if it
-also has `ConveyorDirection`/`ConveyorSpeed` (e.g. a rope), its surface only moves while on (always,
-if it has no `Link`). Links are one switch to many targets: a switch without a matching target, a
-target without a switch, or two switches with the same `Link` are load errors. The switch's
-`OperateSound` plays at the same time as the `OperateSound` of each linked gate, device, flow zone
-or kinematic object. A gate operated by a key plays its `OperateSound` at the same time as the key's
-`UseSound`. The same gate sound plays for opening and closing; a refused close is silent. A
-key-operated or switch-operated gate will not close while a solid moving body overlaps its closed
-shape. If any linked gate is blocked, the entire switch operation is refused and all targets keep
-their states. Timer-driven state changes are silent.
+**Gates, keys and switches.** For placement and operation, including links, sounds, timers and
+obstruction checks, see [two-state object options](GameObjectOptions.md#4-two-state-objects-gate-switch-device-flowzone-timedhazard).
+Gate artwork and beam geometry have these additional rules:
 
 A gate becomes passable the moment it opens and solid the moment it closes. A single timed one-shot
 clip (`Mode = Once`) plays from its first frame toward its last when opening and backwards when
@@ -1474,11 +1181,9 @@ closed clip, whose default frame supplies the closed collision shape. For a sing
 state determines movement direction regardless of the clip's `Reverse` setting. By default, frames
 grow from the top-left (the shared door expands right and hatch expands down); `OpenDirection =
 Left` or `Up` instead keeps the closed right edge or bottom edge fixed as the artwork expands. The
-authored closed position remains stable throughout animation. The shared `Door` and `Hatch` sprites
-include clips drawn with `MaterialChar` (§2.4): a closed door is 2 cells wide and a closed hatch 1
-cell high, and they swing open to 6 cells wide / 3 cells high. Set `Material` on the placement to
-select its physics and, where the artwork uses `MaterialChar`, its character. Clips with literal
-stripe glyphs keep those glyphs and their authored colors when the material is overridden.
+authored closed position remains stable throughout animation. A gate sprite may use `MaterialChar`
+(§2.4) to take its glyph from the placement's material; literal artwork remains unchanged when
+its material is overridden.
 
 A gate may also cast a light beam without a separate device or sprite. `LightDirection` is the
 beam's travel direction; the beam starts immediately beside the closed doorway and extends up to
@@ -1495,6 +1200,9 @@ independently:
 
 - Horizontal beams (`Left`/`Right`): `LightAngleTop` and `LightAngleBottom`.
 - Vertical beams (`Up`/`Down`): `LightAngleLeft` and `LightAngleRight`.
+
+For example, a downward beam with `LightAngleLeft = 10` and `LightAngleRight = 10` spreads
+symmetrically. It still requires `LightDirection`, `LightDepth` and `LightStrength`.
 
 Each defaults to 0 (parallel); positive degrees point that edge outward and negative degrees point
 inward. Edge names refer to world top/bottom/left/right, regardless of travel direction. For
@@ -1518,93 +1226,20 @@ strength or edge angles without `LightDirection` is an error. Only the four edge
 above are supported; whole-beam angle and spread keys are rejected. Omitting all beam
 settings produces no beam. Gate beams admit daylight: they reduce darkness but add no glow and
 cannot brighten beyond normal daylight on their own, even where beams overlap. Sprite lights can
-still add glow in a daylight beam. Walls and other objects do not stop the beam or cast shadows: it
-affects its full configured shape, even beyond an intervening wall. Choose its direction, depth and
-edge angles accordingly. `DimLight` does not affect gate beams; use `LightStrength` to adjust their
-brightness.
+still add glow in a daylight beam. Solid objects can block the beam and cast shadows, so consider
+the surrounding layout when choosing its direction, depth and angles. `DimLight` does not affect
+gate beams; use `LightStrength` to adjust their brightness.
 
-| Key            | Meaning |
-|----------------|---------|
-| `Link`         | Name shared by a switch and its target. |
-| `OpenDirection` | Gates only. Optional `Left`, `Right`, `Up` or `Down` animation direction; left/up keep the closed right/bottom edge fixed. Omission retains top-left anchoring. |
-| `LightDirection` | Gates only. Optional `Left`, `Right`, `Up` or `Down` direction for a beam beside the closed doorway. Requires `LightDepth` and `LightStrength`. |
-| `LightDepth`   | Gates only. Positive integer maximum beam depth along `LightDirection`, in cells; narrowing may end it sooner. Required with `LightDirection`. |
-| `LightStrength` | Gates only. Finite percentage from 0 to 100, strongest beside the closed doorway and fading linearly with depth. Required with `LightDirection`. |
-| `VerticalSmoothing` | Gates with `LightDirection` only. Optional `true`/`false`, default false; blend daylight vertically into upper/lower character halves. |
-| `LightAngleTop` / `LightAngleBottom` | Gates with horizontal beams only. Optional edge angles in degrees, strictly between -90 and 90; positive outward, negative inward, default 0. |
-| `LightAngleLeft` / `LightAngleRight` | Gates with vertical beams only. Optional edge angles in degrees, strictly between -90 and 90; positive outward, negative inward, default 0. |
-| `ClipWhenOn`   | Clip shown while on/open. Without it, a gate's timed one-shot `Clip` plays between closed and open endpoints; other objects keep the same clip. |
-| `InitialState` | `On` to start on/open. Default off/closed. |
-| `Latching`     | Switches only. `true`: operating turns it on and it stays on. `false` (default): each operation toggles it. |
-| `OnSeconds`    | Optional timer for any gate, device, flow zone or `TimedHazard`: seconds spent on before it switches off by itself. `InitialState` sets the start. |
-| `OffSeconds`   | Seconds spent off before switching on again. Defaults to `OnSeconds`, so `OnSeconds = 2` alternates 2 s on, 2 s off. |
+See [two-state object options](GameObjectOptions.md#4-two-state-objects-gate-switch-device-flowzone-timedhazard)
+for the placement keys, timer behavior and its interaction with switches and gates.
 
-A `TimedHazard` (`Kind = TimedHazard`, e.g. a retracting spike) hurts on touch only while on and is
-harmless while off; it takes `Damage`, `Clip` (off) and `ClipWhenOn` like the keys above. The
-player's own damage sound plays when hurt. Leave `Clip` out and the hazard is invisible while off.
+**Medium.** A placement marked `Medium = true` can represent water or another ambient medium.
+It must also be passable, immovable for collision purposes, and neither climbable nor hangable.
+The material determines its properties; `Air`, for example, can represent a wind tunnel.
 
-```ini
-[RedKey]
-Asset = Key
-Kind = Collectable
-Type = Key
-Lock = Red
-CollectSound = KeyPickup
-UseSound = KeyTurn
-
-[RedDoor]
-Asset = Door
-Clip = default
-Kind = Gate
-Lock = Red
-OperateSound = DoorMove  ; Played when operated by a key or switch
-
-[Lever]
-Asset = Lever
-Clip = off
-ClipWhenOn = on
-Kind = Switch
-Latching = false
-Link = Bridge
-OperateSound = LeverPull
-
-[BridgeGate]
-Asset = Hatch
-Clip = default
-Kind = Gate
-Link = Bridge
-OperateSound = HatchMove
-```
-
-**Medium.** A passable static placement is only treated as an ambient medium (water and the like)
-when it sets `Medium = true`. Without it a passable placement (ladder, open gate, switch, hazard)
-never affects buoyancy, drag or swimming. A medium may use any material, including `Air` (e.g. for a
-wind tunnel).
-
-**Flow zones.** A *flow zone* (`Kind = FlowZone`) is a medium volume whose medium moves - a river, a
-wind tunnel. It is passable by default and still needs `Medium = true`. Bodies in it are dragged
-along through the medium's own viscosity, so the same strength pushes much harder in water than in
-air. Overlapping flow zones should be avoided; the world designer is responsible for that.
-
-| Key             | Meaning |
-|-----------------|---------|
-| `FlowDirection` | `Left`, `Right`, `Up` or `Down`. When absent, taken from the clip name ending in `_left`, `_right`, `_up` or `_down`; a flow zone with neither cannot be loaded. |
-| `FlowSpeed`     | How fast the medium moves, in cells per second. Default `12`. |
-| `Link`          | Optional. A switch with the same `Link` turns the flow on and off. |
-| `InitialState`  | `On` to flow from the start. Default off. |
-| `ClipWhenOn`    | Optional clip shown while flowing (as for a gate or switch). |
-
-```ini
-[River]
-Material = Water
-Width = 40
-Height = 3
-Kind = FlowZone
-Medium = true
-FlowDirection = Right
-FlowSpeed = 6
-InitialState = On
-```
+A `FlowZone` moves a medium, such as a river or wind tunnel. Its effect depends on the medium's
+viscosity. Avoid overlapping flow zones; this design rule is not enforced by the loader. See the
+[flow-zone options](GameObjectOptions.md#47-flowzone-fixed-direction) for settings and examples.
 
 **Sub-worlds, portals and named player entries.** A world can have extra *sub-worlds* (a cellar, a
 cave...) numbered `1`, `2`... (`0` is the main world). A sub-world is only an object grid and its
@@ -1613,9 +1248,10 @@ definitions, in the main world's folder: `{World}/{n}/{World}_{n}_objects.txt` a
 world; a sub-world has no art layers. Its object sections are its own (so it needs its own `Player`
 section and so on).
 
-A *portal* (`Kind = Portal`) sends the player to another world when they step into it. It is
-passable, stays in place and can be used again: it fires when the player starts overlapping it, and
-not again until they have left it. Any asset can be its visuals (a hatch, a door).
+A *portal* (`Kind = Portal`) sends the player to the main world or another numbered sub-world in
+the same world folder. It is passable, stays in place and can be used again: it fires when the
+player starts overlapping it, and not again until they have left it. Any asset can be its visuals
+(a hatch, a door).
 
 | Key           | Meaning |
 |---------------|---------|
@@ -1650,13 +1286,14 @@ and describe events on the object itself:
 
 | Key | Event |
 |-----|-------|
-| `CollectSound` | A typed collectable or throwable is picked up. An untyped collectable is inert. |
+| `CollectSound` | A typed collectable is contacted or a throwable is picked up. An untyped collectable has no pickup effect or pickup sound. A key can play this sound even when it cannot be picked up; containers and supplies check their pickup conditions first. |
 | `UseSound` | A key is used on a gate, a healing container heals the player, a portable light toggles on or off, a throwable is thrown, or thrust equipment starts firing. |
 | `DropSound` | A container is successfully dropped with Action2; blocked drops and automatic depletion drops are silent. |
 | `HitSound` | A dynamic object or throwable physically impacts a surface, object or world edge, at or above 1 cell/second closing speed. |
 | `OperateSound` | A switch is operated, or a linked gate, device, flow zone or kinematic object is operated by a switch; a gate also plays it when operated by a key. Timers are silent. |
 | `HurtSound` | The player or a killable hazard takes damage and survives. |
 | `KillSound` | The player loses a life or a killable hazard is defeated. |
+| `ExtraLifeSound` | The player earns an extra life from rings, alongside the ring's pickup sound. |
 | `PortalEnteredSound`, `PortalArrivedSound` | The player enters or arrives through a portal. |
 
 Player damage sounds apply to both hazard hits and hard landings. An already-dead player makes no
@@ -1669,167 +1306,50 @@ them are rejected. Missing sound names are silent.
 [Player]
 Kind = Player
 Asset = Player
+Clip = walk_idle
 HurtSound = PlayerHurt
 KillSound = PlayerKill
 
 [Creature]
 Kind = DynamicHazard
+Asset = Creature
 HurtSound = HazardHurt
 KillSound = HazardKill
 
 [Ring]
 Kind = Collectable
+Asset = Ring
 Type = Ring
 CollectSound = RingPickup
 ```
 
-**`Damage` on hazards.** Optional, on any `*Hazard` placement: the share of a full health bar one
-hit removes (default 1, a whole bar, so the player loses a life at once). For example `Damage = 0.2`
-takes a fifth of the bar and `Damage = 0.5` half of it. A hit costing the last of the bar costs one
-life. `Damage = 0` makes the hazard harmless: touching it does nothing (no sound, no effect), though
-a killable one can still be squashed or hit.
+For hazard health, damage and recovery, see [hazard options](GameObjectOptions.md#7-hazards).
+For throwable tuning and pickup behavior, see [throwable options](GameObjectOptions.md#6-throwableobject).
 
-**`KillImpactSpeed` on killable hazards.** Optional, on any `*Hazard` placement with `Killable =
-true`: the minimum downward speed (cells per second, relative to the hazard) at which the player
-landing on top squashes it (default 5). A gentler touch from above - stepping or resting onto it -
-is an ordinary hit instead. For example `KillImpactSpeed = 0` makes any touch from above a squash,
-even standing on it; a high value requires a long fall.
+For player movement, fall damage, recovery and stomp settings, see
+[player options](GameObjectOptions.md#21-the-player). For practical advice on placing starts and
+checkpoints, see [world design tips](WorldDesignTips.md#start-safely-and-use-checkpoints).
 
-**`Health`, `HurtEffectClip`, `HurtSound` and `RecoverySeconds` on killable hazards.** Optional, on
-any `*Hazard` placement with `Killable = true`. A killable hazard has health, just like the player:
-`Health` (more than 0, default 1) is how much hurt it takes before it is defeated. Each squash takes
-the player's `StompDamage` (default 1) and each thrown object hit takes that object's `Damage`. A
-hit it survives plays `HurtEffectClip` (a clip on the hazard's own sprite, following it) and
-`HurtSound`, and gives it a short safe moment (`RecoverySeconds`, default `0.5`) in which it cannot
-be hurt again - it keeps moving and can still hurt the player meanwhile. When its health runs out it
-is defeated for good: `KillSound` plays and its `EffectClip` stays behind when `EffectPersists =
-true`. A squashed hazard that survives bounces the player off. With the defaults one squash defeats
-it.
-
-```ini
-[Snake]
-Asset = Snake
-Kind = DynamicHazard
-Killable = true
-Health = 2              ; Two squashes, or four thrown stones of Damage 0.5
-HurtEffectClip = hurt   ; Glows over it when it is hurt but survives
-HurtSound = HazardHurt
-RecoverySeconds = 0.3   ; Can be hit again after 0.3 seconds
-KillSound = HazardKill
-```
-
-**Throwable objects (`Kind = ThrowableObject`).** A loose object the player can pick up and throw.
-It behaves like a `DynamicObject` (falls, bounces by its material, settles) and is solid by default.
-Walking into it picks it up into the gear named by its required `Gear` key - but only when that gear
-is listed in `Global/Settings.ini` `[Gear]` (see §4.4); otherwise it is just a loose object. Action1
-throws the carried item (when no switch or gate is next to the player) from the side the player last
-faced. In flight it hurts a killable hazard it hits fast enough and cannot be picked up; once it
-settles it can be picked up again, unless it is single-use. While it lies loose, moving hazards pass
-through it without pushing it.
-
-| Key | Meaning |
-|---|---|
-| `Gear` | Required. The gear it is carried as |
-| `Damage` | How much of a hazard's `Health` one hit takes (default 0.5) |
-| `HitSpeed` | Minimum speed, cells/second, at which a thrown object damages a killable hazard (default 5); independent of `HitSound` |
-| `Reusable` | `true` (default): can be picked up again after landing. `false`: used up on its first hazard hit or when it lands |
-| `ThrowSpeed` | Throw speed in cells/second, before the player's own speed is added (default 20) |
-| `ThrowAngle` | Throw angle in degrees above horizontal (default 30) |
-| `HitSound` | Played for each solid physical impact at a normal closing speed of at least 1 cell/second, including loose objects and world edges |
-| `CollectSound` | Played when it is picked up |
-| `UseSound` | Played when it is thrown |
-| `EffectClip` | Played where a single-use object is used up (e.g. a splat) |
-
-Passable static objects, including passable hazards, do not produce a physical impact sound. A
-passable killable hazard can still take damage and play its own `HurtSound` or `KillSound`. Tiny
-resting contacts below the impact threshold stay silent.
-
-```ini
-[Stone]
-Asset = Stone
-Clip = small
-Kind = ThrowableObject
-Gear = Stone
-Damage = 0.5
-Restitution = 0.4      ; A few small hops before it settles
-HitSound = ThrowableHit
-CollectSound = ThrowablePickup
-UseSound = ThrowableUse
-```
-
-The `Player` section may additionally override its own "muscle power" and target speeds, the same
-"force gain converging toward a target speed" concept that `DynamicHazard`'s
-`PatrolForceMultiplierX`/`PatrolCruiseSpeedX` expose for a patrolling hazard: `MotorForceMultiplier`
-(a number, default `22`) scales how strongly the player speeds up toward (and slows down to) its
-target speed in any movement - walking, crawling, climbing, hanging and swimming;
-`WalkSpeed`/`CrawlSpeed` (cells/second, default `12`/`6`) are the target ground speeds while
-standing/walking vs. crouched/crawling, respectively. All three keys are optional and independent of
-one another:
-
-```ini
-[Player]
-Asset = Player
-Clip = walk_idle
-Kind = Player
-MotorForceMultiplier = 30
-WalkSpeed = 16
-CrawlSpeed = 8
-```
-
-A player placement may optionally set `AllowedMovement` to a comma-separated list of `Walk`,
-`Crawl`, `Jump`, `Climb`, `Hang`, `Clamber` and `Swim`. Without it all movements are allowed;
-equipment may restrict the list further. For example, `AllowedMovement = Walk` permits walking
-but disables jumping and the other movement controls.
-
-**Fall damage.** Landing too hard on anything that is not a hazard hurts the player a little.
-`FallDamage` (0 to 1 of the health bar, default `0.2`) is how much a hard landing costs, and
-`FallDamageImpactSpeed` (cells/second, default about `28.3`, the speed of a 10-cell drop at normal
-gravity) is the landing speed from which it hurts. Because it is a landing speed rather than a
-height, the player can drop further safely in lower gravity, and water slowing a fall makes it safer
-too. An ordinary jump never lands hard enough. Landing on a hazard never counts as a fall: that is a
-squash or a hazard hit instead. This also applies right after the world starts or after losing a
-life, so place the player (and checkpoints) on or just above the floor. `FallDamage = 0` or
-`FallDamageImpactSpeed = Infinity` turns fall damage off:
-
-```ini
-[Player]
-Asset = Player
-Clip = walk_idle
-Kind = Player
-FallDamage = 0.25
-FallDamageImpactSpeed = 30
-```
-
-**Safe moment after a hit.** `RecoverySeconds` (default `1`) is how long the player cannot be hurt
-by hazards or hard landings after surviving either. Killable hazards have the same key with their own
-default (see above), so each can be tuned separately.
-
-```ini
-[Player]
-Asset = Player
-Clip = walk_idle
-Kind = Player
-RecoverySeconds = 1.5
-```
-
-**Squash strength.** `StompDamage` (default `1`) is how much of a killable hazard's `Health` one
-squash takes.
-
-The `Player` section asset) for specific situations: `HurtEffectClip` plays when the player takes
-non-fatal damage (a hazard hit or a hard landing; a fatal hit shows only `DiedEffectClip`),
-`CheckpointReachedEffectClip` plays when the player reaches a `Checkpoint`,
+**Player effects.** The player placement can name effect clips on its sprite for specific situations:
+`HurtEffectClip` plays after a non-fatal hazard hit or damaging hard landing; a fatal hit shows only
+`DiedEffectClip`. `CheckpointReachedEffectClip` plays when the player reaches a `Checkpoint`,
 `WorldEndReachedEffectClip` plays when the player reaches a `WorldEnd`, `DiedEffectClip` plays when
-the player loses a life, and `HealedEffectClip` plays when a healing container restores the player's
-health, and `PortalEnteredEffectClip` plays when the player steps into a `Portal`, with
-`PortalEnteredSound` naming a sound played then (the move to the target world waits a moment for it;
-with no clip there is no wait), and `PortalArrivedEffectClip` plays when the player arrives through
-a portal (play is frozen briefly meanwhile; `PortalArrivedSound` names a sound played then). Use the
-reverse of the enter clip for a matching pair. All are optional (no effect if omitted).
+the player loses a life, `HealedEffectClip` plays when a healing container restores the player's
+health, `ExtraLifeEffectClip` plays when rings earn an extra life, and `PortalEnteredEffectClip`
+plays when the player steps into a `Portal`, with `PortalEnteredSound` naming a sound played then.
+A configured entry clip causes a 0.6-second wait before loading; without one there is no entry wait,
+even if a sound is configured. `PortalArrivedEffectClip` plays on arrival and likewise freezes play
+for 0.6 seconds when configured; `PortalArrivedSound` can play with or without the clip. Death and
+world completion use a 2-second transition. These waits are fixed, not determined by the effect or
+sound duration. Use a reverse of the entry clip for a matching arrival effect. All clips and sounds
+are optional.
 
-Any object type may also override its spawned body's material and/or color away from what its sprite
-asset would otherwise resolve to on its own (its `DefaultMaterial`, and `DefaultForegroundColor`/
-`DefaultBackgroundColor`/per-cell `_foregroundcolors.txt`/`_backgroundcolors.txt` respectively — see
-§2.3-§2.4). This lets one sprite asset be placed multiple times with different physical/visual
+Ordinary object placements may override their spawned body's material and/or color away from what
+its sprite asset would otherwise resolve to on its own (its `DefaultMaterial`, and
+`DefaultForegroundColor`/`DefaultBackgroundColor`/per-cell color layers — see §2.3-§2.4). The
+player accepts material overrides but not placement foreground/background color overrides.
+Lighting areas and named player entries are not ordinary sprite placements. These overrides let
+one sprite asset be placed multiple times with different physical/visual
 identities, without authoring a separate near-duplicate asset per variant:
 
 ```ini
@@ -1856,13 +1376,13 @@ ForegroundColor = Y
   `Material`/`Restitution`/`Density` (e.g. an icy patch of an otherwise-ordinary metal platform,
   without needing a dedicated near-duplicate material just for that one type).
 - **`Restitution`** — likewise overrides the resolved material's bounciness outright, independent of
-  `Material`/`Friction`/`Density` (see the `DynamicObject` example earlier in this section).
+  `Material`/`Friction`/`Density`.
 - **`Density`** — likewise overrides the resolved material's density outright, independent of
   `Material`/`Friction`/`Restitution` (e.g. a body whose effective density differs from its shared
   material's for just this one type, or changes per-instance/at runtime — think water that's been
   heated). Feeds into this body's mass (`Density * width * height` of its starting shape, a simple
-  2D-volume proxy that stays the same when the body changes pose — see docs/Decisions.md) the same
-  way the material's own density normally would. There is no separate `Mass` override key — a
+  2D-volume proxy that stays the same when the body changes pose) the same way the material's own
+  density normally would. There is no separate `Mass` override key — a
   creature whose real-world mass shouldn't just fall out of its footprint size (e.g. a small
   creature much lighter than a human despite a similar bounding box) should instead be given its own
   dedicated, appropriately-calibrated material (see `Global/MaterialLibrary.ini`) rather than an ad
@@ -1889,66 +1409,8 @@ Unlike `WorldBackdrop`, it does not paint over objects behind it. A per-cell `_b
 code still wins over it. `None` is not accepted for foreground colors or for the world's own
 `DefaultBackgroundColor`.
 
-Any non-`Player` object type may also set `Passable`, `Climbable`, and/or `Hangable` (each default
-`false`, except `Passable` which defaults to `true` for `Kind =
-StaticHazard`/`KinematicHazard`/`Collectable`/`Switch`/`FlowZone`) to control how it interacts with
-moving bodies, independent of its `Kind`:
-
-- **`Passable`** — if `true`, the object never blocks movement even though it is otherwise solid
-  terrain (e.g. a wall type used as a world design "secret passage"). These kinds default to `true`
-  because a hazard is meant to be walked into and a collectable is picked up on contact.
-- **`Climbable`** — if `true`, the player can climb straight up/down while overlapping this object,
-  holding on by grip: the object's material affects how well the hands hold (a very slippery one
-  makes the player slide). The player grabs on by holding Up or Down while touching it, and while
-  climbing without Left/Right held is gently pulled toward its horizontal centre. Usually paired
-  with `Passable = true` so the object doesn't also block horizontal movement. Use it on upright
-  objects (a vertical ladder, vertical pipe or hanging rope).
-- **`ClimbStyle`** (optional, only with `Climbable = true`) - which pose the player shows while
-  climbing this object: `Climb` (default, ladder-style) or `Shimmy` (pole-style, for pipes, ropes
-  and vines). Purely visual; climbing behaves identically. The style of the object grabbed first is
-  kept for the whole climb. A sprite without a `Shimmy` pose shows `Climb` instead. An unknown
-  value, or `ClimbStyle` without `Climbable`, is a load error.
-- **`Hangable`** — if `true`, the player can hang from and move laterally along this object, held by
-  grip in the same way as `Climbable`. The player grabs on by holding Up while touching it with
-  their hands at its level (rising up to it or falling past it); without Up they pass through.
-  Usually paired with `Passable = true` for the same reason as `Climbable`. Use it on lying-flat
-  objects (a horizontal pipe, ladder or stretched rope).
-- **`ConveyorDirection`** / **`ConveyorSpeed`** — give the object a moving surface while the object
-  itself stays in place, like a conveyor or a rope (horizontal or vertical). `ConveyorDirection` is
-  `Left`, `Right`, `Up` or `Down`; `ConveyorSpeed` is in cells/second (default `3`). Setting either
-  key makes the surface move: a speed without a direction takes the direction from the clip name
-  ending in `_left`, `_right`, `_up` or `_down`. Anything holding on, or standing, crawling or
-  resting on top, is carried along at that speed (a walking player can walk with or against it, in
-  which case both movements add up). When the surface carries the player past the end of the object,
-  the player simply lets go and falls - place a floor or ledge there if they should land somewhere.
-  Only objects that stay in place or follow a fixed path (`StaticObject`, `StaticHazard`,
-  `KinematicObject`, `KinematicHazard`, and the like) can have a moving surface; setting either key
-  on a `DynamicObject` or `DynamicHazard` is a load error.
-
-```ini
-[Ladder]
-Asset = Ladder
-Clip = vertical
-Kind = StaticObject
-Passable = true
-Climbable = true
-
-[HangingPipe]
-Asset = Pipe
-Clip = horizontal
-Kind = StaticObject
-Passable = true
-Hangable = true
-
-[VerticalConveyor]
-Asset = Conveyor
-Clip = vertical_up
-Kind = StaticObject
-Passable = true
-Climbable = true
-ConveyorDirection = Up
-ConveyorSpeed = 3
-```
+For passability, climbing, hanging and moving-surface settings, see
+[interaction flags and conveyors](GameObjectOptions.md#14-interaction-flags-all-kinds-except-player).
 
 
 ### 3.5 Lighting areas
@@ -1998,29 +1460,8 @@ ring and messages. The lighting canvas exists only in memory; there is no world 
 
 ### 3.6 Decorations and draw order
 
-A `BackgroundDecoration` or `ForegroundDecoration` placement is purely visual artwork: scenery such
-as a distant building, an ornament, a hanging plant or a pillar in front of the scene. It is drawn,
-animated, darkened and lit like any other object and can give off light from its asset's light mask,
-but it never blocks, carries, hurts, switches or is picked up, and costs nothing in physics.
-
-```ini
-[DistantTower]
-Asset = Tower
-Clip = ruined
-Kind = BackgroundDecoration
-
-[HangingVines]
-Asset = Vines
-Kind = ForegroundDecoration
-Span = 6
-```
-
-A decoration accepts only these keys: `Kind`, `Asset`, `Clip`, `Span`, the component keys
-`StartAsset`/`StartClip`/`EndAsset`/`EndClip`, the materials-only keys
-`Material`/`Width`/`Height`/`Character`, `ForegroundColor`, `BackgroundColor`, `DimLight` and
-`LightColor`. Any other key (for example `Passable`, `Climbable`, `Link` or an effect clip) is a
-load error. Use a `StaticObject` (with `Passable = true` when it should not block) for scenery that
-needs to switch, be climbed or take part in physics.
+Decorations are visual-only placements drawn behind or in front of the other objects. For their
+settings and examples, see [decoration options](GameObjectOptions.md#12-backgrounddecoration-and-foregrounddecoration).
 
 Every object is drawn in an order decided by its `Kind`, from back to front:
 
@@ -2038,9 +1479,10 @@ Every object is drawn in an order decided by its `Kind`, from back to front:
 10. `ForegroundDecoration`;
 11. the world foreground layer.
 
-Within the same step, a later placement in the grid (further down, or further right on the same row)
-is drawn over an earlier one. An object keeps its place in this order when it changes how it moves,
-such as a dropped item or a defeated hazard.
+Within the same rank, bodies draw in their current list order. Initially, later grid placements draw
+in front of earlier ones; runtime additions or a removed and dropped item can change that ordering.
+Changing motion does not change an object's rank, so a dropped item or defeated hazard stays in the
+same rank as before.
 
 ## 4. Global files
 
@@ -2048,9 +1490,9 @@ such as a dropped item or a defeated hazard.
 
 Defines the shared color palette referenced by every `_foregroundcolors.txt`/
 `_backgroundcolors.txt` file across all sprites and worlds, and by every
-`DefaultForegroundColor`/`DefaultBackgroundColor`/`ForegroundColor`/ `BackgroundColor` key elsewhere
-in the format. One `[Colors]` section, each key a single-character code (`0`-`9` plus `A`-`Z`, 36
-possible codes) mapping to a `#RRGGBB` hex value, e.g.:
+`DefaultForegroundColor`/`DefaultBackgroundColor`/`ForegroundColor`/`BackgroundColor` key elsewhere
+in the format. Its `[Colors]` section maps single-character codes to colors. The shipped palette
+uses the 36 codes `0`-`9` and `A`-`Z`; keep the same case when using or overriding a code. For example:
 
 ```ini
 [Colors]
@@ -2060,11 +1502,9 @@ L = #992200 ; Fiery Crimson / Magma Base
 ```
 
 A world's own `ColorPalette.ini` (if present) is merged over this file per the Global/World fallback
-rule in §1.1. **If a world-local `ColorPalette.ini` redefines what an existing code means, it should
-be paired with a world-local `MaterialLibrary.ini`** for any material whose `ForegroundColor`/
-`BackgroundColor` (see §4.3) depends on that code — otherwise that material's default color silently
-resolves against the unrelated global meaning of that same code rather than the world's own
-repurposed one.
+rule in §1.1. Redefining a code changes its appearance throughout that world, including in material
+colors that use the code. Review those materials and provide local material overrides if they need
+to keep different colors.
 
 ### 4.2 `Global/InterfaceColors.ini`
 
@@ -2094,13 +1534,13 @@ GreenLight = #9dff9d
   `WorldBackdrop`. The world's `InterfaceBackdrop` controls translucent black panels behind in-world
   interface items (§3).
 - `[Green]`, `[Amber]`, `[Red]`, `[Blue]`, `[White]` - each holds `<Name>Dark`, `<Name>Normal` and
-  `<Name>Light`. Green always colors the World Complete box, Amber the exit confirmation box and Red
-  the Game Over box.
+  `<Name>Light`. Green colors the World Complete box, Amber the exit confirmation box, Red the Game
+  Over box and Blue the Time's Up box.
 
-Each message box (World Complete, Game Over, exit confirmation) opens with a shrinking ripple drawn
-in its light tint at the front and its dark tint trailing, then the box keeps glowing through its
-dark, normal and light tints while the message stays in its normal tint. The optional interface
-backdrop appears only behind the final box, not the ripple.
+Each message box opens with a shrinking ripple drawn in its light tint at the front and its dark
+tint trailing, then the box keeps glowing through its dark, normal and light tints while the message
+stays in its normal tint. The optional interface backdrop appears only behind the final box, not the
+ripple.
 
 ### 4.3 `Global/MaterialLibrary.ini`
 
@@ -2109,46 +1549,23 @@ placement's `Material` key. A material name that is not defined here (globally o
 `MaterialLibrary.ini`) is a world load error naming the offending placement, so typos are caught
 immediately.
 
-The file is grouped into things you move through (e.g. air, water), building materials used without
-a sprite, materials for specific objects, and living things. Each creature gets its own material, so
-it weighs the same wherever it is placed. Materials only ever used underneath a sprite need no
-`Character`, and need a color only where that sprite leaves cells uncolored.
+The shared library includes media such as air and water, building materials and materials for
+objects and creatures. A sprite using literal artwork needs no material `Character`; a sprite with
+`MaterialChar` does. Material colors provide fallbacks where artwork and placement colors do not.
+A placement can choose a different material or override individual physical properties. For example,
+these are two illustrative definitions, not the shipped material settings:
 
 ```ini
-[Glass]
+[FirmMaterial]
 Density = 2.5
 Friction = 0.4
 Restitution = 0.5
 Hardness = 9
 ForegroundColor = J
 BackgroundColor = I
-Character = ░
+Character = #
 
-[Rubber]
-Density = 1.1
-Friction = 0.9
-Restitution = 0.85
-Hardness = 1
-ForegroundColor = 2
-Character = ▓
-
-[Steel]
-Density = 7.8
-Friction = 0.3
-Restitution = 0.6
-Hardness = 10
-ForegroundColor = U
-BackgroundColor = S
-Character = ▒
-
-[Air]
-Density = 0.0012
-Friction = 0.0
-Restitution = 0.0
-ForegroundColor = J
-Character = ' '
-
-[Water]
+[ExampleMedium]
 Density = 1.0
 Friction = 0.05
 Restitution = 0.0
@@ -2158,24 +1575,28 @@ BackgroundColor = H
 Character = ~
 ```
 
+If a material section omits density, friction, restitution or viscosity, the omitted value defaults
+to zero. A sprite with no material name uses an inert default material; a named but undefined
+material instead causes a load error.
+
 Fields:
 - **Density** — relative mass per world-cell "volume"; drives mass and buoyancy.
 - **Friction** — grip coefficient; `0` = frictionless, `1` = very grippy (values above `1` are
   allowed for extra-grippy surfaces). Two touching materials use the square root of their two values
   multiplied together.
-- **Restitution** — bounciness; `0` = no bounce, `1` = perfectly elastic. Describes how much energy
-  this material gives back when it is the one squashed on impact; very gentle impacts never bounce.
-  Values above `1` can add energy to a bounce, depending on both materials.
+- **Restitution** — bounciness; `0` = no bounce, `1` = perfectly elastic. The combined restitution
+  determines the relative separating speed as a fraction of the approach speed along the contact
+  normal; very gentle impacts never bounce. Values above `1` can add energy to a bounce, depending
+  on both materials.
 - **Hardness** (optional, defaults to `1`) — impact stiffness on a smooth `1` = medium (rubber, a
   creature's body), `10` = very hard (stone, steel). When two materials collide, the softer one's
   Restitution counts more (each side weighted by `1 / Hardness`), so a rubber ball bounces well on
   concrete and a little less on wood. A placement may override it with its own `Hardness` key.
-- **Viscosity** (optional, defaults to `0`) — quadratic-drag coefficient applied continuously to any
-  body immersed in this material as its ambient medium (see §3's `IMediumAffected` discussion in
-  docs/Structure.md and docs/Decisions.md); `0` = no resistance, higher values resist motion more
-  strongly, and much more strongly the faster a body moves through it (force scales with velocity
-  squared, the physically accurate model for fluid drag at ordinary speeds). The resulting force is
-  also scaled by the immersed body's own frontal area (its `Size.Y` for horizontal drag, `Size.X`
+- **Viscosity** (optional, defaults to `0`) — quadratic-drag coefficient applied continuously to
+  eligible bodies immersed in this material as their ambient medium; `0` = no resistance, higher
+  values resist motion more strongly, and much more strongly the faster a body moves through it. This
+  simplified model scales force with velocity squared. The resulting force is also scaled by the
+  immersed body's own frontal area (its `Size.Y` for horizontal drag, `Size.X`
   for vertical drag - the 2D analog of cross-sectional area), so a bigger body of a given
   `Viscosity` medium feels proportionally more drag than a smaller one, not just more buoyancy from
   its larger volume. Distinct from `Friction`, which only acts while in solid contact.
@@ -2196,10 +1617,10 @@ Fields:
 
 ### 4.4 `Global/Settings.ini`
 
-Game-wide defaults that apply unless overridden by a more specific `settings.ini`: `[Layout]
-EmptyChar` (default empty-cell marker for every grid file) and `[Physics] Gravity` (default gravity,
-in cells per second squared, for any world that sets none). The `[Sound]` section is described in
-§4.5.
+This file configures rendering, input, gear and other game-wide settings. `[Physics] Gravity` gives
+the default gravity in cells per second squared for a world that sets none. World and sprite loaders
+read `EmptyChar` from their own settings and default to a space when it is absent; the `[Layout]`
+entry in this global file is not used as their fallback. The `[Sound]` section is described in §4.5.
 
 The `[Render]` section configures game (see `game-interop.js`'s `initialize`):
 
@@ -2218,14 +1639,11 @@ FontHeightPixels = 32
   lacks is silently drawn from a fallback font instead (different weight and proportions, and it
   varies per machine), so sprites and worlds should only use glyphs the bundled font actually
   contains.
-- **`FontWidthPixels`/`FontHeightPixels`** — mandatory; the final on-screen cell size (in pixels)
-  used to render one character, normally an integer multiple of the font's own documented native
-  size (e.g. the bundled font is natively 8x16, so 16/32 here gives a 2x zoomed-in look) — a
-  deliberately non-uniform pair can squeeze/stretch the font in one direction if ever desired. There
-  is no separate scale key: a browser's text-measuring API cannot reliably report a true bitmap
-  font's real native pixel size (a browser may only rasterize/measure such a font precisely at
-  specific sizes), so rather than an unreliable auto-detect plus a scale multiplier, the final size
-  is supplied directly. `GameLoop.StartAsync` throws if either key is missing.
+- **`FontWidthPixels`/`FontHeightPixels`** — mandatory; the final on-screen cell size in pixels.
+  The height also sets the Canvas font size; the width sets the cell and glyph-cache width, not an
+  independent horizontal font scale. A cell narrower than the rendered glyph can clip it; a wider
+  one leaves extra space. The bundled font is natively 8x16, so 16/32 gives a 2x look. There is no
+  separate scale key or automatic measurement. `GameLoop.StartAsync` throws if either key is missing.
 - **`ViewportColumns`/`ViewportRows`** — the size of the viewport, in whole character columns/rows.
   The canvas element's actual pixel size is always `columns * cellWidthPixels` by `rows *
   cellHeightPixels` — never a fixed pixel constant — so it adapts automatically to whichever font
@@ -2256,12 +1674,13 @@ DuskStart = 18
 NightStart = 20
 ```
 
-- Each is a whole hour from `0` to `23` (defaults as shown), on the player's own clock, and they
-  must be in this ascending order. Night lasts past midnight until dawn. A world with only day and
-  night versions switches to day halfway through dawn and to night halfway through dusk (rounded
-  down to the whole hour; `7` and `19` with the defaults). The version is chosen when a world starts
-  and stays for the rest of that visit. Any other key, or an invalid hour, stops a world with a
-  parallax strip from loading.
+- Each is a whole hour from `0` to `23`, on the player's own clock. Omitted keys use the defaults
+  shown; the resulting hours must be in strictly ascending order. Night lasts past midnight until
+  dawn. With only day and night versions, the switch to day is halfway through dawn and the switch
+  to night halfway through dusk, rounded down to the whole hour (`7` and `19` with the defaults).
+  The version is chosen when the main world loads and remains selected for that run, including
+  after returning from a sub-world, unless the player cycles variants with the temporary `P` preview
+  shortcut. Any other key, or an invalid hour, stops a world with a parallax strip from loading.
 
 The required `[KeyBindingsPresets]` section lists control presets in selection order; the first is
 the default. Each identifier names a `[KeyBindings.<identifier>]` section, while its value is the
@@ -2293,9 +1712,10 @@ physical key identifiers, not characters typed; for example, `KeyA` refers to a 
 a keyboard layout that labels it differently. Common letter, digit, arrow, function, modifier, punctuation, navigation and numpad
 codes are supported. Browser and operating-system shortcuts may intercept some keys.
 
-WASD and the arrows always move, Space always jumps, and Tab always opens the gear ring, in addition
-to the selected preset's bindings. Action1 operates switches and key gates, uses healing gear,
-toggles portable lights, throws selected gear, and activates held thrust equipment. Action2 drops a
+WASD and the arrows always move, Space always jumps, and Tab is always a gear-ring key, in addition
+to the selected preset's bindings. The ring is available only with a visible HUD, a player and at
+least one gear slot. Action1 operates switches and key gates, uses healing gear, toggles portable
+lights, throws selected gear, and activates held thrust equipment. Action2 drops a
 selected resource item, whether refillable or not. Each effective key must belong to only one
 gameplay function; Escape is reserved for cancel/exit. Q is available for a preset to use. Enter
 always confirms menus, even if a preset assigns it to a movement direction or the gear wheel; use
@@ -2304,8 +1724,9 @@ world selection regardless of their preset bindings, but retain those bindings d
 in other menus. While the gear ring is open, number-row and numpad keys select slots directly and
 take priority over simultaneous movement keys; avoid
 assigning them to gear-wheel navigation if both functions are needed there. F and O remain
-development shortcuts and are not reserved; assigning either will also toggle its debug overlay.
-Invalid presets fail loading with an error identifying the setting.
+unreserved development shortcuts; assigning either will also toggle its debug overlay. P is likewise
+unreserved and cycles the loaded parallax variants during play. Invalid presets fail loading with an
+error identifying the setting.
 
 The `[Gear]` section lists the kinds of gear the player can carry, one per line as `Name =
 SpriteAsset`. The value names the sprite asset, including any group folder, just like an `Asset` key
@@ -2327,16 +1748,10 @@ For these monochrome icon clips, foreground and background color layers may cont
 sprite's `EmptyChar` or `^`. `^` means the default interface foreground color (the active interface
 color's normal tint) in either layer; an empty foreground cell uses the interface background color,
 while an empty background cell leaves the gear box or ring backdrop unchanged. Commenting a line out
-switches that gear off everywhere. A `ThrowableObject` names its gear with its `Gear` key and can
-only be picked up when that gear is listed here; keys use the gear named `Key`, while each container
-names its slot with `Gear`. Action1 throws selected gear, unlocks a matching gate when `Key` is
-selected, uses selected healing gear when the player is hurt, toggles an equipped light on a fresh
-press, or activates equipped thrust while held. Action2 drops a selected resource item, refillable
-or not. Holding `Tab` opens the gear ring with every listed gear in the order listed here;
-Left/Right moves the highlight, or press `1`-`9` for slots 1-9 (on the number row or numpad).
-Numbers without a corresponding slot do nothing; additional slots remain reachable with Left/Right.
-Releasing `Tab` confirms the highlighted slot; Escape cancels. The first slot is selected at the
-start of a game.
+removes that slot. A `ThrowableObject` and a container each name their slot with `Gear`; keys use
+`Key`. Items cannot be picked up into a slot that is not listed. The first slot is selected at the
+start of a game. For using and dropping gear, see the [player guide](PlayerGuide.md#gear-and-pickups)
+and [resource gear options](GameObjectOptions.md#108-resource-gear-and-supplies).
 
 ```ini
 [Gear]
@@ -2355,15 +1770,18 @@ DrawInFront = Climb, Shimmy
 PlayerArtwork = airpack
 ```
 
-`AllowedMovement` is a comma-separated allow-list of `Walk`, `Crawl`, `Jump`, `Climb`, `Hang`,
-`Clamber` and `Swim`. Jump permits initiating ground, grip and wall jumps; falling remains possible
-even without it. Selecting a populated item in an incompatible movement is refused with a sound; an
-empty selection imposes no restrictions. If an item is picked up while its empty slot is selected in
+`AllowedMovement` is required in a nonempty `[Equipment]` section. It is a comma-separated
+allow-list of `Walk`, `Crawl`, `Jump`, `Climb`, `Hang`, `Clamber` and `Swim`; it must name at least
+one movement, and every name must be recognized. Jump permits initiating ground, grip and wall jumps;
+falling remains possible even without it. Selecting a populated item in an incompatible movement is
+refused with a sound; an empty selection imposes no restrictions. If an item is picked up while its
+empty slot is selected in
 an incompatible movement, it becomes equipped once the player returns to a compatible one. Optional
-`PlayerArtwork` selects a lowercase artwork family (letters, digits or underscores). Its player-art
-folder uses the equipment sprite's final asset-name segment, preserving casing: for example,
-`Equipment/AirPack` with `PlayerArtwork = airpack` uses the playable-character asset's `AirPack`
-folder. Files use the character asset's stem and the clip pattern `{family}_{movement}_{facing}`:
+`PlayerArtwork` selects an artwork family using letters, digits or underscores. The family name is
+normalized to lowercase for clip names. Its player-art folder uses the equipment sprite's final
+asset-name segment, preserving casing: for example, `Equipment/AirPack` with `PlayerArtwork = airpack`
+uses the playable-character asset's `AirPack` folder. Files use the character asset's stem and the
+clip pattern `{family}_{movement}_{facing}`:
 `Hero/AirPack/Hero_airpack_jump_left_characters.txt`. Shimmy uses `{family}_climb_shimmy_{facing}`.
 No player pose aliases or normal folder mappings are needed. An explicit player `[ClipFolders]` rule
 can override this folder. Conflicting equipment folder names for the same family are a load error.
@@ -2445,9 +1863,10 @@ Facing variants are discovered for requested world clips, `WorldOnClip` and `Emp
 clip families remain separate and required as described above.
 
 **Padding affects drop alignment.** A dropped item's full world artwork rectangle is centered
-horizontally on the player, including blank columns. Use compact world artwork so the visible item
-is centered too. For example, a one-column glyph followed by two blank columns will appear left of
-center when dropped. Keep the padding needed to align held gear with the player's hands in the
+horizontally on the player, including blank columns, and aligned near the player's feet. The position
+is clamped to world bounds. Use compact world artwork so the visible item is centered too. For
+example, a one-column glyph followed by two blank columns will appear left of center when dropped.
+Keep the padding needed to align held gear with the player's hands in the
 carried clips. Keep blank rows or columns in world artwork only when intentional, such as a blank
 flame row above an unlit handle. Light masks have independent dimensions and offsets: when moving a
 glyph within its artwork, realign its mask; removing unused trailing columns alone does not move the
@@ -2465,7 +1884,7 @@ choosing a lit artwork clip alone does not switch the capability on. Invalid val
 unsupported placements are load errors.
 
 Items can define a per-item resource independently of equipment. Each pickup starts with its own
-full capacity, which travels with that item between worlds:
+full capacity, which travels with the item between areas of the same world during a run:
 
 ```ini
 [Resource]
@@ -2473,10 +1892,6 @@ Capacity = 100
 Display = Percent
 ResourceType = Fuel
 EmptyClip = empty
-
-[Capability.Thrust]
-Acceleration = 50
-ConsumptionPerSecond = 5
 ```
 
 `Capacity` is a positive finite number in units appropriate to the item. `Display` controls the
@@ -2484,9 +1899,9 @@ selected item's gear-box label: `Count` (the default) shows the number of items,
 remaining percentage of this item, and `Amount` shows its remaining resource to two decimal places.
 The gear ring shows the item count, followed by the same percentage or amount in parentheses when an
 item is held. `Count` shows no additional resource value; an empty slot shows `x0`. `ResourceType`
-identifies a refillable resource such as Fuel or Ammo and matches a supply's `ResourceType`; omit it
-for a non-refillable item, automatically dropped when depleted by use. For example, a non-refillable
-item can use:
+identifies a refillable resource such as Fuel or Ammo and matches a supply's `ResourceType`; it
+requires `EmptyClip`. Omit it for a non-refillable item, automatically dropped when depleted by use.
+For example, a non-refillable item can use:
 
 ```ini
 [Resource]
@@ -2534,9 +1949,10 @@ This requires `[Resource]` with `EmptyClip` and `[Equipment]` with `ActiveClip`.
 required and loaded automatically; `ConsumptionPerSecond` must be positive and finite. Put
 `_light.txt` masks on the lit world clip and active carried direction variants. The placement's
 `Clip` provides the unlit world artwork; it and the empty/carried-off clips should have no mask. The
-usual facing padding and sprite-wide `[Light] OffsetX/Y` apply. A container starts off and full;
-capacity divided by consumption gives seconds of light. Action1 toggles it once per press, after
-switch/gate interactions; holding or releasing the key has no effect. Optional `UseSound` plays on
+usual facing padding and sprite-wide `[Light] OffsetX/Y` apply. A container starts full and its
+light starts off unless its placement sets `InitialState = On`; capacity divided by consumption
+gives seconds of light. Action1 toggles it once per press, after switch/gate interactions; holding
+or releasing the key has no effect. Optional `UseSound` plays on
 either successful toggle. Dropping preserves its lit state, resource and ongoing consumption.
 Selecting different gear, picking it up into an unselected slot, or depletion extinguishes it.
 Reselection and refill do not relight it. Only lit items in the active world's simulation consume
@@ -2558,11 +1974,15 @@ header, with these keys:
 - **`Duration`** — length in seconds.
 - **`Volume`** — 0 (silent) to 1 (full). Keep frequently repeated sounds very low.
 - **`Attack`** (optional) — fade-in time in seconds.
-- **`Vibrato`** (optional) — wobble in Hz, for a warbly arcade feel (or a watery texture on
+- **`Vibrato`** (optional) — wobble rate in Hz, for a warbly arcade feel (or a watery texture on
   `Noise`).
 
-A sound that isn't defined is simply silent - there is no fallback, so a world can be made
-completely silent.
+Omitted or unreadable numeric values default to zero, except `EndFreq`, which defaults to
+`StartFreq`. A sound with `Duration` or `Volume` at zero or below is silent; an omitted or
+unrecognized `Wave` uses a square wave. An undefined sound is silent too: there is no hard-coded
+fallback. A world inherits global definitions, so omitting a sound from its local library does not
+silence an existing global sound. To silence an inherited sound in that world, override its
+definition with `Volume = 0`.
 
 Sounds are referenced by name from event-specific placement keys in `_objects.ini` (see "Sound keys
 on object placements" in §3.4), and a sprite's `[Sounds]` section in its settings file, which maps a
@@ -2591,15 +2011,3 @@ Order = FirstWorld, SecondWorld, TestWorld
   it hides the world from selection without deleting its files.
 - The list is the complete source of visible worlds. A nested folder that is not listed remains
   reachable only through an explicitly supported launch path, such as an Easter egg code.
-
-## 5. Design rationale summary
-
-- **Everything is a grid of parallel text-file layers**
-  (characters/foregroundcolors/backgroundcolors) plus one `.ini` for metadata — sprites, world
-  backgrounds, and object placement all follow this consistent authoring shape.
-- **Object placement never overwrites visual art.** The placement grid is a separate file from the
-  background grid, avoiding the classic "special character eats a cell that could otherwise hold
-  background art" problem.
-- **Optional layers fall back to `settings.ini` defaults.** Omitting an optional color layer file
-  simply falls back to the default value from `settings.ini`; a material can be selected per
-  placement, initial clip, or asset.

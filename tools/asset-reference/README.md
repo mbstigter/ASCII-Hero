@@ -60,8 +60,9 @@ reference-page generators still use only Python's standard library.
   hazardous.
 - The sprite reference is global-only. It uses clip material defaults before asset defaults, but
   does not show world palette overrides or placement-specific colors. Authored `_light.txt` masks
-  (including Torch, WallLamp, Flashlight on and the four LightBar `on_` facings) brighten an isolated canvas backdrop using white
-  screen compositing at half mask strength; artwork is drawn afterward so glow never washes out its
+  (including Invincibility, Torch, WallLamp, Flashlight on and the four LightBar `on_` facings)
+  brighten an isolated canvas backdrop using white screen compositing at half mask strength;
+  artwork is drawn afterward so glow never washes out its
   colors. This illustrates intensity, not world darkness removal, moving-cell coverage, occlusion or
   placement light tint/dimming. Masks and artwork share the authored frame index and timing; static
   lamp artwork stays static even while its authored mask changes. Off/empty states have no light.

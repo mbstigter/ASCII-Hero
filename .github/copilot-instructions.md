@@ -2,7 +2,7 @@
 
 ## Project Guidelines
 
-AsciiHero is a browser-based retro ASCII platform game built with C# and .NET 10.
+ASCII Hero is a browser-based retro ASCII platform game built with C# and .NET 10.
 
 ### Working Principles
 
@@ -38,8 +38,7 @@ Check [docs/Architecture.md](../ASCII%20Hero/docs/Architecture.md) and
 
 ### Before Changing Game Design
 
-Check [docs/Design.md](../ASCII%20Hero/docs/Design.md) and
-[docs/Decisions.md](../ASCII%20Hero/docs/Decisions.md).
+Check the [README](../README.md) and [docs/Decisions.md](../ASCII%20Hero/docs/Decisions.md).
 
 ### Before Changing Asset File Formats
 
@@ -55,7 +54,7 @@ as docs/Decisions.md, not as a separate follow-up task.
 
 ### Local Development and Debugging
 
-- For local dev/debug launches of AsciiHero, launch the browser in app mode (msedge.exe --app=<url>,
+- For local dev/debug launches of ASCII Hero, launch the browser in app mode (msedge.exe --app=<url>,
   chromeless window) via launchSettings.json rather than a normal browser tab, so the canvas has
   focus immediately without an address bar competing for it.
 
@@ -86,7 +85,7 @@ the same change; when refactoring, tests must pass unchanged.
 
 - Understand the basics of automated testing: it involves writing code to verify that your
   application behaves as expected.
-- Set up MSTest for AsciiHero by adding the MSTest NuGet package to your project.
+- Set up MSTest for ASCII Hero by adding the MSTest NuGet package to your project.
 - Create a test project in your solution to organize your tests separately from your main
   application code.
 - Write test methods using the `[TestMethod]` attribute to define what should be tested.

@@ -77,6 +77,12 @@ public class Player2D : Body2D, IPhysicsBody, IGravityAffected, IMediumAffected,
     /// </summary>
     public string? HealedEffectClipName { get; set; }
 
+    /// <summary>Optional effect clip played when the player earns an extra life.</summary>
+    public string? ExtraLifeEffectClipName { get; set; }
+
+    /// <summary>Optional sound played when the player earns an extra life.</summary>
+    public string? ExtraLifeSoundName { get; set; }
+
     /// <summary>
     /// Optional clip name to play as a cosmetic effect when the player steps into a <see cref="Portal2D"/>,
     /// before the move to the target world. Null (the default) means no effect and no delay.

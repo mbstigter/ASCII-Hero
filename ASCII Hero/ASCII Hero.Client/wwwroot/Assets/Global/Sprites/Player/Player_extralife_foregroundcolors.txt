@@ -1,0 +1,8 @@
+ N  NN
+NNN  N
+//end
+ M  MM
+MMM  M
+//end
+ L  LL
+LLL  L

@@ -339,6 +339,11 @@ public static class InteractionHandler
                     {
                         ringPlayer.Rings = 0;
                         ringPlayer.Lives++;
+                        world.PlaySound(ringPlayer.ExtraLifeSoundName);
+                        if (ringPlayer.ExtraLifeEffectClipName is { } extraLifeEffectClipName)
+                        {
+                            SpawnEffect(ringPlayer, extraLifeEffectClipName, world, extraLifeReward: true);
+                        }
                     }
                 }
                 break;
@@ -503,7 +508,7 @@ public static class InteractionHandler
     /// clip's offset, applying its tint); so does any effect spawned with <paramref name="follow"/>
     /// (a hazard's hurt effect); every other effect stays where it was spawned.
     /// </summary>
-    private static void SpawnEffect(Body2D body, string clipName, World2D world, bool persists = false, bool follow = false)
+    private static void SpawnEffect(Body2D body, string clipName, World2D world, bool persists = false, bool follow = false, bool extraLifeReward = false)
     {
         if (persists)
         {
@@ -514,7 +519,7 @@ public static class InteractionHandler
             return;
         }
 
-        var effect = new EffectInstance2D();
+        var effect = new EffectInstance2D { IsExtraLifeReward = extraLifeReward };
         effect.Spawn(body.Sprite, clipName, body.Position, followTarget: follow ? body : body as Player2D);
         world.Objects.Add(effect);
     }

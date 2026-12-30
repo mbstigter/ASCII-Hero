@@ -1,17 +1,22 @@
 # ASCII Hero — Game object options
 
-Overview of every object `Kind` that can be placed through a world's `{World}_objects.ini`, with its
-variants and all keys each one accepts. For the full file-format rules see
-[AssetFormat.md](AssetFormat.md).
+Looking for a platform, a moving hazard, or a switch? This reference describes the available object
+kinds and the settings you can use when placing them in a world. For the file formats themselves,
+see the [asset format reference](AssetFormat.md).
 
 Conventions used below:
 
 - `Key = value` shows the default after the `;` when one exists. `(required)` means loading fails
   without it.
-- `(optional)` means the key has no default; omitting it turns the feature off.
-- Bool values are `true`/`false`. Numbers are in world cells (speeds in cells/second).
+- `(optional)` means the key can be omitted; the surrounding description explains what happens.
+- Bool values are `true`/`false`. Distances are in world cells and speeds are in cells per second,
+  unless otherwise stated. Some invalid optional values fall back to their defaults rather than
+  causing a load error, so check your spelling even when the world loads.
 - Directions are `Left`, `Right`, `Up` or `Down` (Y grows downward).
-- Each section is mapped from a placement code in `[ObjectCodes]`.
+- Each section is mapped from a placement code in `[ObjectCodes]`. Write `Kind` values with the
+  exact casing shown here, for example `StaticObject`.
+- Examples illustrate individual options, not complete worlds. Some asset, sound and link names are
+  placeholders: define them or replace them with names available in your world.
 
 ```ini
 [ObjectCodes]
@@ -42,9 +47,10 @@ For `StaticObject`, `DynamicObject`, `KinematicObject`, `BackgroundDecoration` a
 `ForegroundDecoration`, optional `StartAsset` / `StartClip` and `EndAsset` / `EndClip` assemble
 fixed ends around the `Asset` / `Clip` repeatable middle. The total `Span` includes the ends.
 Component constraints and single-sprite fixed ends are described in
-[AssetFormat.md](AssetFormat.md#25-tileable-assets).
+[Asset format reference](AssetFormat.md#25-tileable-assets).
 
-Materials-only: a solid block with no sprite files.
+Materials-only: a uniformly filled rectangle with no sprite files. Its kind and interaction flags
+determine whether it is solid or passable.
 
 ```ini
 [Example]
@@ -55,7 +61,11 @@ Height = 2                   ; (required) whole cells, 1 or more
 Character = #                ; (optional) overrides the material's glyph; required if material has none
 ```
 
-### 1.2 Appearance overrides (all Kinds)
+### 1.2 Appearance overrides
+
+These apply to ordinary sprite placements and decorations, except where noted below. Player
+placements support `DimLight` and `LightColor`, but not the foreground, background or
+`LightPassable` overrides shown here. Arrival spots have no visible sprite.
 
 ```ini
 ForegroundColor = G          ; (optional) palette color code
@@ -66,11 +76,12 @@ LightPassable = true         ; (optional) true lets light through a solid object
 ```
 
 `DimLight` must be finite and between 0 and 100. `LightColor` must be a defined single-character
-code (`0`-`9` or `A`-`Z`) in the merged palette with a `#RGB` or `#RRGGBB` value. Both follow all
-clips/frames and carried gear, without changing artwork or shared assets. Neither affects generated
-gate beams (use `LightStrength`) or lighting areas, and neither is accepted on player arrival spots.
-`LightPassable` must be `true` or `false`; by default only solid, immovable objects block light.
-Decorations reject it.
+code (`0`-`9` or `A`-`Z`) in the merged palette with a `#RGB` or `#RRGGBB` value. Both apply to the
+placement's sprite light across its clips and frames, without changing artwork or shared assets. A
+gear item's settings stay with that item when carried; the player's settings do not override them.
+Neither affects generated gate beams (use `LightStrength`) or lighting areas, and neither is accepted
+on player arrival spots. `LightPassable` must be `true` or `false`; by default only solid, immovable
+objects block light. Decorations reject it.
 
 ### 1.3 Material and physics overrides (all Kinds)
 
@@ -79,27 +90,52 @@ Material = Stone             ; (optional) replaces the asset's default material
 Density = 1.0                ; (optional) default: from the material
 Friction = 0.5               ; (optional) default: from the material
 Restitution = 0.2            ; (optional) default: from the material (bounciness)
-Hardness = 2                 ; (optional) must be above 0; default: from the material
+Hardness = 2                 ; (optional) positive value; otherwise uses the material's hardness
 ```
 
 ### 1.4 Interaction flags (all Kinds except Player)
 
 ```ini
-default: true for StaticHazard, KinematicHazard, TimedHazard, Collectable,
+Passable = true              ; allows bodies to pass through
 Climbable = false            ; default: false
 ClimbStyle = Climb           ; (optional) Climb or Shimmy; only valid with Climbable = true
 Hangable = false             ; default: false
-Medium = false               ; default: false (true = water-like volume that gives buoyancy/drag; needs a static, Passable = true object)
+Medium = false               ; default: false; marks a volume for buoyancy and drag
 ```
+
+`Passable` defaults to `true` for static, kinematic and timed hazards, collectables, switches,
+flow zones, and portals. It defaults to `false` for other applicable kinds; gates follow their
+open or closed state instead. Climbing and hanging contacts are detected only on static or kinematic
+bodies; setting these flags on a dynamic body does not make it grippable. A medium volume must be
+passable, immovable for collision purposes, and neither climbable nor hangable. Its material
+determines the medium's physical properties.
+
+A passable dynamic body still collides with solid terrain, but normally skips collisions with other
+moving bodies. Pickups are an exception: a collector can overlap them while other moving bodies can
+still push a dynamic pickup.
+
+A climbable is usually passable so it does not also block horizontal movement. The player grips it
+with Up or Down; without sideways input, the player is gently pulled toward its horizontal center.
+A hangable is usually passable too; the player holds Up as their hands reach it. Grip depends on the
+materials of both player and surface. For `ClimbStyle`, use `Climb` for ladder-style artwork or
+`Shimmy` for pole-style artwork. The style chosen when the grip begins remains in use for that climb;
+if the player sprite has no Shimmy pose, it uses Climb. The style changes artwork, not physics.
+An unknown style, or a style without `Climbable = true`, is a load error.
 
 ### 1.5 Conveyor surface (StaticObject, Gate, Switch, Device, FlowZone, Portal, Collectable, StaticHazard, KinematicObject, KinematicHazard)
 
-Not allowed on free-moving bodies (DynamicObject, ThrowableObject, DynamicHazard).
+Not allowed on free-moving bodies (`DynamicObject`, `ThrowableObject`, `DynamicHazard`, or a
+collectable with `Motion = Dynamic`).
 
 ```ini
 ConveyorDirection = Left     ; (optional) Left/Right/Up/Down; if only ConveyorSpeed is set, taken from the clip-name suffix (_left, _right, _up, _down)
 ConveyorSpeed = 3            ; default: 3 (when a direction is given)
 ```
+
+A conveyor moves the surface relative to the object. Friction or grip can carry bodies that stand
+on or hold it, while the player can move with or against it. Being carried past the end of a
+gripping surface releases the grip rather than placing the player on a ledge. Provide a safe
+landing where appropriate.
 
 ### 1.6 Camera
 
@@ -118,6 +154,7 @@ CheckpointReachedEffectClip = ...    ; (optional) Player only
 WorldEndReachedEffectClip = ...      ; (optional) Player only
 DiedEffectClip = ...                 ; (optional) Player only
 HealedEffectClip = ...               ; (optional) Player only
+ExtraLifeEffectClip = ...            ; (optional) Player only, when rings earn a life
 PortalEnteredEffectClip = ...        ; (optional) Player only
 PortalArrivedEffectClip = ...        ; (optional) Player only
 ```
@@ -128,10 +165,10 @@ PortalArrivedEffectClip = ...        ; (optional) Player only
 
 ### 2.1 The player
 
-One unnamed placement per world. `Kind = Player` activates standard movement pose/folder
+At most one unnamed player placement is allowed per world. `Kind = Player` activates standard movement pose/folder
 conventions; no normal `[Poses]` or `[ClipFolders]` declarations are needed in its sprite settings.
 Equipment's own `[Equipment] PlayerArtwork` selects optional player artwork without changing
-movement poses or sounds. See [AssetFormat.md](AssetFormat.md#26-poses-and-facing-poses) for
+movement poses or sounds. See [Asset format reference](AssetFormat.md#26-poses-and-facing-poses) for
 required art, optional Shimmy and explicit authored exceptions.
 
 ```ini
@@ -143,24 +180,35 @@ RecoverySeconds = 1.0        ; default: 1.0 (invulnerable time after being hurt)
 MotorForceMultiplier = 22    ; default: 22 (how strongly the player accelerates)
 WalkSpeed = 12               ; default: 12
 CrawlSpeed = 6               ; default: 6
+AllowedMovement = Walk, Jump, Climb ; optional movement allow-list
 FallDamage = 0.2             ; default: 0.2 (health lost on a hard landing)
 FallDamageImpactSpeed = 28.3 ; default: about 28.3 (landing speed that causes fall damage; equals a 10-cell fall at default gravity)
 StompDamage = 1.0            ; default: 1.0 (damage dealt by landing on a hazard)
 HurtSound = Name             ; (optional) played when the player survives damage
 KillSound = Name             ; (optional) played when the player loses a life
+ExtraLifeSound = Name        ; (optional) played when the player earns a life from rings
 PortalEnteredSound = Name    ; (optional)
 PortalArrivedSound = Name    ; (optional)
 CameraTarget = false         ; default: false
 ```
 
+`AllowedMovement` accepts `Walk`, `Crawl`, `Jump`, `Climb`, `Hang`, `Clamber`, and `Swim`.
+Omit it to allow all movements; carried equipment can restrict them further. The list must contain
+at least one movement, and every name must be recognized. Set `FallDamage = 0` or
+`FallDamageImpactSpeed = Infinity` to disable fall damage. Landing on a hazard is handled as a stomp
+or hazard hit instead.
+
 ### 2.2 Named entry point
 
-Arrival spot for portals; no player is created.
+Arrival spot for portals; no player is created. Even though the entry is invisible, its referenced
+sprite and clip are loaded using the player loading rules. The sprite therefore also needs the
+required player poses described in the [asset format reference](AssetFormat.md#26-poses-and-facing-poses).
 
 ```ini
 [EntryNorth]
 Kind = Player
 Asset = Player
+Clip = walk_idle
 Entry = North                ; (required for this variant) unique name within the world
 ```
 
@@ -174,11 +222,38 @@ Solid or decorative object that never moves (platforms, walls, scenery).
 [Platform]
 Kind = StaticObject
 Asset = Platform
-Clip = default
+Clip = ancient
 Span = 8                     ; (optional)
 ```
 
-Takes only the common keys from section 1.
+Static objects use the common keys from section 1. For example, these placements make a
+climbable ladder, a hangable pipe and a moving climbing surface. Their sprite and clip names are
+examples; use assets available in your world.
+
+```ini
+[Ladder]
+Kind = StaticObject
+Asset = Ladder
+Clip = vertical
+Passable = true
+Climbable = true
+
+[HangingPipe]
+Kind = StaticObject
+Asset = Pipe
+Clip = horizontal
+Passable = true
+Hangable = true
+
+[MovingSurface]
+Kind = StaticObject
+Asset = Conveyor
+Clip = vertical_up
+Passable = true
+Climbable = true
+ConveyorDirection = Up
+ConveyorSpeed = 3
+```
 
 ---
 
@@ -193,9 +268,17 @@ OnSeconds = 2                ; (optional) switches itself off after this many se
 OffSeconds = 2               ; (optional) switches itself on after this many seconds off; default: OnSeconds
 ```
 
-With `OnSeconds` set, the object alternates on and off by itself (`OnSeconds = 2` alone gives 2 s
-on, 2 s off); `InitialState` sets which phase it starts in. A timer can be combined with a `Link`,
-but a switch then only flips the state, and the timer carries on from there.
+With a positive `OnSeconds`, the object alternates on and off by itself (`OnSeconds = 2` alone
+gives 2 s on, 2 s off); `InitialState` sets which phase it starts in. A gate, device or flow zone
+can combine a timer with a `Link`: when its switch changes the state, the timer starts the new
+state's phase afresh. A timed hazard is not a switch target. Use a positive `OffSeconds` when
+specifying a separate off duration.
+
+At load time, a switch's initial state is applied to its linked targets, overriding their own
+initial states. Automatic changes affect the timed object itself. A switch's timer does not operate
+its targets, and a gate's timer does not perform the obstruction check used when a key or switch
+closes it. Avoid relying on these timers to synchronize linked objects or safely close a gate around
+movers.
 
 ### 4.1 Gate, opened by a key
 
@@ -211,13 +294,18 @@ LightDepth = 6               ; required with LightDirection; positive beam lengt
 LightStrength = 80           ; required with LightDirection; finite percentage from 0 to 100
 LightAngleTop = 15           ; (optional) angle the upper edge outward; negative points inward
 LightAngleBottom = 0         ; (optional) keep the lower edge level
+VerticalSmoothing = true     ; optional: soften vertical beam edges
 OperateSound = DoorMove      ; (optional) played when operated by a key or switch
 ```
 
-The matching key (`Kind = Collectable`, `Type = Key`, `Lock = RedDoor`) takes `CollectSound` (played
-on pickup) and `UseSound` (played together with the gate's `OperateSound`). The key is never used
-up. A gate may instead use one timed, one-shot `Clip` and omit `ClipWhenOn`: its first frame is
-closed, its last is open, and it plays between them in either direction. `OpenDirection` optionally
+The matching key (`Kind = Collectable`, `Type = Key`, `Lock = RedDoor`) takes `CollectSound` and
+`UseSound` (played together with the gate's `OperateSound`). The key is never used up. Its
+`CollectSound` can play on contact even if the key cannot be picked up because its lock name or gear
+slot is missing. Lock names match case-insensitively. With the Key slot selected, the player can
+operate a matching gate within one cell of their collision shape. A key- or switch-operated gate
+refuses to close over a solid moving body; if any linked gate is blocked, the entire switch operation
+is refused. A gate may instead use one timed, one-shot `Clip` and omit `ClipWhenOn`: its first frame
+is closed, its last is open, and it plays between them in either direction. `OpenDirection` optionally
 changes the expansion anchor. A beam needs all three `LightDirection`, `LightDepth` and
 `LightStrength` settings; it fades from the closed doorway and follows the displayed animation
 progress. Switches and their linked gates, devices, flow zones and kinematic objects can also have
@@ -230,37 +318,19 @@ progress. Switches and their linked gates, devices, flow zones and kinematic obj
 Kind = Gate
 Asset = Gate
 Clip = default
-Link = Bridge1               ; (optional) opened by a Switch with the same link name
+Link = Bridge1               ; opened by a switch with the same link name
 ```
 
-A gate cannot have both `Lock` and `Link`. Omitting `OpenDirection` preserves the sprite's top-left
-anchor: shared doors expand Right and hatches Down. Explicit Left keeps the closed right edge fixed;
-Up keeps the closed bottom edge fixed. No alternate sprite or reversed frame order is needed.
-Opening direction is independent of beam direction. Omitting all beam settings produces no light;
-supplying only part of the required `LightDirection`/`LightDepth`/`LightStrength` group is a load
-error. Optional `LightAngleTop`/`LightAngleBottom` apply to horizontal beams; vertical beams instead
-use `LightAngleLeft`/`LightAngleRight`. Each defaults to 0 (parallel), requires a beam and uses
-degrees: positive points that edge outward, negative points inward. All angles must be finite and
-strictly between -90 and 90; wrong-axis keys are load errors. The calculation assumes cells twice as
-tall as wide, so a 45-degree edge shifts one row per two columns horizontally, or two columns per
-row vertically. The first strip remains the opening's size; later strips shift, widen or narrow. A
-narrowing beam stops where its edges meet. Spreading adds no extra dimming beyond the existing depth
-fade. Like sprite masks, light resolves onto world character cells; partial coverage weakens edge
-cells. `DimLight` affects sprite masks, not gate beams.
-
-To steer a horizontal beam downward without widening, use `LightAngleTop = -15` and
-`LightAngleBottom = 15`. To spread only above a floor, use `LightAngleTop = 15` and
-`LightAngleBottom = 0`. For symmetrical spreading below an opening, use:
-
-```ini
-LightDirection = Down
-LightDepth = 10
-LightStrength = 80
-LightAngleLeft = 10
-LightAngleRight = 10
-```
+A gate cannot have both `Lock` and `Link`. Opening direction and beam direction are independent.
+For animation, beam geometry, angles and light blending, see the gates section of the
+[asset format reference](AssetFormat.md#34-world1_objectsini).
 
 ### 4.3 Switch, toggling
+
+The player can operate a switch within one cell of their collision shape; enemies do not operate
+switches. Each switch needs a `Link` shared by at least one target in the same world. One switch can
+control several targets, but two switches cannot use the same link; a linked target without a
+matching switch is also a load error.
 
 ```ini
 [Lever]
@@ -268,7 +338,7 @@ Kind = Switch
 Asset = Lever
 Clip = off
 ClipWhenOn = on
-Link = Bridge1               ; (optional) the link name it controls
+Link = Bridge1               ; required: matching target link
 Latching = false             ; default: false (each operation toggles on/off)
 ```
 
@@ -280,13 +350,16 @@ Kind = Switch
 Asset = Lever
 Clip = off
 ClipWhenOn = on
-Link = Bridge1               ; (optional)
-Latching = true              ; stays on after being pressed
+Link = Bridge1               ; required: matching target link
+Latching = true              ; manual operation turns it on, not off
 ```
 
-### 4.5 Device, always on
+A timer, if configured, can still change the switch's own state as described above.
 
-A machine (e.g. a conveyor) that is not linked, so it always runs.
+### 4.5 Device, unlinked moving surface
+
+An unlinked device's moving surface starts running even if the device's initial state is off. A
+timer can subsequently change its state and surface movement.
 
 ```ini
 [Belt]
@@ -299,7 +372,8 @@ ConveyorSpeed = 3            ; default: 3
 
 ### 4.6 Device, switched
 
-Runs only while its linked switch is on.
+Its switch sets the device's state and moving surface. A timer on the device can also change the
+state independently, as described above.
 
 ```ini
 [Belt]
@@ -307,38 +381,47 @@ Kind = Device
 Asset = Belt
 Clip = off
 ClipWhenOn = on
-Link = Belt1                 ; (optional) link name of the switch controlling it
+Link = Belt1                 ; required for switching: matching switch link
 ConveyorDirection = Right    ; (optional)
 ConveyorSpeed = 3            ; default: 3
 ```
 
 ### 4.7 FlowZone, fixed direction
 
-An area (wind, water current) that pushes bodies inside it.
+An area such as wind or a water current. Set `Medium = true` and choose a suitable material so
+bodies experience the flow. An unlinked flow zone starts off unless `InitialState = On` is set.
 
 ```ini
 [Wind]
 Kind = FlowZone
 Asset = Wind
 Clip = default
+Material = Air
+Medium = true
+InitialState = On
 FlowDirection = Right        ; (required unless the clip name ends in _left/_right/_up/_down)
 FlowSpeed = 12               ; default: 12
 ```
 
 ### 4.8 FlowZone, switched
 
-Flows only while its linked switch is on.
+Its switch sets whether the medium flows. A timer on the flow zone can also change its state
+independently.
 
 ```ini
-[Fan]
+[Updraft]
 Kind = FlowZone
-Asset = Fan
-Clip = off_up
-ClipWhenOn = on_up
-Link = Fan1                  ; (optional)
-FlowDirection = Up           ; (optional) taken from the clip suffix if omitted
+Material = Air
+Width = 7
+Height = 11
+Medium = true
+Link = Fan1                  ; matching switch link
+FlowDirection = Up           ; required here because there is no directional clip
 FlowSpeed = 12               ; default: 12
 ```
+
+The material-only placement defines the air volume. You can link a separate animated `Device`
+representing a fan to the same switch.
 
 ### 4.9 TimedHazard
 
@@ -384,6 +467,13 @@ GravityAffected = true
 Restitution = 0.2            ; (optional)
 ```
 
+A `DynamicObject` can also damage killable hazards when it hits them. Set `ImpactDamage` to a
+finite, non-negative value; zero or omission disables impact damage. `ImpactHitSpeed` sets the
+minimum impact speed in cells per second (default `5`) and requires `ImpactDamage`. Each fresh
+contact applies damage once, subject to the hazard's health and recovery. Solid contacts use normal
+closing speed; passable overlaps use relative speed. This does not make the object throwable.
+`HitSound` can name a sound for physical impacts.
+
 ### 5.2 Bouncing / floating object
 
 Ignores gravity and bounces off things.
@@ -418,10 +508,16 @@ Patrol = true
 Kind = DynamicObject
 Asset = Walker
 Clip = walk_right
-PatrolMinX = 10              ; (optional) default: 0 (world left edge) when only PatrolMaxX is set
-PatrolMaxX = 30              ; (optional) default: world right edge when only PatrolMinX is set
+PatrolMinX = 10              ; (optional) default: 0 when only PatrolMaxX is set
+PatrolMaxX = 30              ; (optional) default: world width minus object width
 PatrolInitialDirectionX = Right ; (optional) Left or Right; default: inferred
 ```
+
+Patrol bounds refer to the object's position, not its far edge. An omitted maximum uses the world
+width or height minus the object's corresponding size, so its initial footprint fits at that bound.
+Bounds must be finite and non-negative, with each minimum no greater than its maximum. The same
+rules apply to kinematic patrols. Setting a bound enables patrol unless `Patrol = false`; without an
+explicit initial direction, the object starts toward the farther bound.
 
 ### 5.5 Patrolling until the platform edge
 
@@ -438,20 +534,21 @@ PatrolStayOnPlatform = true  ; default: false
 
 ### 5.6 Patrolling vertically or on both axes (flying)
 
-Use with `GravityAffected = false`. Vertical force defaults to 0, so give `PatrolMaxForceY` a value.
+Vertical patrol force defaults to zero. Give `PatrolMaxForceY` a positive value; with gravity
+on, a value above 1 lets the object climb against gravity.
 
 ```ini
 [Flyer]
 Kind = DynamicObject
 Asset = Flyer
 Clip = fly
-GravityAffected = false
+GravityAffected = true
 PatrolMinY = 5               ; (optional) default: 0 when only PatrolMaxY is set
-PatrolMaxY = 15              ; (optional) default: world bottom edge when only PatrolMinY is set
+PatrolMaxY = 15              ; (optional) default: world height minus object height
 PatrolMinX = 10              ; (optional) adds X patrolling
 PatrolMaxX = 30              ; (optional)
 PatrolInitialDirectionY = Down ; (optional) Up or Down; default: inferred
-PatrolMaxForceY = 0          ; default: 0 (set higher to allow vertical thrust)
+PatrolMaxForceY = 2          ; enough thrust to climb against gravity
 ```
 
 ### 5.7 Patrol tuning keys (all patrolling DynamicObject and DynamicHazard)
@@ -474,6 +571,20 @@ PatrolStayOnPlatform = false ; default: false
 PatrolBlockedTurnTime = 1.0  ; default: 1.0 (seconds blocked before turning around)
 ```
 
+When patrol is enabled, cruise speeds and force multipliers must be finite and non-negative; force
+caps and blocked-turn time may also be `Infinity`. Invalid values for these active patrol settings
+fail loading; patrol tuning keys are not applied when patrol is disabled. The force multiplier
+controls how quickly patrol approaches its cruise speed; the force cap limits its strength in
+multiples of the body's weight. Finite caps are scaled by the world's gravity, even when
+`GravityAffected = false`: in zero gravity a finite cap produces no force, while `Infinity` remains
+unlimited. On an axis without a patrol range, a dynamic body tries to return to its spawn position
+if its force cap allows it.
+
+A blocked patrol turns after `PatrolBlockedTurnTime` while touching an obstacle in its direction of
+travel; flow or drag alone does not trigger a turn. Set the time to `Infinity` to keep trying.
+`PatrolStayOnPlatform` follows one static or kinematic support at a time; while the body has no
+suitable support, it keeps its last range.
+
 ---
 
 ## 6. ThrowableObject
@@ -484,21 +595,28 @@ A loose object the player can pick up and throw.
 [Rock]
 Kind = ThrowableObject
 Asset = Rock
-Clip = default
-Gear = Throwable             ; (required) gear slot name from Global/Settings.ini [Gear]
+Clip = small
+Gear = Rock                  ; (required) gear slot name from Global/Settings.ini [Gear]
 Damage = 0.5                 ; default: 0.5
 HitSpeed = 5                 ; default: 5 (minimum impact speed at which it hurts a Killable hazard)
-Reusable = true              ; default: true (false = used up on hit)
+Reusable = true              ; default: true (false = used up on a qualifying hit or after coming to rest)
 ThrowSpeed = 20              ; default: 20
 ThrowAngle = 30              ; default: 30 (degrees)
 CollectSound = Name          ; (optional) played on pickup
 UseSound = Name              ; (optional) played when thrown
 HitSound = Name              ; (optional) physical impact at 1 cell/second or more
-EffectClip = hit             ; (optional)
 GravityAffected = true       ; default: true
 InitialVelocityX = 0         ; default: 0
 InitialVelocityY = 0         ; default: 0
 ```
+
+A loose throwable is picked up on contact only if its gear slot exists. Action1 throws it from the
+side the player last faced, provided no higher-priority action succeeds and there is room to throw.
+The player's velocity is added to the configured throw speed. In flight it damages a killable hazard
+on a qualifying fresh contact; its own `HitSound` instead reports solid impacts and world edges.
+Passable hazards can take damage without producing an impact sound. Once loose, the throwable is not
+pushed by moving hazards. A reusable object can be collected again after it comes to rest. A
+single-use object's optional `EffectClip` plays when it is used up; the sprite must provide that clip.
 
 ---
 
@@ -510,14 +628,21 @@ Keys shared by DynamicHazard, KinematicHazard and StaticHazard:
 Damage = 1.0                 ; default: 1.0 (negative values fall back to the default)
 Health = 1.0                 ; default: 1.0 (must be above 0; stomps and thrown objects each remove some, at 0 the hazard dies)
 RecoverySeconds = 0.5        ; default: 0.5 (time between hits)
-Killable = false             ; default: false (true = it can be damaged by the player landing on it, or by thrown objects; false = it is only ever harmful)
-KillImpactSpeed = 5          ; default: 5 (minimum downward landing speed for a stomp to count; only applies to stomps, gentler touches just hurt the player)
+Killable = false             ; default: false (true allows stomps and qualifying impacts to damage it)
+KillImpactSpeed = 5          ; default: 5 (minimum downward landing speed for a stomp to count; only applies to stomps, gentler touches are ordinary contact)
 EffectClip = pop             ; (optional) played when killed
 EffectPersists = false       ; default: false (true leaves the effect behind permanently, e.g. a dead husk)
 HurtEffectClip = hurt        ; (optional)
 HurtSound = Name             ; (optional)
 KillSound = Name             ; (optional)
 ```
+
+`Damage = 0` makes ordinary contact harmless, without hurt feedback or a recovery window; a
+killable hazard can still be damaged. A qualifying stomp takes the attacker's `StompDamage` from
+its health unless the hazard is recovering. A survivor bounces the stomper away and can still hurt
+the player; a hit outside its recovery window also plays hurt feedback and restarts that window.
+Impact-enabled dynamic objects and thrown objects can also damage a killable hazard. A defeated
+hazard plays its kill sound; a configured persistent effect leaves harmless remains.
 
 ### 7.1 StaticHazard
 
@@ -526,9 +651,8 @@ Spikes, fire. Never moves; passable by default (hurts on contact).
 ```ini
 [Spikes]
 Kind = StaticHazard
-Asset = Spikes
-Clip = default
-Span = 3                     ; (optional)
+Asset = Spike
+Clip = up
 Damage = 1.0
 ```
 
@@ -587,13 +711,30 @@ PatrolBlockedTurnTime = 1.0  ; default: 1.0
 Kind = DynamicHazard
 Asset = Bat
 Clip = fly
-GravityAffected = false
+GravityAffected = true
 PatrolMinY = 5
 PatrolMaxY = 15
-PatrolMaxForceY = 0          ; default: 0
+PatrolMaxForceY = 2          ; enough thrust to climb against gravity
 ```
 
-All patrol keys from 5.7 apply to DynamicHazard.
+All patrol keys from 5.7 apply to `DynamicHazard`. A patrolling hazard can also pursue the player:
+
+```ini
+Attacker = true              ; default: false; requires a patrol
+AttackRange = 8              ; positive detection distance, in character widths
+RetreatRange = 10            ; greater than AttackRange; default: AttackRange * 1.25
+```
+
+Both ranges must be finite. Distance is measured between the centers of the player and hazard,
+with one row counted as two character widths. The hazard starts chasing within `AttackRange` and
+gives up beyond `RetreatRange`. It can detect the player again while returning to its patrol.
+
+The hazard aims at the top center of the player's head and may leave its patrol bounds while
+chasing. `PatrolStayOnPlatform` still limits horizontal movement to its current support. Walkers
+pursue horizontally; flying hazards can also pursue vertically. Patrol speeds and forces govern
+both pursuit and return. A blocked attacker keeps trying until the player escapes. It cannot jump
+or find a route around obstacles, and it does not check line of sight. It does not teleport if
+terrain prevents its return.
 
 ### 7.7 KinematicHazard, constant drift or fixed in place
 
@@ -605,22 +746,23 @@ the patrol then overrides.
 [Chainsaw]
 Kind = KinematicHazard
 Asset = Chainsaw
-Clip = spin
+Clip = horizontal
 InitialVelocityX = 0         ; default: 0 (constant speed in cells/second; non-zero makes it drift)
 InitialVelocityY = 0         ; default: 0
 ```
 
 ### 7.8 KinematicHazard, patrolling
 
-Follows a fixed path at a constant speed, ignoring collisions.
+Follows a prescribed path, slowing near its bounds and accelerating after turning. Collisions do
+not change its own motion.
 
 ```ini
 [Chainsaw]
 Kind = KinematicHazard
 Asset = Chainsaw
-Clip = spin
+Clip = horizontal
 PatrolMinX = 10              ; (optional) X path; default: 0 if only Max set
-PatrolMaxX = 30              ; (optional) default: world right edge if only Min set
+PatrolMaxX = 30              ; (optional) default: world width minus object width
 PatrolMinY = ...             ; (optional) adds a vertical path
 PatrolMaxY = ...             ; (optional)
 PatrolSpeedX = 6             ; default: 6
@@ -635,9 +777,12 @@ Using `Patrol = true` with no bounds patrols the full world width.
 
 ## 8. KinematicObject
 
-Moves along a fixed path, unaffected by gravity or collisions. Carries bodies standing on it. Takes
-`Link` (optional) in addition to the common keys: when set, a Switch with the same link name
-starts/stops the movement, and the object starts stopped. Without `Link` it always runs.
+Moves along a prescribed path, unaffected by gravity or collision response. Its motion can carry
+bodies standing on it. With an optional `Link`, a switch with the same link name starts or stops the
+object; without a link it always runs. Stopping sets velocity to zero. A patrolled axis accelerates
+again when restarted, but a constant drift on an unpatrolled axis is not restored automatically.
+Patrol moves each configured axis back and forth between bounds; arbitrary authored paths are not
+supported. Kinematic objects are not constrained by world edges, so choose bounds or drift carefully.
 
 ### 8.1 Fixed or constant drift
 
@@ -649,7 +794,7 @@ leave it out there). On an un-patrolled axis it stays as a constant drift.
 [Platform]
 Kind = KinematicObject
 Asset = Platform
-Clip = default
+Clip = ancient
 InitialVelocityX = 0         ; default: 0 (cells/second)
 InitialVelocityY = 0         ; default: 0
 ```
@@ -660,7 +805,7 @@ InitialVelocityY = 0         ; default: 0
 [MovingPlatform]
 Kind = KinematicObject
 Asset = Platform
-Clip = default
+Clip = ancient
 Link = Lift1                 ; (optional)
 PatrolMinX = 10
 PatrolMaxX = 30
@@ -688,7 +833,7 @@ Climbable = true             ; (optional) e.g. a moving rope or ladder
 [Diagonal]
 Kind = KinematicObject
 Asset = Platform
-Clip = default
+Clip = ancient
 PatrolMinX = 10
 PatrolMaxX = 30
 PatrolMinY = 5
@@ -703,7 +848,7 @@ PatrolSpeedY = 6             ; default: 6
 [Platform]
 Kind = KinematicObject
 Asset = Platform
-Clip = default
+Clip = ancient
 Patrol = true
 ```
 
@@ -711,7 +856,7 @@ Patrol = true
 
 ## 9. Portal
 
-Leads to another world.
+Leads between the main world and its numbered sub-worlds.
 
 ```ini
 [FloorPortal]
@@ -729,14 +874,17 @@ Portal sounds belong to the player (`PortalEnteredSound` and `PortalArrivedSound
 
 ## 10. Collectable
 
-Picked up on touch. `Type` decides the effect; an absent or unknown `Type` makes an inert
-collectable.
+Collectables are picked up on contact. `Motion` defaults to `Static`; it can also be `Kinematic`
+or `Dynamic`. The latter can fall and be pushed; it accepts `GravityAffected` (default `true`).
+A placed kinematic collectable starts stationary: `InitialVelocityX` and `InitialVelocityY` do not
+set a collectable's starting velocity. `Type` determines the pickup's effect; an absent or unknown
+type gives no pickup effect, even though the body can still participate in physics.
 
 Shared keys:
 
 ```ini
 Type = Diamond               ; (required for an effect) see variants
-CollectSound = Name          ; (optional) played on pickup
+CollectSound = Name          ; (optional) pickup sound; see key exception below
 EffectClip = fade            ; (optional)
 EffectPersists = false       ; default: false
 ```
@@ -755,7 +903,9 @@ Type = Diamond
 
 ### 10.2 Ring
 
-Adds a ring; every set number of rings grants an extra life.
+Adds five points and one ring. When the ring count reaches the world's `RingsPerLife` threshold
+(default 25), it resets to zero and grants an extra life, without restoring health. The player's
+optional extra-life effect and sound can celebrate the award.
 
 ```ini
 [Ring]
@@ -768,13 +918,16 @@ Type = Ring
 ### 10.3 Power-ups
 
 `Invincibility` blocks hazard and fall damage; `SpeedBoost` doubles sustained player-controlled
-movement without changing jump impulses or equipment thrust; `HighJump` increases ground, climb,
-hang and wall jump push-offs and raises the fall-damage impact-speed threshold while active. The
-normal threshold returns immediately when it expires, even in midair. Each lasts 8 seconds by default.
-`DurationSeconds` accepts a positive finite duration for the placement. Picking up another of the same type restarts its timer with the
-new duration, rather than adding time. Power-ups can be active together; tint priority is invincibility,
-speed boost, then high jump. Timers pause with gameplay, carry through portals and clear on respawn.
-Player tint settings are described in [AssetFormat.md](AssetFormat.md).
+movement without changing jump impulses or equipment thrust. `HighJump` multiplies ground, climb,
+hang and wall jump target speeds by 1.4, for roughly twice the height under constant gravity;
+grip and effort limits still apply. It also multiplies the fall-damage impact-speed threshold by
+1.4 while active. The normal threshold returns immediately when it expires, even in midair.
+
+Each power-up lasts 8 seconds by default. `DurationSeconds` accepts a positive finite duration for
+the placement. Picking up another of the same type restarts its timer with the new duration, rather
+than adding time. Power-ups can be active together; tint priority is invincibility, speed boost, then
+high jump. Timers pause with gameplay, carry through portals and clear on respawn. Player tint
+settings are described in the [asset format reference](AssetFormat.md#24-settingsini-sections-per-asset).
 
 ```ini
 [ProtectionPickup]
@@ -801,7 +954,7 @@ DurationSeconds = 12         ; (optional) default: 8
 
 ### 10.4 Checkpoint
 
-Sets the respawn point; the effect stays behind as a used marker.
+Sets the respawn point. In this example, `EffectPersists = true` leaves the effect as a used marker.
 
 ```ini
 [Checkpoint]
@@ -809,7 +962,7 @@ Kind = Collectable
 Asset = Checkpoint
 Clip = default
 Type = Checkpoint
-EffectClip = used
+EffectClip = reached
 EffectPersists = true
 ```
 
@@ -827,7 +980,9 @@ Type = WorldEnd
 
 ### 10.6 Key
 
-Carried in a gear slot; opens a Gate with the same `Lock`.
+Carried in the Key gear slot; opens a Gate with the same `Lock`. Without a non-empty lock name or
+an available Key slot, the key stays in the world and cannot be picked up, although its configured
+`CollectSound` can still play on contact.
 
 ```ini
 [RedKey]
@@ -865,7 +1020,8 @@ pickup position. Action2 drops the selected resource item, preserving its conten
 `DropSound` plays only when that drop succeeds. Automatic depletion drops and blocked drops are
 silent. An item with `ResourceType` remains carried when depleted and can be refilled; without it,
 the item is automatically dropped when depleted by use. Empty items can be picked up again after
-separation without being immediately dropped again.
+separation without being immediately dropped again. Dropped items retain their contents and remain
+in their sub-world during the run; starting a new run resets the world.
 
 #### Placing and dropping gear
 
@@ -893,19 +1049,10 @@ artwork; switching on uses the sprite's `WorldOnClip`, and depletion uses its `E
 lit artwork alone does not switch the light on. An item starting On consumes resource while the
 world runs.
 
-Placed and dropped gear use world artwork, not `_carried_` clips. Each state first chooses its base
-clip, then an optional `_idle`, `_left` or `_right` variant. Missing variants reuse the
-direction-independent base clip. Direction-independent items need no facing variants.
-
-Dropping keeps the player's facing: a right-facing lit item uses its right-facing lit variant if
-supplied. Idle or vertical facing uses idle artwork. Later state changes keep that facing. Facing
-changes artwork and beam direction, not the side on which the item is dropped. The drop is centered
-on the player and inherits the player's movement.
-
-Use compact world artwork: blank columns count when centering a drop and can leave its visible glyph
-off-center. Keep hand-alignment padding in carried clips. For naming examples and light-mask
-alignment guidance, see [AssetFormat.md](AssetFormat.md), **Gear artwork: placed, dropped and
-carried**.
+A dropped item keeps the player's facing and velocity. Its artwork is centered horizontally on the
+player and aligned near their feet, subject to world bounds. Placed and dropped gear use world
+artwork rather than carried clips. For facing variants, drop alignment and light-mask guidance, see
+[gear artwork](AssetFormat.md#gear-artwork-placed-dropped-and-carried).
 
 Action1 toggles it while equipped, and optional `UseSound` plays on either toggle. A lit drop
 continues consuming resource; depletion or selecting another gear switches it off. Refilling or
@@ -929,7 +1076,7 @@ ResourceType = Fuel
 Amount = 100
 ```
 
-See AssetFormat §4.4 for container sprite settings.
+See the [asset format reference](AssetFormat.md#44-globalsettingsini) for container sprite settings.
 
 ---
 
@@ -952,10 +1099,10 @@ Overlapping areas use the strongest darkness and strongest brightening, combined
 gate-beam strengths add up to 100%; their combined strength proportionally removes positive area
 darkness. Only sprite emission, independently saturated at 100%, adds glow, white by default or
 tinted by `LightColor`. Gate beams alone never exceed daylight. Negative area adjustments are
-preserved; the signed white-light value is limited to -100 through 100. For sprite light masks and
-offsets, see AssetFormat section 2.1; for the full lighting rules, see section 3.5. A `Device` with
-off/on clips can switch a sprite light source through its existing `Link`, independently of any
-area.
+preserved; the signed white-light value is limited to -100 through 100. The asset format reference
+describes [sprite light masks](AssetFormat.md#sprite-light-masks-_lighttxt) and the
+[lighting rules](AssetFormat.md#35-lighting-areas). A `Device` with off/on clips can switch a
+sprite light source through its existing `Link`, independently of any area.
 
 ## 12. BackgroundDecoration and ForegroundDecoration
 
@@ -974,15 +1121,16 @@ Span = 8                     ; (optional)
 ```
 
 Accepts only the appearance source keys (section 1.1, including components and materials-only) and
-the appearance overrides (section 1.2); any other key is a load error. Use a `StaticObject` with
-`Passable = true` for scenery that must switch, be climbed or otherwise take part in the game. For
-the full draw order of all kinds, see AssetFormat section 3.6.
+the applicable appearance overrides (section 1.2); any other key is a load error. For climbable
+scenery, use a `StaticObject` with the appropriate interaction flags. For a switchable object, use
+a kind that supports links, such as a `Device`. For the full draw order, see the
+[asset format reference](AssetFormat.md#36-decorations-and-draw-order).
 
 ## 13. Kind summary
 
 | Kind | Moves | Hurts | Special keys |
 | --- | --- | --- | --- |
-| Player | Yes (input) | No | Entry, WalkSpeed, CrawlSpeed, FallDamage... |
+| Player | Yes (input) | Killable hazards by stomping | Entry, WalkSpeed, CrawlSpeed, FallDamage... |
 | StaticObject | No | No | Span |
 | Gate | No | No | Lock, Link, OpenDirection, LightDirection, LightDepth, LightStrength, LightAngleTop/Bottom/Left/Right, ClipWhenOn, InitialState |
 | Switch | No | No | Link, Latching, ClipWhenOn, InitialState |
@@ -991,11 +1139,12 @@ the full draw order of all kinds, see AssetFormat section 3.6.
 | LightingArea | No | No | Width, Height, Lighting, Link, InitialState |
 | BackgroundDecoration | No | No | Appearance keys only |
 | ForegroundDecoration | No | No | Appearance keys only |
-| DynamicObject | Physics | No | Patrol*, GravityAffected, InitialVelocity* |
+| DynamicObject | Physics | Optional impact damage | Patrol*, GravityAffected, InitialVelocity*, ImpactDamage, ImpactHitSpeed |
 | ThrowableObject | Physics | Yes (thrown) | Gear, Damage, HitSpeed, ThrowSpeed |
-| DynamicHazard | Physics | Yes | Patrol*, hazard keys |
+| DynamicHazard | Physics | Yes | Patrol*, Attacker, AttackRange, RetreatRange, hazard keys |
 | KinematicObject | Fixed path | No | Patrol* (speed based), Link |
 | KinematicHazard | Fixed path | Yes | Patrol* (speed based), hazard keys |
 | StaticHazard | No | Yes | hazard keys |
+| TimedHazard | No | Yes, while on | Damage, ClipWhenOn, OnSeconds, OffSeconds |
 | Portal | No | No | TargetWorld, TargetEntry |
-| Collectable | No | No | Type, Lock, EffectClip, Facing (equipment only), InitialState (light capability only) |
+| Collectable | Optional | No | Type, Motion, Lock, EffectClip, Facing (equipment only), InitialState (light capability only) |

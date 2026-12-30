@@ -1,4 +1,5 @@
 using ASCII_Hero.Client.Game.Assets;
+using ASCII_Hero.Client.Game.Rendering;
 using ASCII_Hero.Client.Game.World;
 
 namespace ASCII_Hero.Tests.World;
@@ -33,10 +34,13 @@ public sealed class TheForestWorldTests
         var pipe = Assert.ContainsSingle(world.Objects.Where(body => body.Sprite?.Name == "Pipe"));
         Assert.AreEqual(pipe.Right + 2, highJump.Position.X);
         Assert.AreEqual(floor.Position.Y, highJump.Bottom);
-        Assert.IsLessThanOrEqualTo(world.Player.Position.X, speed.Right);
+        Assert.AreEqual(2, world.Player.Position.X);
+        Assert.AreEqual(12, speed.Position.X);
+        Assert.IsGreaterThanOrEqualTo(4, speed.Position.X - world.Player.Right);
         Assert.AreEqual(floor.Position.Y - 1, speed.Bottom);
         Assert.AreEqual(floor.Position.Y - 1, invincibility.Bottom);
         Assert.AreEqual(122, invincibility.Position.X);
+        Assert.AreEqual(new LightColor(46, 139, 192), invincibility.LightColor);
 
         var trees = world.Decorations.OrderBy(tree => tree.Position.X).ToArray();
         Assert.HasCount(24, trees);
@@ -73,6 +77,28 @@ public sealed class TheForestWorldTests
             Assert.Contains((clip, 2), combinations);
             Assert.Contains((clip, 3), combinations);
         }
+    }
+
+    [TestMethod]
+    public async Task InvincibilityPickup_EmitsBlueLightUntilRemoved()
+    {
+        var world = await World2D.LoadAsync(new DiskAssetFileProvider(), "TheForest");
+        var pickup = Assert.ContainsSingle(world.Objects.OfType<Collectable2D>()
+            .Where(item => item.Type == CollectableType.Invincibility));
+        world.Objects.Clear();
+        world.Objects.Add(pickup);
+        pickup.Position = new Vector2D(10, 10);
+
+        for (var index = 0; index < 4; index++)
+        {
+            var lights = LightingRenderer.BuildFrame(world, new Camera(), 30, 20, 1, 1).Lights;
+            Assert.IsNotEmpty(lights);
+            Assert.IsTrue(lights.All(light => light.Color == new LightColor(46, 139, 192)));
+            pickup.AdvanceAnimation(0.25);
+        }
+
+        world.Objects.Remove(pickup);
+        Assert.IsEmpty(LightingRenderer.BuildFrame(world, new Camera(), 30, 20, 1, 1).Lights);
     }
 
     [TestMethod]

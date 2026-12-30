@@ -160,8 +160,11 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
 
     private readonly UIFrame _hudBox = new(col: 1, row: 1, width: 35, height: 4);
 
-    /// <summary>Lives/Rings/Score on the first row and the "Health:" caption on the second.</summary>
+    /// <summary>Lives on the first row and the "Health:" caption on the second.</summary>
     private readonly UILabel _hudText = new(col: 3, row: 2, width: 32, height: 2);
+
+    /// <summary>Rings and score follow the lives counter on the first row.</summary>
+    private readonly UILabel _hudCounters = new(col: 0, row: 2, width: 32, height: 1);
 
     /// <summary>Health gauge (0-1) right of the "Health:" caption.</summary>
     private readonly UIBar _hudBar = new(col: 11, row: 3, width: 20, height: 1, minValue: 0, maxValue: GameDefaults.PlayerFullHealth) { CurrentValue = GameDefaults.PlayerFullHealth };
@@ -325,6 +328,8 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         _hudBox.ForeColor = colors.Interface.Normal;
         _hudText.ForeColor = colors.Interface.Normal;
         _hudText.HighlightColor = colors.Interface.Dark;
+        _hudCounters.ForeColor = colors.Interface.Normal;
+        _hudCounters.HighlightColor = colors.Interface.Dark;
         _hudBar.ForeColor = colors.Interface.Normal;
         _hudGearBox.ForeColor = colors.Interface.Normal;
         _hudGearLabel.ForeColor = colors.Interface.Normal;
@@ -946,10 +951,33 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             _world.InterfaceBackdrop, cellWidth, cellHeight);
         UIRenderer.AddFrame(glyphs, _hudBox, cellWidth, cellHeight);
 
+        var player = _world.Player;
+        var lives = $"{player.Lives,3}";
+        // Reuse the active reward effect's tint and timing without a separate HUD timer.
+        EffectInstance2D? extraLifeEffect = null;
+        for (var index = _world.Objects.Count - 1; index >= 0; index--)
+        {
+            if (_world.Objects[index] is EffectInstance2D { IsExtraLifeReward: true, IsExpiredAndShouldBeRemoved: false } effect
+                && effect.FollowTarget == player)
+            {
+                extraLifeEffect = effect;
+                break;
+            }
+        }
+        _hudText.HighlightColor = extraLifeEffect?.CurrentTintColor is { } tint
+            ? _world.Palette.TryGetColor(tint) ?? _colors.Interface.Dark
+            : _colors.Interface.Dark;
         _hudText.Lines.Clear();
-        _hudText.Lines.Add($"Lives:{{{_world.Player.Lives,3}}}  Rings:{{{_world.Player.Rings,3}}}  Score:{{{_world.Player.Score,3}}}");
+        _hudText.Lines.Add($"Lives:{{{lives}}}");
         _hudText.Lines.Add("Health:");
         UIRenderer.AddLabel(glyphs, _hudText, cellWidth, cellHeight);
+
+        var livesWidth = Math.Min("Lives:".Length + lives.Length, _hudText.Width);
+        _hudCounters.Col = _hudText.Col + livesWidth;
+        _hudCounters.Width = _hudText.Width - livesWidth;
+        _hudCounters.Lines.Clear();
+        _hudCounters.Lines.Add($"  Rings:{{{player.Rings,3}}}  Score:{{{player.Score,3}}}");
+        UIRenderer.AddLabel(glyphs, _hudCounters, cellWidth, cellHeight);
 
         _hudBar.CurrentValue = _world.Player.Health;
         UIRenderer.AddBar(glyphs, _hudBar, cellWidth, cellHeight);

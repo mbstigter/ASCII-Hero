@@ -37,6 +37,9 @@ public class EffectInstance2D : Body2D
     /// </summary>
     public char? CurrentTintColor => Clip.TintAt(_elapsedSeconds);
 
+    /// <summary>Whether this effect celebrates a life earned from rings.</summary>
+    internal bool IsExtraLifeReward { get; set; }
+
     /// <summary>Whether this instance's lifetime has elapsed and it should now be removed from the world.</summary>
     public bool IsExpiredAndShouldBeRemoved { get; private set; }
 
