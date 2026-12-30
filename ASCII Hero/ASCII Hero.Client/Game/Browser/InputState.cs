@@ -1,17 +1,35 @@
 namespace ASCII_Hero.Client.Game.Browser;
 
-/// <summary>Tracks which keyboard keys are currently held down, keyed by JS KeyboardEvent.code.</summary>
+/// <summary>Tracks held keys by physical code and their character values for case-sensitive shortcuts.</summary>
 public class InputState
 {
     private readonly HashSet<string> _pressedKeys = [];
+    private readonly Dictionary<string, string> _uppercaseKeysByCode = [];
 
     public KeyBindingsPreset Preset { get; set; } = KeyBindingsPreset.Modern;
 
-    public void KeyDown(string code) => _pressedKeys.Add(code);
+    public void KeyDown(string code, string? key = null)
+    {
+        _pressedKeys.Add(code);
+        if (key is { Length: 1 } && key[0] is >= 'A' and <= 'Z')
+        {
+            _uppercaseKeysByCode[code] = key;
+        }
+        else
+        {
+            _uppercaseKeysByCode.Remove(code);
+        }
+    }
 
-    public void KeyUp(string code) => _pressedKeys.Remove(code);
+    public void KeyUp(string code)
+    {
+        _pressedKeys.Remove(code);
+        _uppercaseKeysByCode.Remove(code);
+    }
 
     public bool IsKeyDown(string code) => _pressedKeys.Contains(code);
+
+    private bool IsUppercaseKeyDown(char key) => _uppercaseKeysByCode.Values.Contains(key.ToString());
 
     public bool IsLeftKeyDown => IsKeyDown("ArrowLeft") || IsKeyDown("KeyA") || IsKeyDown(Preset.MoveLeft.Code);
 
@@ -54,15 +72,12 @@ public class InputState
     /// <summary>Hold to open the gear ring; releasing all gear keys selects the highlighted item.</summary>
     public bool IsGearRingKeyDown => IsKeyDown("Tab") || IsKeyDown(Preset.GearWheel.Code);
 
-    /// <summary>Dev/testing shortcut - toggles the FPS debug overlay (see
-    /// <see cref="GameLoop.OnFrame"/>), even when F is assigned to gameplay.</summary>
-    public bool IsFpsToggleKeyDown => IsKeyDown("KeyF");
+    /// <summary>Dev/testing shortcut - toggles the FPS overlay only when uppercase F is pressed.</summary>
+    public bool IsFpsToggleKeyDown => IsUppercaseKeyDown('F');
 
-    /// <summary>Dev/testing shortcut - toggles the world object-count debug overlay (see
-    /// <see cref="GameLoop.OnFrame"/>), even when O is assigned to gameplay.</summary>
-    public bool IsObjectCounterToggleKeyDown => IsKeyDown("KeyO");
+    /// <summary>Dev/testing shortcut - toggles the object-count overlay only when uppercase O is pressed.</summary>
+    public bool IsObjectCounterToggleKeyDown => IsUppercaseKeyDown('O');
 
-    /// <summary>Temporary dev/testing shortcut - shows the world's next parallax variant (see
-    /// <see cref="GameLoop.OnFrame"/>), even when P is assigned to gameplay.</summary>
-    public bool IsParallaxCycleKeyDown => IsKeyDown("KeyP");
+    /// <summary>Temporary dev/testing shortcut - cycles parallax only when uppercase P is pressed.</summary>
+    public bool IsParallaxCycleKeyDown => IsUppercaseKeyDown('P');
 }

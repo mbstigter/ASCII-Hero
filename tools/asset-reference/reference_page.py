@@ -19,12 +19,17 @@ def read_ini(filename):
 def read_frames(path):
 	if not path.exists():
 		return []
-	blocks = [[]]
+	blocks = []
+	current = []
 	for line in path.read_text(encoding='utf-8-sig').rstrip('\n').split('\n'):
-		if line.strip() == '//end':
-			blocks.append([])
+		if line.strip() in {'//end', '//end frame'}:
+			if current:
+				blocks.append(current)
+				current = []
 		else:
-			blocks[-1].append(line)
+			current.append(line)
+	if current:
+		blocks.append(current)
 	return blocks
 
 

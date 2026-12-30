@@ -200,8 +200,6 @@ When stacking movable objects, keep each object's center over its support. An ov
 can tip and slide off; an object bridging two supports can remain balanced. Test enemies near
 platform edges too, or use `PatrolStayOnPlatform` where appropriate.
 
-While playing, press `O` to toggle the live object-count overlay. Press `P` to cycle through a
-world's loaded parallax variants when previewing them; this is a temporary development shortcut.
 For frame-rate measurements, use the Release build described in the
 [developer guide](DeveloperGuide.md#release-performance).
 

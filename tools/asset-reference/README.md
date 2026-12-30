@@ -51,8 +51,12 @@ reference-page generators still use only Python's standard library.
   one-second dwell, making a four-second cycle. Three unique frames (left, idle, right) use PingPong
   playback, revisiting idle on the return journey as a presentation-only cycle.
   Empty placeholder clips are omitted. The jetpack's inactive and firing idle carried clips replace
-  its default preview; firing uses its authored animation. Pipe and door artwork is shown at an
-  eight-cell span; hatch and platform artwork at seven cells, with the platform's fixed ends retained;
+  its default preview; firing uses its authored animation. Ladder previews repeat the horizontal and
+  vertical tiles to the ancient variants' 8-by-2 and 3-by-8 bounds for easy comparison. Rope and chain
+  clips repeat to six cells along their tile axis; the vertical vine preview repeats to six cells tall,
+  as do laser beams along their firing direction. These are preview-only extensions; game assets remain
+  unchanged. Pipe and door artwork is shown at an eight-cell span; hatch and platform artwork
+  at seven cells, with the platform's fixed ends retained;
   spike previews repeat to three cells along their surface. Gate closed/open previews use the
   first/last frames of their motion clips.
 - Edit `sprite-library-template.htm` for sprite page layout, branding or controls; do not hand-edit

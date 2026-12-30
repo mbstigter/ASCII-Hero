@@ -37,6 +37,10 @@ categories = [
 # Bar cells (not counting the fixed end caps) shown in a light bar preview, by tile axis.
 LIGHT_BAR_CELLS = {'horizontal': 6, 'vertical': 3}
 
+# Cells covered by the preview of a repeating sprite along its tile axis. Ladders match the ancient
+# artwork's bounds, so the shorter repeating styles are easy to compare.
+PREVIEW_SPANS = {'Spike': 3, 'Rope': 6, 'Chain': 6, 'Vine': 6, 'Laser': 6, 'Hatch': 7, 'Ladder': 8, 'Pipe': 8, 'Door': 8}
+
 def resolve(*codes, default=None):
 	for code in codes:
 		if not code or code == ' ':
@@ -179,16 +183,15 @@ def render_clip(path, settings, stem, name, layout, colors, empty, material_char
 				cells = [[x, target, glyph, fore, back] for target, source in enumerate(positions)
 					for x, y, glyph, fore, back in cells if y == source]
 				lines = [None] * span
-		if name in {'Pipe', 'Door', 'Hatch', 'Spike'} and axis in {'horizontal', 'vertical'}:
-			span = 3 if name == 'Spike' else 7 if name == 'Hatch' else 8
-			if axis == 'horizontal' and width:
-				cells = [[x + offset, y, glyph, fore, back] for offset in range(0, span, width)
-					for x, y, glyph, fore, back in cells if x + offset < span]
-				width = span
-			elif axis == 'vertical' and lines:
-				cells = [[x, y + offset, glyph, fore, back] for offset in range(0, span, len(lines))
-					for x, y, glyph, fore, back in cells if y + offset < span]
-				lines = [None] * span
+		span = PREVIEW_SPANS.get(name, 0)
+		if span and axis == 'horizontal' and width:
+			cells = [[x + offset, y, glyph, fore, back] for offset in range(0, span, width)
+				for x, y, glyph, fore, back in cells if x + offset < span]
+			width = span
+		elif span and axis == 'vertical' and lines:
+			cells = [[x, y + offset, glyph, fore, back] for offset in range(0, span, len(lines))
+				for x, y, glyph, fore, back in cells if y + offset < span]
+			lines = [None] * span
 		frame = {'width': width, 'height': len(lines), 'cells': cells}
 		if masks[index] is not None:
 			frame['light'] = masks[index]

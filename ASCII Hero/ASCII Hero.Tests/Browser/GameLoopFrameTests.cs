@@ -316,6 +316,66 @@ public sealed class GameLoopFrameTests
     }
 
     [TestMethod]
+    public async Task DebugShortcuts_RequireUppercaseAndParallaxNameExpires()
+    {
+        var (loop, _) = await CreateLoopAsync("Parallax");
+        var world = (World2D)Field("_world").GetValue(loop)!;
+        var initialParallax = world.Parallax;
+
+        loop.OnKeyDown("KeyF", "f");
+        Method("UpdateOverlayToggles").Invoke(loop, [0.0]);
+        Assert.IsFalse((bool)Field("_showFpsOverlay").GetValue(loop)!);
+        loop.OnKeyUp("KeyF");
+        Method("UpdateOverlayToggles").Invoke(loop, [0.0]);
+        loop.OnKeyDown("KeyF", "F");
+        Method("UpdateOverlayToggles").Invoke(loop, [0.0]);
+        Assert.IsTrue((bool)Field("_showFpsOverlay").GetValue(loop)!);
+        Method("UpdateOverlayToggles").Invoke(loop, [0.0]);
+        Assert.IsTrue((bool)Field("_showFpsOverlay").GetValue(loop)!);
+        loop.OnKeyUp("KeyF");
+        Method("UpdateOverlayToggles").Invoke(loop, [0.0]);
+        loop.OnKeyDown("KeyF", "F");
+        Method("UpdateOverlayToggles").Invoke(loop, [0.0]);
+        Assert.IsFalse((bool)Field("_showFpsOverlay").GetValue(loop)!);
+
+        loop.OnKeyUp("KeyF");
+        loop.OnKeyDown("KeyO", "o");
+        Method("UpdateOverlayToggles").Invoke(loop, [0.0]);
+        Assert.IsFalse((bool)Field("_showObjectCounterOverlay").GetValue(loop)!);
+        loop.OnKeyUp("KeyO");
+        Method("UpdateOverlayToggles").Invoke(loop, [0.0]);
+        loop.OnKeyDown("KeyO", "O");
+        Method("UpdateOverlayToggles").Invoke(loop, [0.0]);
+        Assert.IsTrue((bool)Field("_showObjectCounterOverlay").GetValue(loop)!);
+
+        loop.OnKeyUp("KeyO");
+        loop.OnKeyDown("KeyP", "p");
+        Method("UpdateOverlayToggles").Invoke(loop, [0.0]);
+        Assert.AreSame(initialParallax, world.Parallax);
+        Assert.AreEqual(0, (double)Field("_parallaxOverlayRemainingSeconds").GetValue(loop)!);
+
+        loop.OnKeyUp("KeyP");
+        Method("UpdateOverlayToggles").Invoke(loop, [0.0]);
+        loop.OnKeyDown("KeyP", "P");
+        Method("UpdateOverlayToggles").Invoke(loop, [0.0]);
+        Assert.AreNotSame(initialParallax, world.Parallax);
+        Assert.AreEqual(1.0, (double)Field("_parallaxOverlayRemainingSeconds").GetValue(loop)!);
+
+        var parallaxName = world.Parallax!.Clip;
+        var visibleGlyphs = new List<Glyph>();
+        Method("AddDebugOverlays").Invoke(loop, [visibleGlyphs, new LightingFrame()]);
+        Assert.Contains(parallaxName, new string([.. visibleGlyphs.Select(glyph => glyph.Character)]));
+
+        Method("UpdateOverlayToggles").Invoke(loop, [0.9]);
+        Assert.IsTrue((double)Field("_parallaxOverlayRemainingSeconds").GetValue(loop)! > 0);
+        Method("UpdateOverlayToggles").Invoke(loop, [0.1]);
+        Assert.AreEqual(0, (double)Field("_parallaxOverlayRemainingSeconds").GetValue(loop)!);
+        var expiredGlyphs = new List<Glyph>();
+        Method("AddDebugOverlays").Invoke(loop, [expiredGlyphs, new LightingFrame()]);
+        Assert.DoesNotContain(parallaxName, new string([.. expiredGlyphs.Select(glyph => glyph.Character)]));
+    }
+
+    [TestMethod]
     public async Task GearWheel_OpensWithHudAndPlayerAndGearSlots()
     {
         var (loop, _) = await CreateLoopAsync("Parallax");

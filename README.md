@@ -8,6 +8,8 @@ character-based 2D physics simulations.
 
 **[Play ASCII Hero](https://mbstigter.github.io/ASCII-Hero/)**
 
+![ASCII Hero gameplay screenshot](screenshot.png)
+
 Choose a world with Left/Right and press Enter. With the default Retro controls, use the arrow keys to
 move, `Z` to jump, `X` to interact or use gear, `C` to drop resource gear, and hold `Tab` to choose
 gear.

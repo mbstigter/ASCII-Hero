@@ -70,6 +70,37 @@ public sealed class InputStateTests
     }
 
     [TestMethod]
+    public void DebugShortcuts_RequireUppercaseCharacterAndClearOnKeyUp()
+    {
+        var input = new InputState();
+        input.KeyDown("KeyF", "f");
+        input.KeyDown("KeyO", "o");
+        input.KeyDown("KeyP", "p");
+
+        Assert.IsFalse(input.IsFpsToggleKeyDown);
+        Assert.IsFalse(input.IsObjectCounterToggleKeyDown);
+        Assert.IsFalse(input.IsParallaxCycleKeyDown);
+
+        input.KeyUp("KeyF");
+        input.KeyUp("KeyO");
+        input.KeyUp("KeyP");
+        input.KeyDown("KeyF", "F");
+        input.KeyDown("KeyO", "O");
+        input.KeyDown("KeyP", "P");
+
+        Assert.IsTrue(input.IsFpsToggleKeyDown);
+        Assert.IsTrue(input.IsObjectCounterToggleKeyDown);
+        Assert.IsTrue(input.IsParallaxCycleKeyDown);
+
+        input.KeyUp("KeyF");
+        input.KeyUp("KeyO");
+        input.KeyUp("KeyP");
+        Assert.IsFalse(input.IsFpsToggleKeyDown);
+        Assert.IsFalse(input.IsObjectCounterToggleKeyDown);
+        Assert.IsFalse(input.IsParallaxCycleKeyDown);
+    }
+
+    [TestMethod]
     public void IsGearRingKeyDown_Tab()
     {
         var input = new InputState();

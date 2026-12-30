@@ -33,6 +33,16 @@ dotnet test "ASCII Hero.slnx"
 - [Decisions](Decisions.md) explains selected decisions and their rationale.
 - [World-building guide](WorldBuildingGuide.md) covers authoring game content without C#.
 
+## Debug keys
+
+These development shortcuts need an uppercase letter, so hold Shift or turn on Caps Lock:
+
+| Key | Effect |
+| --- | --- |
+| `F` | Shows or hides the frame rate. |
+| `O` | Shows or hides the object count. |
+| `P` | Switches to the world's next parallax variant, if it has several, and briefly shows its name. |
+
 ## Release performance
 
 F5 and `dotnet run` use interpreted WebAssembly; `dotnet publish` produces the ahead-of-time compiled
@@ -42,9 +52,10 @@ and serves the standalone game under its expected base path.
 
 You can also run the script from the repository root with `.\tools\Run-ReleaseLocal.ps1`. It creates
 the asset manifest, serves the game at `http://127.0.0.1:8090/ASCII-Hero/` and opens an Edge app
-window. Press F in the game to display FPS, and Ctrl+C in the script window to stop the server. Use
-`-SkipPublish` only when the previous publish is still current. Publishing requires the WebAssembly
-workload; if it is missing, restore the workload as directed by the publish error.
+window. Check the frame rate with the `F` [debug key](#debug-keys). Press Ctrl+C in the script window
+to stop the server. Use `-SkipPublish` only when the previous publish is still current. Publishing
+requires the WebAssembly workload; if it is missing, restore the workload as directed by the publish
+error.
 
 The standalone build expects the `/ASCII-Hero/` base path, so serving it at the server root is not
 equivalent. Browser security settings can also affect performance: if the hosted build is slow in

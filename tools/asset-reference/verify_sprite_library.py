@@ -348,7 +348,7 @@ with sync_playwright() as p:
 			assert all(glyph == source[y % len(source)][x % len(source[0])] for x, y, glyph, fore, back in frame['cells'])
 			assert len({(fore, back) for x, y, glyph, fore, back in frame['cells']}) == 1
 		if variant['clip'].startswith(('industrial_', 'classical_')):
-			assert variant['animated'] and variant['mode'] == 'loop' and variant['seconds'] == 0.5
+			assert variant['animated'] and variant['mode'] == 'loop' and variant['seconds'] == 0.08
 			assert len(variant['frames']) == 2
 	assert {v['clip'] for v in spike['variants'] if v['clip'].startswith('industrial_')} == {
 		'industrial_up', 'industrial_down', 'industrial_left', 'industrial_right'}
@@ -361,7 +361,7 @@ with sync_playwright() as p:
 	assert [v['clip'] for v in swim['variants']] == ['swim_left', 'swim_idle', 'swim_right', 'swim_down', 'swim_up']
 	hang = next(row for row in player_rows if row['name'] == 'Hang')
 	for variant in hang['variants']:
-		assert all((frame['width'], frame['height']) == (3, 3) for frame in variant['frames'])
+		assert all((frame['width'], frame['height']) == (5, 3) for frame in variant['frames'])
 		canvas = page.get_by_role('img', name='Player / ' + variant['clip'], exact=True)
 		figure = canvas.locator('xpath=../..')
 		figure.scroll_into_view_if_needed()
@@ -461,11 +461,32 @@ with sync_playwright() as p:
 			assert canvas.evaluate("c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 0)")
 	pipe = next(row for row in rows if row['asset'] == 'Pipe')
 	assert [v['clip'] for v in pipe['variants']] == ['horizontal', 'vertical', 'industrial_horizontal', 'industrial_vertical', 'classical_horizontal', 'classical_vertical', 'ancient_horizontal', 'ancient_vertical']
+	ladder = next(row for row in rows if row['asset'] == 'Ladder')
+	for orientation, expected in [('horizontal', (8, 2)), ('vertical', (3, 8))]:
+		ancient = next(v for v in ladder['variants'] if v['clip'] == 'ancient_' + orientation)
+		assert all((frame['width'], frame['height']) == expected for frame in ancient['frames'])
+		for style in ['default', 'industrial', 'classical']:
+			variant = next(v for v in ladder['variants'] if v['clip'] == (style + '_' if style != 'default' else '') + orientation)
+			assert all((frame['width'], frame['height']) == expected for frame in variant['frames']), variant['clip']
 	for asset in ['Ladder', 'Pipe']:
 		row = next(row for row in rows if row['asset'] == asset)
 		for orientation in ['horizontal', 'vertical']:
 			variant = next(v for v in row['variants'] if v['clip'] == 'industrial_' + orientation)
 			assert variant['frames'][0]['cells']
+	for asset in ['Rope', 'Chain']:
+		row = next(row for row in rows if row['asset'] == asset)
+		for variant in row['variants']:
+			axis = 'horizontal' if 'horizontal' in variant['clip'] else 'vertical'
+			expected = (6, 1) if axis == 'horizontal' else (1, 6)
+			assert all((frame['width'], frame['height']) == expected for frame in variant['frames']), variant['clip']
+	vine = next(row for row in rows if row['asset'] == 'Vine')
+	variant = next(v for v in vine['variants'] if v['clip'] == 'vertical')
+	assert all((frame['width'], frame['height']) == (1, 6) for frame in variant['frames'])
+	laser = next(row for row in rows if row['asset'] == 'Laser')
+	for variant in laser['variants']:
+		axis = 'horizontal' if variant['clip'] in {'left', 'right'} else 'vertical'
+		expected = (6, 1) if axis == 'horizontal' else (1, 6)
+		assert all((frame['width'], frame['height']) == expected for frame in variant['frames']), variant['clip']
 	for asset in ['Button', 'Lever']:
 		row = next(row for row in rows if row['asset'] == asset)
 		assert [v['clip'] for v in row['variants']] == [

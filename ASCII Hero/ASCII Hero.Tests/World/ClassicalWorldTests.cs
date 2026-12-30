@@ -89,7 +89,7 @@ public sealed class ClassicalWorldTests
         var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Spike", [ancientName, classicalName], null);
         var source = Assert.ContainsSingle(sprite.GetClip(ancientName).Frames);
         var clip = sprite.GetClip(classicalName);
-        Assert.AreEqual(0.5, clip.FrameDurationSeconds);
+        Assert.AreEqual(0.08, clip.FrameDurationSeconds);
         Assert.HasCount(2, clip.Frames);
         Assert.AreEqual(source.Chars[0, 0], clip.Frames[0].Chars[0, 0]);
         Assert.AreEqual(source.Chars[0, 0], clip.Frames[1].Chars[0, 0]);

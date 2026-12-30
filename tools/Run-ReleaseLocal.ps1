@@ -71,7 +71,7 @@ $listener.Prefixes.Add("http://127.0.0.1:$Port/")
 $listener.Start()
 $url = "http://127.0.0.1:$Port$basePath"
 Write-Host "Serving $webRoot" -ForegroundColor Cyan
-Write-Host "Open $url  (press F in the game for the FPS overlay; Ctrl+C here to stop)" -ForegroundColor Green
+Write-Host "Open $url  (Ctrl+C here to stop)" -ForegroundColor Green
 
 if (-not $NoBrowser) {
 	try { Start-Process 'msedge.exe' -ArgumentList "--app=$url" }

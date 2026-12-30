@@ -100,7 +100,7 @@ public sealed class TimedHazardTests
     [DataRow("down")]
     [DataRow("left")]
     [DataRow("right")]
-    public async Task IndustrialSpikes_PulseWithoutChangingShapeOrHazard(string direction)
+    public async Task IndustrialSpikes_ShimmerWithoutChangingShapeOrHazard(string direction)
     {
         var industrialName = $"industrial_{direction}";
         var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Spike", [direction, industrialName], null);
@@ -108,7 +108,7 @@ public sealed class TimedHazardTests
         var clip = sprite.GetClip(industrialName);
         Assert.AreEqual("Steel", sprite.DefaultMaterial);
         Assert.HasCount(2, clip.Frames);
-        Assert.AreEqual(0.5, clip.FrameDurationSeconds);
+        Assert.AreEqual(0.08, clip.FrameDurationSeconds);
         Assert.AreEqual(AnimationMode.Loop, clip.AnimationMode);
         Assert.AreEqual(original.TileAxis, clip.TileAxis);
         var reference = Assert.ContainsSingle(original.Frames);
@@ -125,7 +125,7 @@ public sealed class TimedHazardTests
             Assert.AreEqual("Steel", hazard.MaterialName);
             Assert.IsTrue(hazard.IsHarmful);
             CollectionAssert.AreEqual(originalRects, hazard.CollisionRects.ToArray());
-            hazard.AdvanceAnimation(0.5);
+            hazard.AdvanceAnimation(0.08);
         }
         Assert.IsNull(original.FrameDurationSeconds);
     }

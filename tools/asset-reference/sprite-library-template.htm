@@ -287,9 +287,6 @@
                             if (preview.index === variant.frames.length - 1) preview.direction = -1;
                             if (preview.index === 0) preview.direction = 1;
                             preview.index += preview.direction;
-                        } else if (variant.mode === "once") {
-                            if (preview.index === variant.frames.length - 1) continue;
-                            preview.index++;
                         } else {
                             preview.index = (preview.index + 1) % variant.frames.length;
                         }

@@ -109,8 +109,8 @@ public sealed class KeyBindingsPresetTests
         var settings = Settings.Replace("Action1 = X, KeyX", "Action1 = F, KeyF")
             .Replace("Jump = Z, KeyZ", "Jump = O, KeyO");
         var input = new InputState { Preset = KeyBindingsPreset.Load(IniDocument.Parse(settings))[1] };
-        input.KeyDown("KeyF");
-        input.KeyDown("KeyO");
+        input.KeyDown("KeyF", "F");
+        input.KeyDown("KeyO", "O");
         Assert.IsTrue(input.IsAction1KeyDown);
         Assert.IsTrue(input.IsJumpKeyDown);
         Assert.IsTrue(input.IsFpsToggleKeyDown);

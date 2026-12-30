@@ -1700,8 +1700,9 @@ NightStart = 20
   dawn. With only day and night versions, the switch to day is halfway through dawn and the switch
   to night halfway through dusk, rounded down to the whole hour (`7` and `19` with the defaults).
   The version is chosen when the main world loads and remains selected for that run, including
-  after returning from a sub-world, unless the player cycles variants with the temporary `P` preview
-  shortcut. Any other key, or an invalid hour, stops a world with a parallax strip from loading.
+  after returning from a sub-world, unless the player cycles variants with the temporary uppercase
+  `P` preview shortcut. Any other key, or an invalid hour, stops a world with a parallax strip from
+  loading.
 
 The required `[KeyBindingsPresets]` section lists control presets in selection order; the first is
 the default. Each identifier names a `[KeyBindings.<identifier>]` section, while its value is the
@@ -1730,24 +1731,25 @@ section order, without separators if all are single characters, or separated by 
 Labels cannot be empty or contain commas, braces, control characters, or supplementary Unicode
 characters, and the complete control line must fit `ViewportColumns`. Key codes are case-sensitive
 physical key identifiers, not characters typed; for example, `KeyA` refers to a key position even on
-a keyboard layout that labels it differently. Common letter, digit, arrow, function, modifier, punctuation, navigation and numpad
-codes are supported. Browser and operating-system shortcuts may intercept some keys.
+a keyboard layout that labels it differently. Common letter, digit, arrow, function, modifier,
+punctuation, navigation and numpad codes are supported. Browser and operating-system shortcuts may
+intercept some keys.
 
 WASD and the arrows always move, Space always jumps, and Tab is always a gear-ring key, in addition
 to the selected preset's bindings. The ring is available only with a visible HUD, a player and at
 least one gear slot. Action1 operates switches and key gates, uses healing gear, toggles portable
-lights, throws selected gear, and activates held thrust equipment. Action2 drops a
-selected resource item, whether refillable or not. Each effective key must belong to only one
-gameplay function; Escape is reserved for cancel/exit. Q is available for a preset to use. Enter
-always confirms menus, even if a preset assigns it to a movement direction or the gear wheel; use
-the other movement keys for menu navigation in that case. Page Up/Down select interface colors on
-world selection regardless of their preset bindings, but retain those bindings during gameplay and
-in other menus. While the gear ring is open, number-row and numpad keys select slots directly and
-take priority over simultaneous movement keys; avoid
-assigning them to gear-wheel navigation if both functions are needed there. F and O remain
-unreserved development shortcuts; assigning either will also toggle its debug overlay. P is likewise
-unreserved and cycles the loaded parallax variants during play. Invalid presets fail loading with an
-error identifying the setting.
+lights, throws selected gear, and activates held thrust equipment. Action2 drops a selected resource
+item, whether refillable or not. Each effective key must belong to only one gameplay function;
+Escape is reserved for cancel/exit. Q is available for a preset to use. Enter always confirms menus,
+even if a preset assigns it to a movement direction or the gear wheel; use the other movement keys
+for menu navigation in that case. Page Up/Down select interface colors on world selection regardless
+of their preset bindings, but retain those bindings during gameplay and in other menus. While the
+gear ring is open, number-row and numpad keys select slots directly and take priority over
+simultaneous movement keys; avoid assigning them to gear-wheel navigation if both functions are
+needed there. Uppercase `F` and `O` remain unreserved development shortcuts that toggle the FPS and
+object-count overlays; uppercase `P` likewise cycles the loaded parallax variants during play.
+Lowercase presses only perform their assigned function, while an uppercase press does both. Invalid
+presets fail loading with an error identifying the setting.
 
 The `[Gear]` section lists the kinds of gear the player can carry, one per line as `Name =
 SpriteAsset`. The value names the sprite asset, including any group folder, just like an `Asset` key

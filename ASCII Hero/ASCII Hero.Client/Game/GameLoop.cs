@@ -187,12 +187,13 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     /// <summary>World object-count overlay, toggled by <see cref="InputState.IsObjectCounterToggleKeyDown"/>; sits under the FPS overlay.</summary>
     private readonly UILabel _objectCounterLabel = new(col: 0, row: 1, width: 12, height: 1);
 
-    /// <summary>Temporary: names the parallax variant shown once <see cref="InputState.IsParallaxCycleKeyDown"/> was pressed; sits under the object-count overlay.</summary>
+    /// <summary>Names the briefly displayed parallax variant; sits under the object-count overlay.</summary>
     private readonly UILabel _parallaxLabel = new(col: 0, row: 2, width: 12, height: 1);
 
+    private const double ParallaxOverlayDurationSeconds = 1.0;
     private bool _showFpsOverlay;
     private bool _showObjectCounterOverlay;
-    private bool _showParallaxOverlay;
+    private double _parallaxOverlayRemainingSeconds;
 
     /// <summary>Smoothed frames per second, based on accepted animation-frame timestamps.</summary>
     private double _smoothedFps;
@@ -393,7 +394,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             }
             return;
         }
-        _input.KeyDown(code);
+        _input.KeyDown(code, key);
     }
 
     [JSInvokable]
@@ -421,11 +422,10 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         _isProcessingFrame = true;
         try
         {
-            UpdateOverlayToggles();
-            UpdateSmoothedFps(timestampMilliseconds);
-
             // Clamp delta to avoid huge jumps after tab switches, etc.
             deltaSeconds = Math.Clamp(deltaSeconds, 0, GameDefaults.MaxFrameDeltaSeconds);
+            UpdateOverlayToggles(deltaSeconds);
+            UpdateSmoothedFps(timestampMilliseconds);
 
             switch (_mode)
             {
@@ -457,8 +457,10 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         }
     }
 
-    private void UpdateOverlayToggles()
+    private void UpdateOverlayToggles(double deltaSeconds)
     {
+        _parallaxOverlayRemainingSeconds = Math.Max(0, _parallaxOverlayRemainingSeconds - deltaSeconds);
+
         var fpsToggleKeyDown = _input.IsFpsToggleKeyDown;
         if (fpsToggleKeyDown && !_wasFpsToggleKeyDown)
         {
@@ -477,7 +479,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         if (parallaxCycleKeyDown && !_wasParallaxCycleKeyDown && _mode == GameMode.Playing)
         {
             _world.CycleParallax();
-            _showParallaxOverlay = true;
+            _parallaxOverlayRemainingSeconds = ParallaxOverlayDurationSeconds;
         }
         _wasParallaxCycleKeyDown = parallaxCycleKeyDown;
     }
@@ -1041,7 +1043,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
             UIRenderer.AddLabel(glyphs, _objectCounterLabel, _renderer.CellWidthPixels, _renderer.CellHeightPixels);
         }
 
-        if (_showParallaxOverlay && _world.Parallax is { } parallax)
+        if (_parallaxOverlayRemainingSeconds > 0 && _world.Parallax is { } parallax)
         {
             var parallaxText = parallax.Clip;
             _parallaxLabel.Col = _viewportWidthCells - parallaxText.Length;
