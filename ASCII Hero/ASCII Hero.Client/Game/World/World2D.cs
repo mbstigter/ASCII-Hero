@@ -291,8 +291,8 @@ public partial class World2D
     /// <summary>
     /// The last <see cref="CollectableType.Checkpoint"/> collectable's position the player
     /// triggered, set by <see cref="Physics.CollisionSystem.ResolveHazardsAndCollectables"/>. Null
-    /// until the first checkpoint is triggered. Consumed by <see cref="Respawn"/> as the
-    /// preferred respawn position, falling back to <see cref="PlayerSpawnPosition"/> when null.
+    /// until the first checkpoint is triggered. At respawn its X coordinate aligns with the
+    /// player's occupied left edge; when null, <see cref="PlayerSpawnPosition"/> is used instead.
     /// </summary>
     public Vector2D? RespawnPoint { get; set; }
 
@@ -524,9 +524,10 @@ public partial class World2D
         }
 
         var direction = Player.LastFacingX;
+        var bounds = Player.PhysicalBounds;
         var position = new Vector2D(
-            direction > 0 ? Player.Right : Player.Left - item.Size.X,
-            Player.Top);
+            direction > 0 ? bounds.Right : bounds.Left - item.Size.X,
+            bounds.Top);
         var spawnRects = item.LocalCollisionRects.Select(rect => rect.Translate(position)).ToList();
         var blocked = Objects.Any(body =>
             !ReferenceEquals(body, Player)
@@ -581,16 +582,19 @@ public partial class World2D
     }
 
     /// <summary>
-    /// Resets the player back to a respawn state - position to <see cref="RespawnPoint"/> if set,
-    /// otherwise <see cref="PlayerSpawnPosition"/>; velocity to <see cref="Vector2D.Zero"/> so it
-    /// doesn't retain any pre-death momentum; and health back to a full bar. Called by
+    /// Resets the player back to a respawn state - aligns the occupied left edge with
+    /// <see cref="RespawnPoint"/> if set, otherwise uses <see cref="PlayerSpawnPosition"/>;
+    /// velocity is set to <see cref="Vector2D.Zero"/> so it doesn't retain pre-death momentum,
+    /// and health is restored to a full bar. Called by
     /// <see cref="GameLoop"/> once the <see cref="World.PendingTransition.Death"/> delay has passed
     /// and the player still has lives left. Held keys and rings are kept; any post-hurt safe
     /// window is cleared.
     /// </summary>
     public void Respawn()
     {
-        Player.Position = RespawnPoint ?? PlayerSpawnPosition;
+        Player.Position = RespawnPoint is { } checkpoint
+            ? new Vector2D(checkpoint.X - Player.LocalPhysicalBounds.X, checkpoint.Y)
+            : PlayerSpawnPosition;
         Player.Velocity = Vector2D.Zero;
         Player.Health = GameDefaults.PlayerFullHealth;
         Player.Recovery.Clear();

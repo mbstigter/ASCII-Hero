@@ -1,7 +1,8 @@
-  F
- EDE
+  F  
+ EDE 
 DEFED
- DED
-  A
-  A
-  A
+ DED 
+  A  
+  A  
+  A  
+//end

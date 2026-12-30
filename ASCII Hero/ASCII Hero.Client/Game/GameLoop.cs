@@ -596,9 +596,10 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         _wasAction2KeyDown = _input.IsAction2KeyDown;
         _suppressEquipmentAction = _input.IsAction1KeyDown;
 
+        var cameraBounds = _world.CameraTarget.PhysicalBounds;
         _camera.SnapTo(
-            _world.CameraTarget.Position,
-            _world.CameraTarget.Size,
+            new Vector2D(cameraBounds.X, cameraBounds.Y),
+            new Vector2D(cameraBounds.Width, cameraBounds.Height),
             _world.WidthCells,
             _world.HeightCells,
             _viewportWidthCells,
@@ -777,9 +778,10 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         _animation.Update(_world, deltaSeconds);
         PlayQueuedSounds();
 
+        var cameraBounds = _world.CameraTarget.PhysicalBounds;
         _camera.Follow(
-            _world.CameraTarget.Position,
-            _world.CameraTarget.Size,
+            new Vector2D(cameraBounds.X, cameraBounds.Y),
+            new Vector2D(cameraBounds.Width, cameraBounds.Height),
             _world.WidthCells,
             _world.HeightCells,
             _viewportWidthCells,

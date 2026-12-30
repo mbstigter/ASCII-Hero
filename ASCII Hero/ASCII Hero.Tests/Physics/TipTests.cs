@@ -96,7 +96,7 @@ public sealed class TipTests
         var (world, below, _) = await LoadAsync();
         var player = world.Player;
         MakeUnpickable(below);
-        PlaceOn(player, below, offsetX: -2.7);
+        PlaceOn(player, below, offsetX: -3.7);
 
         Run(world, 1.0);
 

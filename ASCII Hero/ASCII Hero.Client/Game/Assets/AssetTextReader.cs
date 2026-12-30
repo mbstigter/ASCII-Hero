@@ -3,13 +3,14 @@ namespace ASCII_Hero.Client.Game.Assets;
 /// <summary>
 /// Parses the raw text content of asset layer files
 /// (_characters/_foregroundcolors/_backgroundcolors.txt) into per-frame char grids,
-/// applying the padding and "//end" frame-splitting rules. Only handles grid parsing; folder
+/// applying the padding and frame-termination rules. Only handles grid parsing; folder
 /// resolution and settings are handled by <see cref="AssetPathResolver"/> and
 /// <see cref="SpriteLoader"/>.
 /// </summary>
 public static class AssetTextReader
 {
-    private const string FrameSeparator = "//end";
+    private const string FrameTerminator = "//end frame";
+    private const string FileTerminator = "//end";
 
     /// <summary>
     /// Splits characters-layer content into frames and infers each frame's width/height from its own
@@ -84,31 +85,9 @@ public static class AssetTextReader
     }
 
     /// <summary>
-    /// Pads or truncates raw grid content (e.g. an object-placement grid) to the given fixed
-    /// dimensions, which match the world background's dimensions rather than being inferred from
-    /// the grid's own content. Missing rows/columns are padded with <paramref name="emptyChar"/>.
-    /// </summary>
-    public static char[,] ParseFixedSizeGrid(string content, int width, int height, char emptyChar)
-    {
-        var lines = content.Replace("\r\n", "\n").TrimEnd('\n').Split('\n');
-        var grid = new char[height, width];
-
-        for (var row = 0; row < height; row++)
-        {
-            var line = row < lines.Length ? lines[row] : string.Empty;
-            for (var col = 0; col < width; col++)
-            {
-                grid[row, col] = col < line.Length ? line[col] : emptyChar;
-            }
-        }
-
-        return grid;
-    }
-
-    /// <summary>
     /// Pads/truncates every frame of a fixed-size, multi-frame layer file (e.g. a world's
     /// thumbnail characters layer) to exactly <paramref name="width"/> x <paramref name="height"/>,
-    /// splitting on <c>//end</c> like <see cref="ParseCharsLayer"/>. Unlike that method, dimensions
+    /// using the same frame markers as <see cref="ParseCharsLayer"/>. Unlike that method, dimensions
     /// are fixed rather than inferred from content.
     /// </summary>
     public static IReadOnlyList<char[,]> ParseFixedSizeFrames(string content, int width, int height, char emptyChar)
@@ -198,7 +177,8 @@ public static class AssetTextReader
 
         foreach (var line in content.Replace("\r\n", "\n").TrimEnd('\n').Split('\n'))
         {
-            if (line.Trim() == FrameSeparator)
+            var marker = line.Trim();
+            if (marker is FrameTerminator or FileTerminator)
             {
                 blocks.Add(current);
                 current = [];
@@ -208,7 +188,10 @@ public static class AssetTextReader
             current.Add(line);
         }
 
-        blocks.Add(current);
+        if (current.Count > 0)
+        {
+            blocks.Add(current);
+        }
         return blocks;
     }
 }

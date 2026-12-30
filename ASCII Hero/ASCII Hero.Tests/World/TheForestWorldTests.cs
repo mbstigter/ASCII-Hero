@@ -34,9 +34,9 @@ public sealed class TheForestWorldTests
         var pipe = Assert.ContainsSingle(world.Objects.Where(body => body.Sprite?.Name == "Pipe"));
         Assert.AreEqual(pipe.Right + 2, highJump.Position.X);
         Assert.AreEqual(floor.Position.Y, highJump.Bottom);
-        Assert.AreEqual(2, world.Player.Position.X);
+        Assert.AreEqual(2, world.Player.PhysicalBounds.Left);
         Assert.AreEqual(12, speed.Position.X);
-        Assert.IsGreaterThanOrEqualTo(4, speed.Position.X - world.Player.Right);
+        Assert.IsGreaterThanOrEqualTo(4, speed.Position.X - world.Player.PhysicalBounds.Right);
         Assert.AreEqual(floor.Position.Y - 1, speed.Bottom);
         Assert.AreEqual(floor.Position.Y - 1, invincibility.Bottom);
         Assert.AreEqual(122, invincibility.Position.X);

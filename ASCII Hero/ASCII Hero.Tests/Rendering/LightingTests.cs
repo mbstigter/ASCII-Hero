@@ -120,7 +120,7 @@ public sealed class LightingTests
         Assert.AreEqual(60, world.WidthCells);
         Assert.AreEqual(20, world.HeightCells);
         Assert.AreEqual(1, world.SubWorld);
-        Assert.AreEqual(new Vector2D(8, 16), world.Entries["FromMain"]);
+        Assert.AreEqual(new Vector2D(7, 16), world.Entries["FromMain"]);
         Assert.AreEqual(new Vector2D(55, 11), Assert.ContainsSingle(world.Objects.OfType<Portal2D>()).Position);
 
         var camera = new Camera();

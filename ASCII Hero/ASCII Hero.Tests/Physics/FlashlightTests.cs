@@ -138,7 +138,7 @@ public sealed class FlashlightTests
             Assert.AreEqual("Walk", world.Player.ResolvedPose);
             var expectedClip = suffix == "idle" ? $"{prefix}_walk_idle" : $"walk_{suffix}";
             Assert.AreSame(world.Player.Sprite.GetClip(expectedClip), world.Player.Clip);
-            Assert.AreEqual(new Vector2D(3, 3), world.Player.Size);
+            Assert.AreEqual(new Vector2D(5, 3), world.Player.Size);
             Assert.AreSame(item, world.Player.UpdateAttachedEquipment());
             Assert.IsTrue(world.Player.IsEquipmentInFront);
             Assert.AreEqual("Step", world.Player.Sprite.PoseSounds[world.Player.ResolvedPose]);
@@ -192,7 +192,7 @@ public sealed class FlashlightTests
             Assert.AreEqual(facing, world.Player.ResolvedFacing);
             Assert.AreEqual($"flashlight_jump_{suffix}", world.Player.Clip.Name);
             Assert.AreNotSame(world.Player.Sprite.GetClip($"torch_jump_{suffix}"), world.Player.Clip);
-            Assert.AreEqual(new Vector2D(3, 3), world.Player.Size);
+            Assert.AreEqual(new Vector2D(5, 3), world.Player.Size);
             Assert.AreSame(flashlight, world.Player.UpdateAttachedEquipment());
             Assert.IsTrue(world.Player.IsEquipmentInFront);
             Assert.AreEqual($"{state}_carried_{suffix}", flashlight.Clip.Name);
@@ -282,7 +282,7 @@ public sealed class FlashlightTests
         var platform = world.Objects.Single(body => body.Position.Equals(new Vector2D(54, 7)));
         InteractionHandler.OnCollected(world, world.Player, flashlight);
         world.ApplyPendingRemovals();
-        world.Player.Position = new Vector2D(60, 4);
+        world.Player.Position = new Vector2D(59, 4);
         world.Player.AddContact(ContactType.SurfaceBottom, platform);
         Assert.IsTrue(world.Player.TrySelectGear(world.Player.FindGear("Flashlight")!));
         Assert.IsTrue(world.TryToggleLight());
@@ -293,7 +293,7 @@ public sealed class FlashlightTests
             world.Player.UpdatePose();
             Assert.AreSame(flashlight, world.Player.UpdateAttachedEquipment());
             Assert.AreEqual($"on_carried_{suffix}", flashlight.Clip.Name);
-            Assert.AreEqual(suffix == "idle" ? '▪' : '▬', flashlight.Frame.Chars[1, glyphX - 60]);
+            Assert.AreEqual(suffix == "idle" ? '▪' : '▬', flashlight.Frame.Chars[1, glyphX - 59]);
             flashlight.AdvanceAnimation(0.12);
             var lights = LightingRenderer.BuildFrame(world, new Camera(), 100, 25, 1, 1).Lights;
             var center = Assert.ContainsSingle(lights.Where(rect => rect.X == glyphX && rect.Y == 5));

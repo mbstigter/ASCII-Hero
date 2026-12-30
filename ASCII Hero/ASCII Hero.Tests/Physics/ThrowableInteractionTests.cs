@@ -174,7 +174,7 @@ public sealed class ThrowableInteractionTests
         // Passable, so once settled on the floor it can lie under the player's left foot instead of being pushed apart.
         rock.IsPassable = true;
         Run(world, 1.0);
-        player.Position = new Vector2D(x: rock.Position.X, y: rock.Bottom - player.Size.Y);
+        player.Position = new Vector2D(x: rock.Position.X - 1, y: rock.Bottom - player.Size.Y);
         player.Velocity = new Vector2D(x: 0, y: 0);
         rock.Launch(rock.Position, new Vector2D(x: 0, y: GameDefaults.ThrowableRestSpeed / 2));
 
@@ -242,7 +242,7 @@ public sealed class ThrowableInteractionTests
         Assert.AreSame(gear, player.SelectedGear);
         Assert.Contains(rock, world.Objects);
         Assert.IsTrue(rock.IsThrown);
-        Assert.IsGreaterThanOrEqualTo(player.Right, rock.Left);
+        Assert.IsGreaterThanOrEqualTo(player.PhysicalBounds.Right, rock.Left);
         Assert.IsGreaterThan(0.0, rock.Velocity.X);
         Assert.IsLessThan(0.0, rock.Velocity.Y);
     }

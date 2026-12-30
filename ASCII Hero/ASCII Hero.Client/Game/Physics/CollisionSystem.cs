@@ -765,18 +765,21 @@ public class CollisionSystem
         var restitution = body.Restitution;
         var position = body.Position;
         var velocity = body.Velocity;
+        var bounds = body.PhysicalBounds;
+        var offsetX = bounds.X - position.X;
+        var offsetY = bounds.Y - position.Y;
 
         if (body is DynamicObject2D dynamicObject &&
-            ((position.X < 0 && velocity.X <= -PhysicsConstants.RestingBounceSpeedThreshold)
-            || (position.X > world.WidthCells - body.Size.X && velocity.X >= PhysicsConstants.RestingBounceSpeedThreshold)
-            || (position.Y < 0 && velocity.Y <= -PhysicsConstants.RestingBounceSpeedThreshold)
-            || (position.Y > world.HeightCells - body.Size.Y && velocity.Y >= PhysicsConstants.RestingBounceSpeedThreshold)))
+            ((bounds.Left < 0 && velocity.X <= -PhysicsConstants.RestingBounceSpeedThreshold)
+            || (bounds.Right > world.WidthCells && velocity.X >= PhysicsConstants.RestingBounceSpeedThreshold)
+            || (bounds.Top < 0 && velocity.Y <= -PhysicsConstants.RestingBounceSpeedThreshold)
+            || (bounds.Bottom > world.HeightCells && velocity.Y >= PhysicsConstants.RestingBounceSpeedThreshold)))
         {
             world.PlaySound(dynamicObject.HitSoundName);
         }
 
-        (position.X, velocity.X) = ClampAxisToBounds(position.X, velocity.X, 0.0, world.WidthCells - body.Size.X, restitution);
-        (position.Y, velocity.Y) = ClampAxisToBounds(position.Y, velocity.Y, 0.0, world.HeightCells - body.Size.Y, restitution);
+        (position.X, velocity.X) = ClampAxisToBounds(position.X, velocity.X, -offsetX, world.WidthCells - offsetX - bounds.Width, restitution);
+        (position.Y, velocity.Y) = ClampAxisToBounds(position.Y, velocity.Y, -offsetY, world.HeightCells - offsetY - bounds.Height, restitution);
 
         body.Position = position;
         body.Velocity = velocity;

@@ -6,7 +6,16 @@
                 
                 
 ZZZZZZZZZZZZZZZZ
-//end
+//end frame
+                
+     Z      Z   
+                
+  Z             
+    ZZZ    ZZZ  
+                
+                
+ZZZZZZZZZZZZZZZZ
+//end frame
                 
      Z      Z   
                 
@@ -16,11 +25,3 @@ ZZZZZZZZZZZZZZZZ
                 
 ZZZZZZZZZZZZZZZZ
 //end
-                
-     Z      Z   
-                
-  Z             
-    ZZZ    ZZZ  
-                
-                
-ZZZZZZZZZZZZZZZZ

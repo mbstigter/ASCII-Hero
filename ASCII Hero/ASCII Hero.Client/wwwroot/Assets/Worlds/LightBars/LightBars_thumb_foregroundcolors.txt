@@ -6,7 +6,7 @@ LJ.L........L.EL
 LJ.....LL.....EL
 L...LLLLLLLL...L
 LLLLLLLLLLLLLLLL
-//end
+//end frame
 LLLLLLLLLLLLLLLL
 L...VVVVVVVV...L
 L1.....LL.....EL
@@ -15,3 +15,4 @@ L1.L........L.EL
 L1.....LL.....EL
 L...LLLLLLLL...L
 LLLLLLLLLLLLLLLL
+//end

@@ -331,7 +331,7 @@ public sealed class TorchTests
         var platform = world.Objects.Single(body => body.Position.Equals(new Vector2D(54, 7)));
         InteractionHandler.OnCollected(world, world.Player, torch);
         world.ApplyPendingRemovals();
-        world.Player.Position = new Vector2D(60, 4);
+        world.Player.Position = new Vector2D(59, 4);
         world.Player.AddContact(ContactType.SurfaceBottom, platform);
         world.Player.MoveIntentX = direction;
         Assert.IsTrue(world.Player.TrySelectGear(world.Player.FindGear("Torch")!));
@@ -378,7 +378,7 @@ public sealed class TorchTests
             Assert.AreEqual("Jump", world.Player.ResolvedPose);
             Assert.AreEqual(facing, world.Player.ResolvedFacing);
             Assert.AreEqual($"torch_jump_{suffix}", world.Player.Clip.Name);
-            Assert.AreEqual(new Vector2D(3, 3), world.Player.Size);
+            Assert.AreEqual(new Vector2D(5, 3), world.Player.Size);
             Assert.AreSame(torch, world.Player.UpdateAttachedEquipment());
             Assert.IsTrue(world.Player.IsEquipmentInFront);
             Assert.AreEqual(state == "empty" ? $"empty_carried_{suffix}"
@@ -426,7 +426,7 @@ public sealed class TorchTests
         var glyphs = new WorldRenderer { CellWidthPixels = 1, CellHeightPixels = 1 }
             .BuildFrame(world, new Camera(), 100, 25);
         var fixture = glyphs.FindLastIndex(glyph => glyph.Character == 'Ī'
-            && glyph.PixelX == torch.Position.X + 1 && glyph.PixelY == torch.Position.Y + 1);
+            && glyph.PixelX == torch.Position.X + 2 && glyph.PixelY == torch.Position.Y + 1);
         Assert.IsGreaterThanOrEqualTo(0, fixture);
         var playerCells = 0;
         for (var row = 0; row < world.Player.Frame.Height; row++)
@@ -602,7 +602,7 @@ public sealed class TorchTests
                 torch.Resource!.Consume(torch.Resource.Remaining);
             }
             world.Player.UpdateAttachedEquipment();
-            Assert.AreEqual(3, torch.Frame.Width);
+            Assert.AreEqual(4, torch.Frame.Width);
             var playerCenterX = world.Player.Position.X + world.Player.Size.X / 2;
             Assert.IsTrue(world.TryDropContainer());
             Assert.AreEqual(state, torch.Clip.Name);
@@ -622,9 +622,9 @@ public sealed class TorchTests
     }
 
     [TestMethod]
-    [DataRow("left", 0)]
-    [DataRow("idle", 1)]
-    [DataRow("right", 2)]
+    [DataRow("left", 1)]
+    [DataRow("idle", 2)]
+    [DataRow("right", 3)]
     public async Task FacingVariants_AlignUnlitLitAndEmptyFixturesWithWholeLightMasks(string facing, int column)
     {
         var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Light/Torch",
@@ -634,7 +634,7 @@ public sealed class TorchTests
             var frame = Assert.ContainsSingle(sprite.GetClip(clipName).Frames);
             Assert.AreEqual('Ī', frame.Chars[1, column], clipName);
             Assert.IsNull(frame.Light);
-            for (var x = 0; x < 3; x++)
+            for (var x = 0; x < frame.Width; x++)
             {
                 Assert.AreEqual(' ', frame.Chars[0, x], clipName);
                 Assert.AreEqual(x == column ? 'Ī' : ' ', frame.Chars[1, x], clipName);
@@ -652,13 +652,14 @@ public sealed class TorchTests
             Assert.IsNotNull(light);
             Assert.IsNotNull(worldLight);
             Assert.AreEqual(worldLight.GetLength(0), light.GetLength(0));
-            Assert.AreEqual(worldLight.GetLength(1) + column, light.GetLength(1));
-            Assert.AreEqual((byte)(index == 0 ? 10 : 9), light[-sprite.LightOffsetY, column - sprite.LightOffsetX]);
+            var originalColumn = column - 1;
+            Assert.AreEqual(worldLight.GetLength(1) + originalColumn, light.GetLength(1));
+            Assert.AreEqual((byte)(index == 0 ? 10 : 9), light[-sprite.LightOffsetY, column - sprite.LightOffsetXFor(lit)]);
             for (var row = 0; row < light.GetLength(0); row++)
             {
                 for (var x = 0; x < light.GetLength(1); x++)
                 {
-                    Assert.AreEqual(x < column ? (byte)0 : worldLight[row, x - column], light[row, x],
+                    Assert.AreEqual(x < originalColumn ? (byte)0 : worldLight[row, x - originalColumn], light[row, x],
                         $"{facing}, frame {index}, row {row}, column {x}");
                 }
             }
@@ -670,7 +671,7 @@ public sealed class TorchTests
     {
         var (world, torch, _) = await LoadAsync();
         Assert.IsTrue(world.TryToggleLight());
-        foreach (var (facing, x) in new[] { ("left", 0), ("idle", 1), ("right", 2) })
+        foreach (var (facing, x) in new[] { ("left", 1), ("idle", 2), ("right", 3) })
         {
             var off = torch.Sprite.GetClip($"off_carried_{facing}").Frames[0];
             var clip = torch.Sprite.GetClip($"on_carried_{facing}");
@@ -684,7 +685,7 @@ public sealed class TorchTests
                 Assert.AreEqual(index == 0 ? '♣' : '♠', frame.Chars[0, x]);
                 Assert.AreEqual('Ī', frame.Chars[1, x]);
                 Assert.IsNotNull(frame.Light);
-                Assert.AreEqual(index == 0 ? 10 : 9, frame.Light[-torch.Sprite.LightOffsetY, x - torch.Sprite.LightOffsetX]);
+                Assert.AreEqual(index == 0 ? 10 : 9, frame.Light[-torch.Sprite.LightOffsetY, x - torch.Sprite.LightOffsetXFor(clip)]);
             }
         }
         var originalPosition = world.Player.Position;

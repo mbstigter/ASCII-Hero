@@ -158,10 +158,27 @@ lines are padded on the right with `EmptyChar`. Corresponding color frames are p
 to those dimensions; missing frames, rows or files are treated as empty. A light layer instead has
 its own dimensions and must have the same number of frames as the character layer.
 
-Separate multiple **frames** of a clip with a line containing only `//end`. This separates frames,
-not clips: each clip has its own files. A single-frame clip needs no separator. Color frames are
-matched to character frames by order, so their separator lines need not occur at the same line
-numbers. For predictable artwork, author each color frame to match its character frame.
+In each frame-based artwork file, end every frame except the last with a line containing only
+`//end frame`. End the final frame and the file with a line containing only `//end`, including for
+single-frame files; do not add an extra empty line after it. For example:
+
+```text
+ABC
+DEF
+//end frame
+GHI
+JKL
+//end
+```
+
+This is an authoring convention, not a loader requirement: a final marker may be omitted, and the
+loader accepts either marker as a frame boundary for compatibility with existing assets. Consecutive
+markers represent an empty frame. Markers end frames, not clips: each clip has its own files. Color
+frames are matched to character frames by order, so their marker lines need not occur at the same line
+numbers. For predictable artwork, author each color frame to match its character frame and make its
+rows the same width, including any `EmptyChar` padding. These markers apply to sprite, thumbnail,
+parallax and static world artwork layers; object-placement grids also use a final `//end` as described
+in §3. They do not apply to settings files.
 
 A multi-frame clip can animate over time or in response to travel, using settings in `[Animation]`
 or `[Animation.{clipName}]`. It can instead hold a static frame when it has no applicable timing or
@@ -177,11 +194,11 @@ codes. The sprite's `EmptyChar` does not apply to this layer.
 
 Each mask frame has its own dimensions, inferred from its content; short rows are padded with
 spaces. It may extend beyond the artwork, including over empty character cells, without changing the
-object's size or collisions. A light file must have exactly the same number of `//end`-separated
-frames as its character file. The active clip/frame supplies both artwork and light, so existing
-animation timing and facing changes also animate or redirect the light. Omit the file on an unlit
-clip. A frame with no light can be an empty line before its `//end` separator. For example, a door's
-closed frame can have an empty mask, followed by progressively stronger masks as it opens. The same
+object's size or collisions. A light file must have exactly the same number of frames as its character
+file. The active clip/frame supplies both artwork and light, so existing animation timing and facing
+changes also animate or redirect the light. Omit the file on an unlit clip. A frame with no light can
+be an empty line before its frame or file end marker. For example, a door's closed frame can have an
+empty mask, followed by progressively stronger masks as it opens. The same
 masks fade out automatically when its animation reverses. The light adds no visible artwork and does
 not change the door's collision shape.
 
@@ -624,7 +641,9 @@ Swim = swim_idle
   corner staying fixed moves the *bottom* edge. Convey a "shorter"/"crouched" pose by leaving
   authored rows/columns blank (a full-size box with an empty edge, the same way a pose narrower than
   its walk-cycle peers would leave empty side columns rather than a truly narrower grid) rather than
-  by actually authoring a smaller grid.
+  by actually authoring a smaller grid. The shared player movement artwork uses a 5-by-3 canvas;
+  its effect clips may have different dimensions. Empty canvas padding is excluded from physical
+  bounds, and any visible cells added to the outer columns participate in collisions.
 - For a character whose pose set follows movement state (the player being the main example), every
   supported pose, such as `Clamber` while crawling on a hangable surface, must have a matching
   explicit or convention-derived pose, and every clip in that pose must have at least its
@@ -729,15 +748,17 @@ World1_objects.ini
 ```
 
 - `World1_objects.txt`/`World1_objects.ini` are the world's **mandatory, sole authoritative** layout
-  definition. Use a single grid in `World1_objects.txt`, without `//end` frame separators. Its
-  widest line and line count set the world's width and height — never the background or foreground
+  definition. Use a single grid in `World1_objects.txt` followed by `//end` on its own line, with no
+  extra empty line. The final marker is optional for compatibility; multiple grids are not supported.
+  The grid's widest line and line count set the world's width and height — never the background or foreground
   layers, which are always purely visual and optional, padded to those dimensions with any missing
   rows/columns filled with `EmptyChar`. `World1_objects.txt` marks where object instances spawn;
   it never overwrites or conflicts with the background/foreground layers — all are composited
   independently at load/render time.
 - `World1_background_*` is optional, purely visual background art, such as distant mountains; it is
-  never physically solid. Unlike an animated sprite, the world background uses only the first frame
-  of each layer. Missing rows and columns are padded and excess artwork is clipped to the world
+  never physically solid. End each background and foreground layer file with `//end` on its own line,
+  without an extra empty line. Unlike an animated sprite, the world background uses only the first
+  frame of each layer. Missing rows and columns are padded and excess artwork is clipped to the world
   size. An absent characters file leaves nothing drawn on this layer.
 - `World1_foreground_*` is the background layer's counterpart on the other side of the scene: purely
   visual, drawn last — on top of every game object and foreground decoration (see section 3.6) —
@@ -755,8 +776,8 @@ World1_objects.ini
   narrow piece makes a repeating pattern and a piece as wide as the world makes one panorama. It may
   be at most as tall as the world, but keep it to the sky above the playing area (a handful of rows)
   - it only scrolls sideways at its own pace (`[Parallax] Speed`), while going up or down moves it
-  along with the world. Like a sprite clip it may hold several `//end`-separated frames, all the
-  same size, that animate with the `[Parallax]` animation keys (e.g. twinkling stars). Color frames
+  along with the world. Like a sprite clip it may hold several frames, all the same size, using the
+  markers from §2.1 and animating with the `[Parallax]` keys (e.g. twinkling stars). Color frames
   correspond by order; missing frames are empty. To fill a sky with per-cell background colors,
   choose a world `EmptyChar` other than space and draw literal spaces with background color codes.
   Alternatively, set one `[Parallax] Backdrop` color behind the whole strip. Empty-marker cells
@@ -921,11 +942,11 @@ World1_thumb_backgroundcolors.txt   (optional)
 ```
 
 - An ordinary clip grid (§2.1-§2.3's rules apply as-is: `EmptyChar`-is-blank, optional color layers,
-  `//end`-separated frames) with one difference: every frame's size is **fixed at exactly 16 wide x
+  and frame markers) with one difference: every frame's size is **fixed at exactly 16 wide x
   8 tall**, not derived from its own content or any other file. This is what the world-selection
   screen (§3.2) renders for every world in its row, so every world's thumbnail needs to agree on one
   fixed size for that row to line up.
-- For animation, use multiple `//end`-separated frames and set `FrameDurationSeconds` and optionally
+- For animation, use multiple frames and set `FrameDurationSeconds` and optionally
   `Mode` and `DefaultFrame` in `[Animation.Thumbnail]` in the world's settings. The playback modes
   match sprite clips (§2.4), but thumbnails do not use sprite `Reverse` or travel-driven settings.
   Without a positive frame duration, the thumbnail holds on its selected `DefaultFrame`; without
@@ -1380,8 +1401,8 @@ ForegroundColor = Y
 - **`Density`** — likewise overrides the resolved material's density outright, independent of
   `Material`/`Friction`/`Restitution` (e.g. a body whose effective density differs from its shared
   material's for just this one type, or changes per-instance/at runtime — think water that's been
-  heated). Feeds into this body's mass (`Density * width * height` of its starting shape, a simple
-  2D-volume proxy that stays the same when the body changes pose) the same way the material's own
+  heated). Feeds into this body's mass (`Density * width * height` of the occupied collision bounds
+  at spawn, a simple 2D-volume proxy that stays the same when the body changes pose) the same way the material's own
   density normally would. There is no separate `Mass` override key — a
   creature whose real-world mass shouldn't just fall out of its footprint size (e.g. a small
   creature much lighter than a human despite a similar bounding box) should instead be given its own
@@ -1596,8 +1617,8 @@ Fields:
   eligible bodies immersed in this material as their ambient medium; `0` = no resistance, higher
   values resist motion more strongly, and much more strongly the faster a body moves through it. This
   simplified model scales force with velocity squared. The resulting force is also scaled by the
-  immersed body's own frontal area (its `Size.Y` for horizontal drag, `Size.X`
-  for vertical drag - the 2D analog of cross-sectional area), so a bigger body of a given
+  immersed body's current occupied collision-bounds height for horizontal drag and width for
+  vertical drag (the 2D analog of cross-sectional area), so a bigger body of a given
   `Viscosity` medium feels proportionally more drag than a smaller one, not just more buoyancy from
   its larger volume. Distinct from `Friction`, which only acts while in solid contact.
 - **ForegroundColor**/**BackgroundColor** (optional) — a single-character color code (see §4.1),

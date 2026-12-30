@@ -61,7 +61,7 @@ public sealed class FlashlightAssetTests
     public async Task FlashlightCarriedClips_KeepGlyphPositionAcrossStates(string state)
     {
         var sprite = await new SpriteLoader(new DiskAssetFileProvider()).LoadAsync("Light/Flashlight", ["icon"], null);
-        foreach (var (facing, column, glyph) in new[] { ("left", 0, '▬'), ("idle", 1, '▪'), ("right", 2, '▬') })
+        foreach (var (facing, column, glyph) in new[] { ("left", 1, '▬'), ("idle", 2, '▪'), ("right", 3, '▬') })
         {
             var clip = sprite.GetClip($"{state}_carried_{facing}");
             Assert.HasCount(state == "on" && facing != "idle" ? 3 : 1, clip.Frames);

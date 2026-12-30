@@ -1029,8 +1029,8 @@ public class PhysicsSystem
             // fast impact (e.g. a body falling into water) sheds far more of its momentum than
             // the same body drifting slowly - which is what keeps a body from significantly
             // overshooting/bouncing back out after a hard entry. Scaling with frontal area
-            // (Size.Y facing horizontal travel, Size.X facing vertical travel - the 2D analog
-            // of cross-sectional area) means a bigger body of the same material displaces and
+            // (physical height facing horizontal travel, physical width facing vertical travel -
+            // the 2D analog of cross-sectional area) means a bigger body displaces and
             // pushes against more of the medium and so feels proportionally more drag than a
             // smaller one, not just more buoyancy from its larger volume. Applied per-axis
             // using each axis's own speed/area (not the combined velocity magnitude/a single
@@ -1042,8 +1042,9 @@ public class PhysicsSystem
             // moving against it.
             var relativeVelocityX = body.Velocity.X - flow.X;
             var relativeVelocityY = body.Velocity.Y - flow.Y;
-            netForce.X -= medium.Viscosity * body.Size.Y * relativeVelocityX * Math.Abs(relativeVelocityX) * submergedFraction;
-            netForce.Y -= medium.Viscosity * body.Size.X * relativeVelocityY * Math.Abs(relativeVelocityY) * submergedFraction;
+            var bounds = mediumBody.LocalPhysicalBounds;
+            netForce.X -= medium.Viscosity * bounds.Height * relativeVelocityX * Math.Abs(relativeVelocityX) * submergedFraction;
+            netForce.Y -= medium.Viscosity * bounds.Width * relativeVelocityY * Math.Abs(relativeVelocityY) * submergedFraction;
         }
 
         var acceleration = new Vector2D(netForce.X / mass, netForce.Y / mass);

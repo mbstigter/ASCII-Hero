@@ -53,7 +53,7 @@ public static class TipSystem
             return 0.0;
         }
 
-        var halfWidth = Math.Max(body.Size.X / 2.0, 0.5);
+        var halfWidth = Math.Max(body.LocalPhysicalBounds.Width / 2.0, 0.5);
         var lever = Math.Clamp(Math.Abs(overhang) / halfWidth, GameDefaults.MinTipFraction, 1.0);
         return Math.Sign(overhang) * gravity * lever;
     }
@@ -93,7 +93,7 @@ public static class TipSystem
     /// <summary>The horizontal center of mass of <paramref name="body"/>'s visible (non-empty) cells, in world space.</summary>
     private static bool TryGetCenterOfMassX(Body2D body, out double centerX)
     {
-        var chars = body.Frame.Chars;
+        var chars = body.CollisionFrame.Chars;
         var empty = body.Sprite.EmptyChar;
         var sum = 0.0;
         var count = 0;
@@ -109,7 +109,7 @@ public static class TipSystem
             }
         }
 
-        centerX = count > 0 ? body.Position.X + sum / count : 0.0;
+        centerX = count > 0 ? body.PhysicalBounds.X - body.LocalPhysicalBounds.X + sum / count : 0.0;
         return count > 0;
     }
 }

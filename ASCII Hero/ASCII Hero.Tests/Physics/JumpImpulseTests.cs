@@ -18,7 +18,7 @@ public sealed class JumpImpulseTests
         {
             var text = await _disk.TryReadTextAsync(path);
             return text is not null && path.EndsWith("Player_jump_right_characters.txt", StringComparison.Ordinal)
-                ? text.TrimEnd() + "\n//end\n" + text
+                ? text.TrimEnd('\r', '\n') + "\n" + text
                 : text;
         }
     }

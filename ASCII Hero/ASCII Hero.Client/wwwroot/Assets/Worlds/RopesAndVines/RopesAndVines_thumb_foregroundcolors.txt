@@ -6,7 +6,7 @@
   A             
 DCBDCDECDDCDDCED
 BBBBBBBBBBBBBBBB
-//end
+//end frame
                 
      BABAABAB   
                 
@@ -15,7 +15,7 @@ BBBBBBBBBBBBBBBB
   B             
 DCADCDECDDCDDCED
 BBBBBBBBBBBBBBBB
-//end
+//end frame
                 
      BAABAABB   
                 
@@ -24,3 +24,4 @@ BBBBBBBBBBBBBBBB
   A             
 DCADCDECDDCDDCED
 BBBBBBBBBBBBBBBB
+//end

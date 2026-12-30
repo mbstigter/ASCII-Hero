@@ -23,8 +23,10 @@ points to the implementation.
   makes the same object dynamic rather than copying its state. A dropped collectable waits for the
   player to move away before pickup can happen again.
 - **Collision shapes follow the artwork's occupied cells.** `CollisionShapeBuilder` combines
-  horizontal and vertical runs into rectangles. The collision solver treats a compound shape as
-  one contact per body pair per iteration, rather than applying a separate impulse for each rectangle.
+  horizontal and vertical runs into rectangles. Bounds of the occupied cells, not empty canvas
+  padding, determine spawn mass, drag, tipping leverage and world-edge clamping. Mass stays fixed
+  after spawn; the other bounds follow the active frame. The collision solver treats a compound
+  shape as one contact per body pair per iteration, rather than applying a separate impulse for each rectangle.
 - **Contacts are solved iteratively.** Small resting overlaps are allowed, and a spatial grid narrows
   the candidate pairs. This helps stacks and simultaneous contacts settle without testing every
   object against every other object. Overlap beyond the allowed slop is corrected even for a
@@ -74,8 +76,9 @@ points to the implementation.
 - **Lighting rules live in C#.** World-cell light contributions and shadows are resolved before
   drawing; JavaScript rasterizes the resulting mask. Gate daylight and emitted sprite light have
   distinct roles, and neither changes collision geometry.
-- **The camera follows a target, not a hard-coded player.** A dead zone avoids recentering on every
-  movement; bounds prevent scrolling beyond a larger world and center a smaller one.
+- **The camera follows a target, not a hard-coded player.** Its occupied collision bounds ignore
+  empty canvas padding. A dead zone avoids recentering on every movement; world bounds prevent
+  scrolling beyond a larger world and center a smaller one.
 - **Only visible artwork is built for drawing.** Physics and world state continue independently of
   viewport culling. Drawing data crosses the browser boundary in flattened arrays to limit per-frame
   interop overhead.

@@ -1,31 +1,32 @@
 .NNN.
 NN.NN
 .NNN.
-//end
+//end frame
 ..N..
 .N.N.
 ..N..
-//end
+//end frame
 ..N..
 ..N..
 ..N..
-//end
+//end frame
 ..M..
 .M.M.
 ..M..
-//end
+//end frame
 .MMM.
 MM.MM
 .MMM.
-//end
+//end frame
 ..M..
 .M.M.
 ..M..
-//end
+//end frame
 ..N..
 ..N..
 ..N..
-//end
+//end frame
 ..N..
 .N.N.
 ..N..
+//end

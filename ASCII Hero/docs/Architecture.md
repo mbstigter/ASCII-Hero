@@ -21,8 +21,8 @@ cells. The grid defines the artwork and authoring units; it does not constrain p
 to whole cells. A camera transforms world positions to screen pixels, so both movement and scrolling
 can remain smooth. Interface elements are instead positioned in screen space.
 
-The camera follows an explicit world target using a dead zone. It stays within larger world bounds;
-when a world is smaller than the viewport on an axis, it centers that world on that axis.
+The camera follows the occupied bounds of an explicit world target using a dead zone. It stays within
+larger world bounds; when a world is smaller than the viewport on an axis, it centers that world on that axis.
 
 ## Simulation and interactions
 
@@ -41,8 +41,9 @@ artwork bounds. A collector can pick up a collectable; an arbitrary moving body 
 visual bodies without physics or interaction capabilities.
 
 Materials supply physical properties; placements can override them. A body's mass is calculated
-from density and its spawn footprint and stays fixed when its pose changes. Forces such as gravity,
-motor and patrol forces, buoyancy and drag contribute to moving bodies. The ambient medium is air
+from density and the bounds of its spawn collision shape and stays fixed when its pose changes.
+Current collision bounds determine drag and tipping leverage without counting empty canvas padding.
+Forces such as gravity, motor and patrol forces, buoyancy and drag contribute to moving bodies. The ambient medium is air
 unless a qualifying overlapping medium takes precedence; buoyancy and drag scale with the fraction
 of the body's collision area overlapping the selected medium. The player's walking and gripping
 motors are limited by available friction, and jumps apply impulses relative to their support.

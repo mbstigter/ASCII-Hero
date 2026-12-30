@@ -223,11 +223,11 @@ public sealed class TravelAnimationTests
             Assert.IsGreaterThan(1, clip.Frames.Count, clipName);
             foreach (var frame in clip.Frames)
             {
-                Assert.AreEqual(3, frame.Width, clipName);
+                Assert.AreEqual(5, frame.Width, clipName);
                 Assert.AreEqual(3, frame.Height, clipName);
-                Assert.AreNotEqual(' ', frame.Chars[0, 0], clipName);
-                Assert.AreNotEqual(' ', frame.Chars[0, 2], clipName);
-                Assert.AreEqual('|', frame.Chars[1, 1], clipName);
+                Assert.AreNotEqual(' ', frame.Chars[0, 1], clipName);
+                Assert.AreNotEqual(' ', frame.Chars[0, 3], clipName);
+                Assert.AreEqual('|', frame.Chars[1, 2], clipName);
             }
         }
     }

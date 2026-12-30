@@ -59,7 +59,7 @@ public sealed class PowerUpTests
         var world = await LoadForestAsync();
         var pickup = world.Objects.OfType<Collectable2D>().Single(item => item.Type == type);
         Assert.AreEqual(8.0, pickup.PowerUpDurationSeconds);
-        world.Player.Position = new Vector2D(pickup.Position.X, pickup.Position.Y - 1);
+        world.Player.Position = new Vector2D(pickup.Position.X - 1, pickup.Position.Y - 1);
         new CollisionSystem().Resolve(world, 0);
         world.ApplyPendingRemovals();
 

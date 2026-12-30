@@ -341,7 +341,7 @@ public sealed class ContainerTests
         Assert.IsFalse(dropped.IsAwaitingSeparation);
         Assert.IsGreaterThan(15, dropped.Position.Y);
         Assert.IsTrue(dropped.IsGrounded || dropped.IsSleeping);
-        world.Player.Position = dropped.Position;
+        world.Player.Position = new Vector2D(dropped.Position.X - 1, dropped.Position.Y);
         collision.Resolve(world, 1.0 / 60);
         world.ApplyPendingRemovals();
         Assert.AreEqual(1, gear.Count);
@@ -452,7 +452,7 @@ public sealed class ContainerTests
         Assert.IsTrue(InteractionHandler.TryUseHealing(world));
         var shell = pack;
         Assert.IsTrue(shell.IsCollectable);
-        world.Player.Position = new Vector2D(shell.Position.X, shell.Position.Y);
+        world.Player.Position = new Vector2D(shell.Position.X - 1, shell.Position.Y);
         var glyphs = new WorldRenderer { CellWidthPixels = 1, CellHeightPixels = 1 }
             .BuildFrame(world, new Camera(), 100, 25);
         var shellIndex = glyphs.FindIndex(g => g.Character == '+' && g.PixelX == shell.Position.X + 1 && g.PixelY == shell.Position.Y + 1);

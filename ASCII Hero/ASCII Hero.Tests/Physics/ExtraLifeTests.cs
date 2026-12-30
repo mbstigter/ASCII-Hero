@@ -36,7 +36,7 @@ public sealed class ExtraLifeTests
 
         var celebration = world.Objects.OfType<EffectInstance2D>().First(effect => effect.Clip.Name == "extralife");
         Assert.AreSame(player, celebration.FollowTarget);
-        Assert.AreEqual(new Vector2D(player.Position.X - 2, player.Position.Y - 3), celebration.Position);
+        Assert.AreEqual(new Vector2D(player.Position.X - 1, player.Position.Y - 3), celebration.Position);
         Assert.AreEqual(2, celebration.Frame.Height);
         Assert.AreEqual(6, celebration.Frame.Width);
         Assert.AreEqual(" ▄  ▄█", new string(Enumerable.Range(0, celebration.Frame.Width).Select(x => celebration.Frame.Chars[0, x]).ToArray()));
@@ -46,7 +46,7 @@ public sealed class ExtraLifeTests
         Assert.AreEqual('M', celebration.CurrentTintColor);
         player.Position = new Vector2D(30, 10);
         celebration.Follow();
-        Assert.AreEqual(new Vector2D(28, 7), celebration.Position);
+        Assert.AreEqual(new Vector2D(29, 7), celebration.Position);
         celebration.Tick(1.1);
         Assert.IsTrue(celebration.IsExpiredAndShouldBeRemoved);
     }
@@ -80,7 +80,7 @@ public sealed class ExtraLifeTests
                 }
             }
             var glyphs = renderer.BuildFrame(world, camera, viewportWidthCells: 80, viewportHeightCells: 25);
-            Assert.IsTrue(glyphs.Any(glyph => glyph.PixelX == 29 && glyph.PixelY == 7
+            Assert.IsTrue(glyphs.Any(glyph => glyph.PixelX == 30 && glyph.PixelY == 7
                 && glyph.Character == '▄' && glyph.ForeColor == world.Palette.TryGetColor(color)));
         }
     }

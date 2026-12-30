@@ -207,7 +207,7 @@ public sealed class JetPackTests
     {
         var (world, pack, gear) = await LoadAsync();
         var floor = world.Objects.Single(body => body.MaterialName == "Concrete");
-        world.Player.Position = pack.Position;
+        world.Player.Position = new Vector2D(pack.Position.X - 1, pack.Position.Y);
         var collision = new CollisionSystem();
         collision.Resolve(world, PhysicsConstants.FixedPhysicsStepSeconds);
         world.ApplyPendingRemovals();
@@ -254,7 +254,7 @@ public sealed class JetPackTests
         Assert.IsTrue(visual.IsPassable);
         var renderer = new WorldRenderer { CellWidthPixels = 1, CellHeightPixels = 1 };
         var frame = renderer.BuildFrame(world, new Camera(), 100, 25);
-        Assert.IsTrue(frame.Any(g => g.Character == '₊' && g.PixelX == 17 && g.PixelY == 8));
+        Assert.IsTrue(frame.Any(g => g.Character == '₊' && g.PixelX == 18 && g.PixelY == 8));
         world.Player.MoveIntentX = 1;
         world.Player.UpdatePose();
         Assert.AreEqual("inactive_carried_right", world.Player.UpdateAttachedEquipment()!.Clip.Name);
@@ -286,7 +286,7 @@ public sealed class JetPackTests
         item = world.Player.UpdateAttachedEquipment()!;
         Assert.AreEqual("firing_carried_idle", item.Clip.Name);
         Assert.AreEqual(15, item.Position.X, 1e-9);
-        Assert.AreEqual('¡', item.Frame.Chars[2, 1]);
+        Assert.AreEqual('¡', item.Frame.Chars[2, 2]);
         world.Player.IsEquipmentActive = false;
         world.Player.RemoveContact(ContactType.SurfaceBottom);
         world.Player.IsClimbing = true;

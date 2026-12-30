@@ -143,8 +143,8 @@ public static class WorldCatalog
         var title = settings.TryGetValue("World", "Title") is { Length: > 0 } titleValue ? titleValue : worldStem;
 
         // Both files are optional - a world without thumbnail art yields a single blank
-        // thumbnail frame rather than failing to load. Like any other clip, multiple frames are
-        // separated by "//end"; unlike a sprite clip, every frame here is fixed at exactly
+        // thumbnail frame rather than failing to load. Like any other clip, frames can end with
+        // "//end frame" or "//end"; unlike a sprite clip, every frame here is fixed at exactly
         // ThumbnailWidth x ThumbnailHeight rather than inferred from content.
         var charsContent = await fileProvider.TryReadTextAsync($"{worldFolder}/{worldStem}_thumb_characters.txt");
         var charFrames = charsContent is null

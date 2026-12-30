@@ -49,11 +49,11 @@ the player again immediately.
 
 Consider checkpoints after a significant section or before a difficult challenge, so a mistake does
 not require repeating too much. Leave enough safe space at each one to get oriented and continue.
-The checkpoint's placement position becomes the respawn position; it is collected when reached, so
-make sure it is easy to touch on the intended route. A later checkpoint in the same world or
-sub-world replaces the previous one there. Each area keeps its own checkpoint during the run; if
-none has been reached in an area, respawning uses its starting position or latest portal arrival
-point. Test these routes after travelling between areas. See
+The checkpoint's placement sets the respawn height and aligns with the player's occupied left edge;
+it is collected when reached, so make sure it is easy to touch on the intended route. A later
+checkpoint in the same world or sub-world replaces the previous one there. Each area keeps its own
+checkpoint during the run; if none has been reached in an area, respawning uses its starting position
+or latest portal arrival point. Test these routes after travelling between areas. See
 [checkpoint options](GameObjectOptions.md#104-checkpoint).
 
 ## Make jumps and falls fair
@@ -82,9 +82,10 @@ from a hard fall.
 
 ## Make movement readable
 
-The shared player's upright artwork occupies three columns and three rows; its crawl artwork has
-two occupied rows. Allow at least that much headroom for the intended pose, and test the actual
-approach: another player sprite, equipment restriction or animation can change what fits.
+The shared player uses a five-column, three-row canvas. Its current upright artwork occupies three
+columns and three rows; its crawl artwork has two occupied rows. Allow at least that much headroom
+for the intended pose, and test the actual approach: artwork, equipment restrictions or animation
+can change what fits.
 
 Test climbing and hanging routes with the materials you chose: slippery surfaces affect grip. If a
 ladder or rope should lead to a ledge, make sure the player can reach and leave it at both ends.

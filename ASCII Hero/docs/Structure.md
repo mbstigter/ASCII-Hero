@@ -77,7 +77,8 @@ replacing it. The asset format reference describes the
 
 `PhysicsSystem` integrates movement, `CollisionSystem` resolves contacts, and `InteractionHandler`
 applies outcomes such as damage and pickups. `CollisionShapeBuilder` derives collision rectangles
-from occupied cells; `SpatialGrid<T>` narrows collision candidates. `Vector2D` represents world
+from occupied cells; `Body2D` also tracks their physical bounds for mass, drag, balance and world
+edges. `SpatialGrid<T>` narrows collision candidates. `Vector2D` represents world
 positions and velocities, and `Rect` represents collision geometry. `Body2D` records surface and
 grip contacts, including impact speeds used by interactions. `TipSystem` and `SleepSystem` support
 balancing and resting objects.
@@ -112,8 +113,9 @@ The GitHub Pages workflow publishes the client and generates the asset manifest.
    canvas and audio, restores saved choices, and prepares world selection. The catalog reads titles
    and thumbnails, not full playable worlds.
 2. Confirming a world starts asynchronous loading and displays progress. `World2D.LoadAsync` reads
-   settings and shared libraries, determines world dimensions from the object grid, loads assets,
-   creates placements, and resolves links between switches and targets.
+   settings and shared libraries, parses one object grid for both world dimensions and placements,
+   loads assets, creates placements, and resolves links between switches and targets. The grid can
+   end with `//end`.
 3. On success, the loop initializes the active world and enters play. It resets the physics,
    collision and animation systems, snaps the camera to its target, and seeds key-edge state from
    keys already held so those keys do not become fresh presses. On failure it logs the error and
@@ -124,9 +126,9 @@ The GitHub Pages workflow publishes the client and generates the asset manifest.
 `GameLoop.OnPlayingFrameAsync` handles exit and gear-menu requests first. It advances the optional
 world timer, handles equipment actions, and runs fixed physics steps when no transition is pending.
 Each substep calls `PhysicsSystem.Step`, `CollisionSystem.Resolve`, then applies queued removals.
-The loop processes sounds and pending transitions, updates animation and the camera, and builds the
-world and interface for drawing. A transition that completes during the frame can end that sequence
-before rendering the normal playing frame.
+The loop processes sounds and pending transitions, updates animation and follows the camera target's
+occupied bounds, then builds the world and interface for drawing. A transition that completes during
+the frame can end that sequence before rendering the normal playing frame.
 
 The loop also owns the loading, world-selection, gear, exit-confirmation and result modes. Gear and
 exit menus pause the playing frame. Portal travel loads a sub-world on first entry and reuses it

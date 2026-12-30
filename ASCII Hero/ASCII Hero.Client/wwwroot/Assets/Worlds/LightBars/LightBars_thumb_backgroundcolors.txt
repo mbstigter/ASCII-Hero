@@ -6,12 +6,13 @@ K..K........K..K
 K......KK......K
 K..............K
 KKKKKKKKKKKKKKKK
+//end frame
+KKKKKKKKKKKKKKKK
+K..............K
+K......KK......K
+K..K........K..K
+K..K........K..K
+K......KK......K
+K..............K
+KKKKKKKKKKKKKKKK
 //end
-KKKKKKKKKKKKKKKK
-K..............K
-K......KK......K
-K..K........K..K
-K..K........K..K
-K......KK......K
-K..............K
-KKKKKKKKKKKKKKKK

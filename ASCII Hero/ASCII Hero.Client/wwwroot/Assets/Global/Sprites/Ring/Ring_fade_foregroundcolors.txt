@@ -1,11 +1,12 @@
 .NNN.
 NN.NN
 .NNN.
-//end
+//end frame
 ..M..
 .M.M.
 ..M..
-//end
+//end frame
 .....
 ..L..
 .....
+//end

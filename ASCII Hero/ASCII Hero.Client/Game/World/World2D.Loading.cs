@@ -192,11 +192,16 @@ public partial class World2D
         // WidthCells/HeightCells are always inferred from _objects.txt's own content (widest
         // line, line count), never from the background/foreground art layers, which are always
         // purely visual and optional, padded to these dimensions like any other secondary layer.
-        var objectsContentForSizing = await fileProvider.TryReadTextAsync($"{objectsPath}.txt")
+        var objectsContent = await fileProvider.TryReadTextAsync($"{objectsPath}.txt")
             ?? throw new FileNotFoundException($"Missing required object placement grid for world '{displayName}'.");
-        var sizingFrames = AssetTextReader.ParseCharsLayer(objectsContentForSizing, emptyChar);
-        var width = sizingFrames[0].GetLength(1);
-        var height = sizingFrames[0].GetLength(0);
+        var objectGrids = AssetTextReader.ParseCharsLayer(objectsContent, emptyChar);
+        if (objectGrids.Count != 1)
+        {
+            throw new FormatException($"World '{displayName}' object placement file must contain exactly one grid.");
+        }
+        var objectsGrid = objectGrids[0];
+        var width = objectsGrid.GetLength(1);
+        var height = objectsGrid.GetLength(0);
         world.WidthCells = width;
         world.HeightCells = height;
 
@@ -251,7 +256,6 @@ public partial class World2D
             ?? throw new FileNotFoundException($"Missing required object placement definitions for world '{displayName}'.");
         var objectsIni = IniDocument.Parse(objectsIniContent);
 
-        var objectsGrid = AssetTextReader.ParseFixedSizeGrid(objectsContentForSizing, width, height, emptyChar);
         progress?.Report(4);
 
         // Loads every distinct sprite asset once, with the clips needed by placements and gear

@@ -6,7 +6,16 @@
         IHHHHHHI
         IHHHHHHI
 11111111IIIIIIII
-//end
+//end frame
+                
+                
+                
+                
+        IHHHHHHI
+        IHHHHHHI
+        IHHHHHHI
+11111111IIIIIIII
+//end frame
                 
                 
                 
@@ -16,11 +25,3 @@
         IHHHHHHI
 11111111IIIIIIII
 //end
-                
-                
-                
-                
-        IHHHHHHI
-        IHHHHHHI
-        IHHHHHHI
-11111111IIIIIIII

@@ -13,6 +13,9 @@ public interface IPhysicsBody
     Vector2D Velocity { get; set; }
     Vector2D Size { get; }
 
+    /// <summary>Bounds of the current collision shape in world coordinates.</summary>
+    Physics.Rect PhysicalBounds { get; }
+
     /// <summary>
     /// Whether the body currently rests on something solid, be it a platform's top surface or the
     /// top of another moving body. The world's own edges record no contacts, so resting on the

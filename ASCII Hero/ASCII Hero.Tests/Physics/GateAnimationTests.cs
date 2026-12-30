@@ -306,7 +306,7 @@ public sealed class GateAnimationTests
         gate.SetState(true);
         gate.AdvanceAnimation(0.25);
         Assert.AreEqual(gate.ClosedPosition.X - 2, gate.Position.X);
-        world.Player.Position = new Vector2D(gate.Position.X - world.Player.Size.X - 0.5, gate.Position.Y);
+        world.Player.Position = new Vector2D(gate.Position.X - world.Player.LocalPhysicalBounds.Right - 0.5, gate.Position.Y);
 
         Assert.IsTrue(world.TryOperateGate());
         Assert.IsFalse(gate.IsOn);

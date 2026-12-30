@@ -265,7 +265,7 @@ public abstract class Body2D
         set
         {
             _density = value;
-            _mass = value * Size.X * Size.Y;
+            _mass = value * LocalPhysicalBounds.Width * LocalPhysicalBounds.Height;
         }
     }
 
@@ -322,9 +322,8 @@ public abstract class Body2D
     /// <summary>
     /// This body's mass, used by <see cref="Physics.CollisionSystem"/>'s impulse resolution and
     /// <see cref="Physics.PhysicsSystem"/>'s force integration. Computed once, when
-    /// <see cref="Density"/> is assigned at spawn, as density times the footprint area at that
-    /// moment (<see cref="Size"/>'s width times height) - the simplest reasonable 2D proxy for
-    /// volume, per docs/Decisions.md. It is deliberately NOT recomputed when the pose/frame
+    /// <see cref="Density"/> is assigned at spawn, as density times the occupied collision bounds
+    /// area at that moment. It is deliberately NOT recomputed when the pose/frame
     /// changes the footprint afterwards: crouching or curling up doesn't change a body's real mass,
     /// only its collision shape.
     /// A creature whose real-world mass shouldn't just fall out of its footprint size (e.g. a
@@ -352,7 +351,13 @@ public abstract class Body2D
     /// </summary>
     public IReadOnlyList<Rect> LocalCollisionRects => _localCollisionRects;
 
+    /// <summary>Bounds of the current collision shape in local coordinates; empty artwork contributes no area.</summary>
+    public Rect LocalPhysicalBounds { get; private set; } = new(0, 0, 1, 1);
+
     protected virtual Vector2D CollisionPosition => Position;
+
+    /// <summary>Bounds of the current collision shape in world coordinates.</summary>
+    public Rect PhysicalBounds => LocalPhysicalBounds.Translate(CollisionPosition);
 
     /// <summary>
     /// The body's collision shape translated into world-space rectangles. Cached until its
@@ -661,6 +666,18 @@ public abstract class Body2D
         Size = new Vector2D(Math.Max(Frame.Width, CollisionFrame.Width), Math.Max(Frame.Height, CollisionFrame.Height));
         var previousRects = _localCollisionRects;
         _localCollisionRects = CollisionShapeBuilder.DeriveRectangles(CollisionFrame.Chars, Sprite.EmptyChar);
+        if (_localCollisionRects.Count == 0)
+        {
+            LocalPhysicalBounds = new Rect(0, 0, 0, 0);
+        }
+        else
+        {
+            var left = _localCollisionRects.Min(rect => rect.Left);
+            var top = _localCollisionRects.Min(rect => rect.Top);
+            var right = _localCollisionRects.Max(rect => rect.Right);
+            var bottom = _localCollisionRects.Max(rect => rect.Bottom);
+            LocalPhysicalBounds = new Rect(left, top, right - left, bottom - top);
+        }
         if (IsSleeping && !previousRects.SequenceEqual(_localCollisionRects))
         {
             Wake();

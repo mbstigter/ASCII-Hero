@@ -29,7 +29,7 @@ public sealed class KeyGearTests
     {
         var (world, _, keyGear) = await LoadAsync();
         var key = world.Objects.OfType<Key2D>().Single(candidate => candidate.LockName == "Red");
-        world.Player.Position = key.Position;
+        world.Player.Position = new Vector2D(key.Position.X - 1, key.Position.Y);
         world.DrainPendingSounds();
 
         new CollisionSystem().Resolve(world, 0.0);
@@ -65,7 +65,7 @@ public sealed class KeyGearTests
         world.Player.SelectedGear = keyGear;
         world.Player.Position = redGate.Position;
         redGate.SetState(true);
-        world.Player.Position = new Vector2D(redGate.Position.X - world.Player.Size.X - 0.5, redGate.Position.Y);
+        world.Player.Position = new Vector2D(redGate.Position.X - world.Player.LocalPhysicalBounds.Right - 0.5, redGate.Position.Y);
 
         Assert.IsTrue(world.TryOperateGate());
         Assert.IsFalse(redGate.IsOn);

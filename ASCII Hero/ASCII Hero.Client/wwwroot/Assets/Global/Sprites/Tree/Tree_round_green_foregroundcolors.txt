@@ -1,10 +1,11 @@
-   EFE
-  EDFED
- EDEFEDE
+   EFE   
+  EDFED  
+ EDEFEDE 
 DEDFEDEDD
 DEDFDEDED
- DEDDEDD
-  DEDFD
-    A
-    A
-    A
+ DEDDEDD 
+  DEDFD  
+    A    
+    A    
+    A    
+//end
