@@ -15,12 +15,12 @@ public sealed class ParallaxFrame
 }
 
 /// <summary>
-/// A world's optional far-away scenery strip (<c>{WorldName}_parallax_*</c> files plus the
+/// A world's optional far-away scenery strip (local or shared parallax art plus the world's
 /// <c>[Parallax]</c> settings sections), drawn behind the background layer on the world's top
 /// rows. Its tile repeats horizontally and scrolls at <see cref="Speed"/> times the camera's
 /// horizontal movement, plus a steady <see cref="Drift"/>; vertically the strip stays on the
-/// world's top rows. A multi-frame tile animates like a sprite clip. The world keeps only the
-/// time-of-day variant chosen at load (<see cref="Clip"/>). See <see cref="Rendering.WorldRenderer"/>.
+/// world's top rows. A multi-frame tile animates like a sprite clip; all available variants are
+/// retained and one is selected at load (<see cref="Clip"/>). See <see cref="Rendering.WorldRenderer"/>.
 /// </summary>
 public sealed class ParallaxLayer
 {

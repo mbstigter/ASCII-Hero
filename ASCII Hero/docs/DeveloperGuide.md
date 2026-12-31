@@ -52,8 +52,11 @@ and serves the standalone game under its expected base path.
 
 You can also run the script from the repository root with `.\tools\Run-ReleaseLocal.ps1`. It creates
 the asset manifest, serves the game at `http://127.0.0.1:8090/ASCII-Hero/` and opens an Edge app
-window. Check the frame rate with the `F` [debug key](#debug-keys). Press Ctrl+C in the script window
-to stop the server. Use `-SkipPublish` only when the previous publish is still current. Publishing
+window sized for the default game canvas. The Release launcher uses its own Edge profile, so its
+saved progress is separate from other profiles; close its windows before relaunching if Edge does
+not apply the window size. The window needs enough screen space at the current display scaling.
+Check the frame rate with the `F` [debug key](#debug-keys). Press Ctrl+C in the script window to
+stop the server. Use `-SkipPublish` only when the previous publish is still current. Publishing
 requires the WebAssembly workload; if it is missing, restore the workload as directed by the publish
 error.
 

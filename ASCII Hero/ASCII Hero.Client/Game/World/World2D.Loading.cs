@@ -237,17 +237,28 @@ public partial class World2D
         world.ForegroundBackColors = PrecomputeLayerColors(world.ForegroundBack, world.Palette, emptyChar, null, world.DefaultBackColor);
         if (subWorld == 0)
         {
+            var source = settings.TryGetValue("Parallax", "Source");
+            if (source is not null && (source.Length == 0 || !source.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')))
+            {
+                throw new FormatException($"World '{worldName}' [Parallax] Source '{source}' must be a non-empty shared set name using ASCII letters, digits, hyphens or underscores.");
+            }
+            var parallaxFolder = source is null ? worldFolder : $"{AssetPathResolver.GlobalRoot}/Parallax/{source}";
+            var parallaxStem = source ?? worldStem;
             var parallaxFiles = new Dictionary<string, ParallaxFiles>(StringComparer.OrdinalIgnoreCase);
             foreach (var clip in ParallaxClips)
             {
-                var filePrefix = clip == "Default" ? $"{worldStem}_parallax" : $"{worldStem}_parallax_{clip.ToLowerInvariant()}";
+                var filePrefix = clip == "Default" ? $"{parallaxStem}_parallax" : $"{parallaxStem}_parallax_{clip.ToLowerInvariant()}";
                 parallaxFiles[clip] = new ParallaxFiles(
                     filePrefix,
-                    Chars: await fileProvider.TryReadTextAsync($"{worldFolder}/{filePrefix}_characters.txt"),
-                    Fore: await fileProvider.TryReadTextAsync($"{worldFolder}/{filePrefix}_foregroundcolors.txt"),
-                    Back: await fileProvider.TryReadTextAsync($"{worldFolder}/{filePrefix}_backgroundcolors.txt"));
+                    Chars: await fileProvider.TryReadTextAsync($"{parallaxFolder}/{filePrefix}_characters.txt"),
+                    Fore: await fileProvider.TryReadTextAsync($"{parallaxFolder}/{filePrefix}_foregroundcolors.txt"),
+                    Back: await fileProvider.TryReadTextAsync($"{parallaxFolder}/{filePrefix}_backgroundcolors.txt"));
             }
 
+            if (source is not null && parallaxFiles.Values.All(files => files.Chars is null))
+            {
+                throw new FormatException($"World '{worldName}' [Parallax] Source '{source}' has no characters files in '{parallaxFolder}'.");
+            }
             world.Parallax = LoadParallaxLayer(world, settings, globalSettings, parallaxFiles, clock ?? TimeProvider.System);
         }
         progress?.Report(3);
@@ -679,7 +690,8 @@ public partial class World2D
 
         var isPlayer = kind == "Player" && section.Text("Entry") is null;
         var isHazard = kind is "StaticHazard" or "KinematicHazard" or "DynamicHazard";
-        if (kind != "DynamicHazard" && new[] { "Attacker", "AttackRange", "RetreatRange" }.Any(key => section.Text(key) is not null))
+        if (kind != "DynamicHazard" && (section.Text("Attacker") is not null
+            || section.Text("AttackRange") is not null || section.Text("RetreatRange") is not null))
         {
             throw section.Error("requires a DynamicHazard to use attacker settings");
         }
@@ -1507,11 +1519,11 @@ public partial class World2D
     /// returns null when the world has no parallax files or settings. A world has either the plain
     /// variant (<c>_parallax_*</c>), or time-of-day variants (<c>_parallax_night_*</c> etc.) for
     /// exactly day and night or for all four periods, in which case a plain variant is ignored;
-    /// any other set of time-of-day variants is an error. Every used variant is loaded and
-    /// validated, so a mistake doesn't depend on the time of day, but only the one picked by
-    /// <c>[Parallax] Clip</c> is kept: <c>Auto</c> (the default) picks the plain variant, or else
-    /// the variant for the local hour of <paramref name="clock"/> per
-    /// <see cref="TimeOfDaySchedule"/>; naming a variant the world doesn't use is an error.
+    /// any other set of time-of-day variants is an error. Every used variant is loaded, validated
+    /// and retained for cycling. <c>[Parallax] Clip</c> selects the initial variant: <c>Auto</c>
+    /// (the default) picks the plain variant, or else the variant for the local hour of
+    /// <paramref name="clock"/> per <see cref="TimeOfDaySchedule"/>; naming a variant the world
+    /// doesn't use is an error.
     /// </summary>
     private static ParallaxLayer? LoadParallaxLayer(
         World2D world, IniDocument settings, IniDocument globalSettings, IReadOnlyDictionary<string, ParallaxFiles> files, TimeProvider clock)
@@ -1597,10 +1609,10 @@ public partial class World2D
         foreach (var key in settings.Section(sectionName).Keys)
         {
             if (!ParallaxKeys.Contains(key, StringComparer.OrdinalIgnoreCase)
-                && !(allowClip && key.Equals("Clip", StringComparison.OrdinalIgnoreCase)))
+                && !(allowClip && (key.Equals("Clip", StringComparison.OrdinalIgnoreCase) || key.Equals("Source", StringComparison.OrdinalIgnoreCase))))
             {
                 throw new FormatException(
-                    $"World '{worldName}' [{sectionName}] has unknown key '{key}'; use {(allowClip ? "Clip, " : string.Empty)}{string.Join(", ", ParallaxKeys)}.");
+                    $"World '{worldName}' [{sectionName}] has unknown key '{key}'; use {(allowClip ? "Source, Clip, " : string.Empty)}{string.Join(", ", ParallaxKeys)}.");
             }
         }
     }

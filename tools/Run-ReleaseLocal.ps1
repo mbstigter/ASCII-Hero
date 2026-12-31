@@ -74,7 +74,10 @@ Write-Host "Serving $webRoot" -ForegroundColor Cyan
 Write-Host "Open $url  (Ctrl+C here to stop)" -ForegroundColor Green
 
 if (-not $NoBrowser) {
-	try { Start-Process 'msedge.exe' -ArgumentList "--app=$url" }
+	# Match the development launcher's window size for the 80x25, 16x32-pixel canvas.
+	# A separate profile keeps Edge from handing this launch to an existing process and ignoring the size.
+	$edgeProfile = Join-Path $env:TEMP 'AsciiHeroReleaseEdgeAppMode'
+	try { Start-Process 'msedge.exe' -ArgumentList "--app=$url", '--window-size=1312,864', "--user-data-dir=`"$edgeProfile`"" }
 	catch { Start-Process $url }
 }
 

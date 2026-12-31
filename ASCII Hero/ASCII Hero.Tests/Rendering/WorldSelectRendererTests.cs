@@ -54,6 +54,31 @@ public sealed class WorldSelectRendererTests
     }
 
     [TestMethod]
+    public async Task BeginningThumbnail_TopRowMatchesDaySkyBackdrop()
+    {
+        var provider = new DiskAssetFileProvider();
+        var world = await WorldCatalog.LoadAsync(provider, "TheBeginning1");
+        var settings = IniDocument.Parse((await provider.TryReadTextAsync("Assets/Worlds/TheBeginning1/TheBeginning1_settings.ini"))!);
+        var dayBackdrop = settings.TryGetValue("Parallax.Day", "Backdrop");
+        Assert.IsNotNull(dayBackdrop);
+        Assert.AreEqual(1, dayBackdrop.Length);
+        var skyColor = world.Palette.TryGetColor(dayBackdrop[0]);
+        Assert.IsNotNull(skyColor);
+        var screen = new WorldSelectScreen([world], visibleSlotCount: 1);
+        screen.Update(new InputState(), WorldSelectScreen.IntroDurationSeconds);
+        var glyphs = WorldSelectRenderer.BuildFrame(screen, InterfaceColors.Fallback,
+            viewportWidthCells: 100, viewportHeightCells: 40, cellWidthPixels: 1, cellHeightPixels: 1);
+        var topRow = (40 - WorldSelectRenderer.BlockHeight) / 2.0 + 2;
+        var firstColumn = (100 - WorldSelectRenderer.SlotPitch) / 2.0 + 1;
+        for (var col = 0; col < WorldCatalog.ThumbnailWidth; col++)
+        {
+            var pixel = Assert.ContainsSingle(glyphs.Where(glyph => glyph.PixelX == firstColumn + col && glyph.PixelY == topRow));
+            Assert.AreEqual(' ', pixel.Character);
+            Assert.AreEqual(skyColor, pixel.BackColor);
+        }
+    }
+
+    [TestMethod]
     public void Progress_KeepsBestScoreAndCompletionSeparatelyPerWorld()
     {
         var screen = new WorldSelectScreen([], 0);

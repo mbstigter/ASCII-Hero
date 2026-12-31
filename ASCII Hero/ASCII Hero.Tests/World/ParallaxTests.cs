@@ -13,6 +13,9 @@ public sealed class ParallaxTests
 {
     private const string ThrowablesFolder = "Assets/Worlds/Throwables";
     private const char Star = 'Ж';
+    private static readonly string[] AllPeriods = ["Dawn", "Day", "Dusk", "Night"];
+    private static readonly string[] CycleFromDay = ["Day", "Dusk", "Night", "Dawn", "Day"];
+    private static readonly string[] DayAndNight = ["Day", "Night"];
 
     /// <summary>Serves the given files (null = missing) in place of the ones on disk.</summary>
     private sealed class OverlayProvider(Dictionary<string, string?> files) : IAssetFileProvider
@@ -73,6 +76,201 @@ public sealed class ParallaxTests
         new() { ["dawn"] = "Д...", ["day"] = "Ж...", ["dusk"] = "Д...", ["night"] = "Д..." };
 
     [TestMethod]
+    public async Task SharedSky_PreservesEveryBeginningVariantAndFrame()
+    {
+        const string beginningFolder = "Assets/Worlds/TheBeginning1";
+        const string forestFolder = "Assets/Worlds/TheForest";
+        var disk = new DiskAssetFileProvider();
+        var settings = await disk.TryReadTextAsync($"{beginningFolder}/TheBeginning1_settings.ini");
+        Assert.IsNotNull(settings);
+        var files = new Dictionary<string, string?>
+        {
+            [$"{beginningFolder}/TheBeginning1_settings.ini"] = settings.Replace("Source = Sky6", ""),
+        };
+        foreach (var clip in new[] { "dawn", "day", "dusk", "night" })
+        {
+            foreach (var layer in new[] { "characters", "foregroundcolors", "backgroundcolors" })
+            {
+                files[$"{beginningFolder}/TheBeginning1_parallax_{clip}_{layer}.txt"] =
+                    await disk.TryReadTextAsync($"{forestFolder}/TheForest_parallax_{clip}_{layer}.txt");
+            }
+        }
+
+        var original = await World2D.LoadAsync(new OverlayProvider(files), "TheBeginning1", clock: new FixedClock(12));
+        var sharedProvider = new OverlayProvider(new()
+        {
+            [$"{beginningFolder}/TheBeginning1_settings.ini"] = settings.Replace("Source = Sky6", "Source = Sky10"),
+        });
+        var shared = await World2D.LoadAsync(sharedProvider, "TheBeginning1", clock: new FixedClock(12));
+        Assert.AreEqual(original.Parallax!.Clip, shared.Parallax!.Clip);
+        Assert.HasCount(4, shared.ParallaxVariants);
+        foreach (var expected in original.ParallaxVariants)
+        {
+            var actual = shared.ParallaxVariants.Single(variant => variant.Clip == expected.Clip);
+            Assert.AreEqual(10, actual.Height);
+            Assert.AreEqual(expected.Width, actual.Width);
+            Assert.AreEqual(expected.Height, actual.Height);
+            Assert.AreEqual(expected.Speed, actual.Speed);
+            Assert.AreEqual(expected.Drift, actual.Drift);
+            Assert.AreEqual(expected.BackdropColor, actual.BackdropColor);
+            Assert.AreEqual(expected.FrameDurationSeconds, actual.FrameDurationSeconds);
+            Assert.AreEqual(expected.AnimationMode, actual.AnimationMode);
+            Assert.AreEqual(expected.DefaultFrame, actual.DefaultFrame);
+            Assert.AreEqual(expected.Reverse, actual.Reverse);
+            Assert.HasCount(expected.Frames.Count, actual.Frames);
+            for (var frame = 0; frame < expected.Frames.Count; frame++)
+            {
+                for (var y = 0; y < expected.Height; y++)
+                {
+                    for (var x = 0; x < expected.Width; x++)
+                    {
+                        Assert.AreEqual(expected.Frames[frame].Chars[y, x], actual.Frames[frame].Chars[y, x]);
+                        Assert.AreEqual(expected.Frames[frame].ForeColors[y, x], actual.Frames[frame].ForeColors[y, x]);
+                        Assert.AreEqual(expected.Frames[frame].BackColors[y, x], actual.Frames[frame].BackColors[y, x]);
+                    }
+                }
+            }
+        }
+    }
+
+    [TestMethod]
+    public async Task Beginning_UsesSixRowSkyWithCompleteArtworkAndAnimatedNight()
+    {
+        var disk = new DiskAssetFileProvider();
+        var settings = await disk.TryReadTextAsync("Assets/Worlds/TheBeginning1/TheBeginning1_settings.ini");
+        Assert.IsNotNull(settings);
+        Assert.AreEqual("Sky6", IniDocument.Parse(settings).TryGetValue("Parallax", "Source"));
+
+        var world = await World2D.LoadAsync(disk, "TheBeginning1", clock: new FixedClock(12));
+        CollectionAssert.AreEqual(AllPeriods, world.ParallaxVariants.Select(layer => layer.Clip).ToArray());
+        Assert.AreEqual("Day", world.Parallax!.Clip);
+        foreach (var layer in world.ParallaxVariants)
+        {
+            Assert.AreEqual(6, layer.Height, layer.Clip);
+            Assert.AreEqual(layer.Clip == "Night" ? 20 : 40, layer.Width, layer.Clip);
+            Assert.HasCount(layer.Clip == "Night" ? 2 : 1, layer.Frames, layer.Clip);
+            var backgroundCodes = layer.Clip switch
+            {
+                "Dawn" => "GHIJ7Z",
+                "Dusk" => "GHHPMN",
+                "Night" => "GGGGGH",
+                _ => null,
+            };
+            foreach (var frame in layer.Frames)
+            {
+                Assert.AreEqual(layer.Height, frame.Chars.GetLength(0));
+                Assert.AreEqual(layer.Width, frame.Chars.GetLength(1));
+                for (var y = 0; y < layer.Height; y++)
+                {
+                    for (var x = 0; x < layer.Width; x++)
+                    {
+                        Assert.AreNotEqual('\t', frame.Chars[y, x], layer.Clip);
+                        if (backgroundCodes is not null)
+                        {
+                            Assert.AreNotEqual(world.EmptyChar, frame.Chars[y, x], layer.Clip);
+                            Assert.AreEqual(world.Palette.TryGetColor(backgroundCodes[y]), frame.BackColors[y, x], layer.Clip);
+                        }
+                    }
+                }
+            }
+        }
+
+        var night = world.ParallaxVariants.Single(layer => layer.Clip == "Night");
+        Assert.AreEqual(0.8, night.FrameDurationSeconds);
+        Assert.AreEqual('☼', night.Frames[0].Chars[2, 9]);
+        Assert.AreNotEqual(night.Frames[0].Chars[0, 4], night.Frames[1].Chars[0, 4]);
+        night.Advance(0.8);
+        Assert.AreSame(night.Frames[1], night.CurrentFrame);
+    }
+
+    [TestMethod]
+    public async Task SixRowSky_AllAuthoredLayersMatchTheirFrameDimensions()
+    {
+        var disk = new DiskAssetFileProvider();
+        foreach (var clip in new[] { "dawn", "day", "dusk", "night" })
+        {
+            var width = clip == "night" ? 20 : 40;
+            var frameCount = clip == "night" ? 2 : 1;
+            foreach (var layer in new[] { "characters", "foregroundcolors", "backgroundcolors" })
+            {
+                if (clip == "day" && layer == "backgroundcolors")
+                {
+                    continue;
+                }
+                var path = $"Assets/Global/Parallax/Sky6/Sky6_parallax_{clip}_{layer}.txt";
+                var content = await disk.TryReadTextAsync(path);
+                Assert.IsNotNull(content, path);
+                var rows = content.Replace("\r\n", "\n").Split('\n');
+                Assert.HasCount(frameCount * 7 + 1, rows, path);
+                for (var frame = 0; frame < frameCount; frame++)
+                {
+                    for (var row = 0; row < 6; row++)
+                    {
+                        Assert.AreEqual(width, rows[frame * 7 + row].Length, $"{path}, frame {frame}, row {row}");
+                    }
+                    Assert.AreEqual(frame == frameCount - 1 ? "//end" : "//end frame", rows[frame * 7 + 6], path);
+                }
+            }
+        }
+    }
+
+    [TestMethod]
+    public async Task SharedSky_CanBeUsedByAnotherWorldAndIgnoresLocalArt()
+    {
+        var world = await LoadThrowablesAsync("Source = Sky10\nClip = Day", chars: "Ж...");
+
+        Assert.HasCount(4, world.ParallaxVariants);
+        Assert.AreEqual("Day", world.Parallax!.Clip);
+        Assert.AreEqual(10, world.Parallax.Height);
+        Assert.AreEqual(40, world.Parallax.Width);
+    }
+
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("../Sky10")]
+    [DataRow("Sky10/other")]
+    [DataRow("Sky10\\other")]
+    [DataRow("Sky 10")]
+    public async Task InvalidSharedSource_FailsToLoad(string source)
+    {
+        var error = await Assert.ThrowsExactlyAsync<FormatException>(() => LoadThrowablesAsync($"Source = {source}"));
+
+        Assert.Contains("Source", error.Message);
+    }
+
+    [TestMethod]
+    public async Task MissingSharedSource_DoesNotFallBackToLocalArt()
+    {
+        var error = await Assert.ThrowsExactlyAsync<FormatException>(() => LoadThrowablesAsync("Source = MissingSky"));
+
+        Assert.Contains("Assets/Global/Parallax/MissingSky", error.Message);
+    }
+
+    [TestMethod]
+    public async Task IncompleteSharedSource_DoesNotFallBackToLocalArt()
+    {
+        var provider = new OverlayProvider(new()
+        {
+            [$"{ThrowablesFolder}/Throwables_settings.ini"] = "[Layout]\nEmptyChar = '.'\n[Parallax]\nSource = Sky10\n",
+            [$"{ThrowablesFolder}/Throwables_parallax_night_characters.txt"] = "*",
+            ["Assets/Global/Parallax/Sky10/Sky10_parallax_night_characters.txt"] = null,
+        });
+
+        var error = await Assert.ThrowsExactlyAsync<FormatException>(() => World2D.LoadAsync(provider, "Throwables"));
+
+        Assert.Contains("Sky10_parallax_night", error.Message);
+    }
+
+    [TestMethod]
+    public async Task Source_IsNotAllowedOnIndividualVariants()
+    {
+        var error = await Assert.ThrowsExactlyAsync<FormatException>(() =>
+            LoadThrowablesAsync("[Parallax.Day]\nSource = Sky10", chars: null, variantChars: FourVariants()));
+
+        Assert.Contains("Source", error.Message);
+    }
+
+    [TestMethod]
     [DataRow("", 12, "Day")]
     [DataRow("Clip = Auto", 0, "Night")]
     [DataRow("Clip = Dusk", 12, "Dusk")]
@@ -96,7 +294,7 @@ public sealed class ParallaxTests
             shown.Add(world.Parallax?.Clip);
         }
 
-        CollectionAssert.AreEqual(new[] { "Day", "Dusk", "Night", "Dawn", "Day" }, shown);
+        CollectionAssert.AreEqual(CycleFromDay, shown);
     }
 
     [TestMethod]
@@ -272,7 +470,7 @@ public sealed class ParallaxTests
         var world = await LoadThrowablesAsync("Clip = Auto", variantChars: new() { ["day"] = "Д...", ["night"] = "Д..." }, hour: 12);
 
         Assert.AreEqual("Day", world.Parallax?.Clip);
-        CollectionAssert.AreEqual(new[] { "Day", "Night" }, world.ParallaxVariants.Select(variant => variant.Clip).ToArray());
+        CollectionAssert.AreEqual(DayAndNight, world.ParallaxVariants.Select(variant => variant.Clip).ToArray());
     }
 
     [TestMethod]

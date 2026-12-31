@@ -21,6 +21,11 @@ Assets/
 		MaterialLibrary.ini
 		MaterialLibrary.htm
 		Worlds.ini
+		Parallax/
+			SkySet/
+				SkySet_parallax_day_characters.txt
+				SkySet_parallax_day_foregroundcolors.txt
+				...                       (other time-of-day artwork)
 		Sprites/
 			Hero/
 				Hero_settings.ini
@@ -64,10 +69,9 @@ Assets/
 						...
 ```
 
-- **`Global/`** holds everything shared across every world: the color palette, the material library,
-  game-wide default settings, and every sprite that's reusable across multiple worlds (the player,
-  common hazards, common platform/wall types, ...). This is the default place to put a new sprite
-  unless it's genuinely one-world-only.
+- **`Global/`** holds shared resources: the color palette, material library, game-wide default
+  settings, reusable sprites and explicitly selected shared parallax sets. This is the default place
+  to put a new sprite unless it's genuinely one-world-only.
 - **`Worlds/{WorldName}/`** holds one folder per world, containing that world's own
   background/object-placement files, plus optional world-specific `Sprites/`, `ColorPalette.ini`,
   and `MaterialLibrary.ini` for anything that only makes sense within that one world (a unique
@@ -832,9 +836,9 @@ world's own background/object-placement grids.
   twice. When the World Complete box shows a medal, the area inside its border uses at least `80`
   so the medal stands out; the border itself still follows this setting.
 
-**`[Parallax]`** (optional) — settings for the parallax layer above. It requires a
-`World1_parallax_characters.txt` file or time-of-day versions. Unknown parallax keys and unknown
-`[Parallax.<version>]` sections cause a load error.
+**`[Parallax]`** (optional) — settings for the parallax layer above. It requires a local
+`World1_parallax_characters.txt` file or time-of-day versions, unless `Source` selects a shared set.
+Unknown parallax keys and unknown `[Parallax.<version>]` sections cause a load error.
 
 For example, with both day and night character files (or all four time-of-day files):
 
@@ -850,6 +854,14 @@ Drift = 0.5
 FrameDurationSeconds = 1
 ```
 
+- `Source` — optional shared set name, for example `Source = SkySet` reads
+  `Global/Parallax/SkySet/SkySet_parallax_day_characters.txt` and the corresponding other art files.
+  Names must be non-empty and contain only ASCII letters, digits, hyphens or underscores; path and
+  filename casing must match exactly. Without `Source`, the world-local files are used. With it,
+  only the shared set is used, not a mixture or fallback to local files. A missing set or incomplete
+  set of required time-of-day character files is a load error; color files remain optional. Only
+  allowed in `[Parallax]`. The world's own empty character, palette, backdrop, animation and drift
+  settings still apply, so configure them compatibly with the shared artwork.
 - `Clip` — which version of the strip to show: `Auto` (the default) shows the plain strip, or
   selects a version for the local time when the world loads. `Default`, `Dawn`, `Day`, `Dusk` or
   `Night` selects that version instead, which the world must be using. Handy for previewing a
@@ -874,9 +886,9 @@ FrameDurationSeconds = 1
   Without `FrameDurationSeconds` the strip stays on `DefaultFrame`.
 
 `[Parallax.Dawn]`, `[Parallax.Day]`, `[Parallax.Dusk]` and `[Parallax.Night]` give a time-of-day
-version its own values for any of these keys except `Clip`; a key a version does not set falls back
-to `[Parallax]`, then to the default. Such a section requires that version's
-`World1_parallax_<version>_characters.txt`.
+version its own values for any of these keys except `Source` and `Clip`; a key a version does not set
+falls back to `[Parallax]`, then to the default. Such a section requires that version's characters
+file in the chosen local or shared set.
 
 **`[Physics]`** (optional) — `Gravity`, this world's gravity acceleration in world cells per second
 squared; falls back to `Global/Settings.ini` (§4.4). Gravity always pulls down: the value must be a

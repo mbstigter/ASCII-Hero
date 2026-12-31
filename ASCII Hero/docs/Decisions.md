@@ -91,6 +91,8 @@ points to the implementation.
 - **Worlds and sprites are text assets.** An object grid supplies the world's dimensions and uses
   single-cell markers for placements. Shared libraries and sprites can be overridden locally; exact
   syntax belongs in the [asset format](AssetFormat.md).
+- **Parallax art may be shared explicitly.** A world selects either a complete shared set or its own
+  local files; its palette, empty character and parallax settings still control their appearance.
 - **World selection uses an authored catalog.** It can present metadata without loading every
   playable world, and worlds omitted from the visible list do not need to be removed from assets.
 - **Portals connect sub-worlds within a run.** Visited sub-worlds retain their state, and player

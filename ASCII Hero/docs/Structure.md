@@ -114,8 +114,9 @@ The GitHub Pages workflow publishes the client and generates the asset manifest.
    and thumbnails, not full playable worlds.
 2. Confirming a world starts asynchronous loading and displays progress. `World2D.LoadAsync` reads
    settings and shared libraries, parses one object grid for both world dimensions and placements,
-   loads assets, creates placements, and resolves links between switches and targets. The grid can
-   end with `//end`.
+   loads assets, creates placements, and resolves links between switches and targets. Parallax art
+   comes from the world folder or its explicitly selected shared set; its settings remain world-local.
+   The grid can end with `//end`.
 3. On success, the loop initializes the active world and enters play. It resets the physics,
    collision and animation systems, snaps the camera to its target, and seeds key-edge state from
    keys already held so those keys do not become fresh presses. On failure it logs the error and
