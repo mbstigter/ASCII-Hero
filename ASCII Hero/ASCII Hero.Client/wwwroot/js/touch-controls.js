@@ -115,9 +115,12 @@ class TouchControls {
     }
 
     configure(bindings, layout) {
-        this.releaseAll();
+        const side = layout === 'Right' ? 'right' : 'left';
+        if (this.panel.className !== side) {
+            this.releaseAll();
+        }
         this.bindings = bindings;
-        this.panel.className = layout === 'Right' ? 'right' : 'left';
+        this.panel.className = side;
     }
 
     addControl(parent, name, label, description) {
@@ -138,12 +141,14 @@ class TouchControls {
             element.textContent = label;
         }
         parent.append(element);
-        const control = { element, name, pointerId: null, codes: new Set() };
+        const control = { element, name, pointerId: null, bindings: null, codes: new Set() };
         this.controls.push(control);
         element.addEventListener('pointerdown', (event) => {
             if (event.pointerType === 'mouse' || control.pointerId !== null || !this.bindings) return;
             event.preventDefault();
             control.pointerId = event.pointerId;
+            // A touch keeps its original codes until release, avoiding new key presses during a preset change.
+            control.bindings = this.bindings;
             element.setPointerCapture(event.pointerId);
             element.classList.add('active');
             this.update(control, event);
@@ -173,13 +178,13 @@ class TouchControls {
             const y = event.clientY - (rect.top + rect.height / 2);
             if (Math.hypot(x, y) > Math.min(rect.width, rect.height) * .16) {
                 const sector = (Math.round(Math.atan2(y, x) / (Math.PI / 4)) + 8) % 8;
-                if (sector === 0 || sector === 1 || sector === 7) codes.add(this.bindings.moveRight);
-                if (sector === 1 || sector === 2 || sector === 3) codes.add(this.bindings.moveDown);
-                if (sector === 3 || sector === 4 || sector === 5) codes.add(this.bindings.moveLeft);
-                if (sector === 5 || sector === 6 || sector === 7) codes.add(this.bindings.moveUp);
+                if (sector === 0 || sector === 1 || sector === 7) codes.add(control.bindings.moveRight);
+                if (sector === 1 || sector === 2 || sector === 3) codes.add(control.bindings.moveDown);
+                if (sector === 3 || sector === 4 || sector === 5) codes.add(control.bindings.moveLeft);
+                if (sector === 5 || sector === 6 || sector === 7) codes.add(control.bindings.moveUp);
             }
         } else {
-            codes.add(control.name === 'pause' ? 'Escape' : this.bindings[control.name]);
+            codes.add(control.name === 'pause' ? 'Escape' : control.bindings[control.name]);
         }
         control.codes = codes;
         this.syncKeys();
@@ -199,6 +204,7 @@ class TouchControls {
     release(control) {
         const pointerId = control.pointerId;
         control.pointerId = null;
+        control.bindings = null;
         control.codes.clear();
         control.element.classList.remove('active');
         if (pointerId !== null && control.element.hasPointerCapture(pointerId)) {

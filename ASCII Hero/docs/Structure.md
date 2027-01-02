@@ -97,8 +97,10 @@ browsers it creates the isolated `touch-controls.js` adapter: a transparent, Sha
 an eight-way D-pad, Jump, Action1, Action2, gear ring, Escape and a side-flip button. The adapter fits the
 canvas and overlay to the visual viewport with aspect-preserving letterboxing, including resize and
 orientation changes; desktop canvas sizing is unchanged. Each key-emitting control captures one pointer
-and releases its keys on cancellation, capture loss, focus loss, reconfiguration and disposal. The
-side-flip button tracks pointer release or cancellation with window listeners rather than capture.
+and releases its keys on cancellation, capture loss, focus loss, canvas refitting, layout changes and
+disposal. A touch keeps the codes it started with until release; preset changes apply to the next touch,
+so a held control stays lit without producing a fresh key press. The side-flip button tracks pointer
+release or cancellation with window listeners rather than capture.
 `game-interop.js` tracks keyboard and touch holds separately so releasing one source cannot release
 another's held key; both forward the same `OnKeyDown(code, key, repeat)` and `OnKeyUp(code)` callbacks.
 Touch sends an empty character value, avoiding text-entry and uppercase development shortcuts.
@@ -151,6 +153,8 @@ The GitHub Pages workflow publishes the client and generates the asset manifest.
 `GameLoop.OnPlayingFrameAsync` handles exit and gear-menu requests first. It advances the optional
 world timer, handles equipment actions, and runs fixed physics steps when no transition is pending.
 Each substep calls `PhysicsSystem.Step`, `CollisionSystem.Resolve`, then applies queued removals.
+The player motor uses the preceding substep's side contacts to suppress airborne force into an
+immovable wall; collision still resolves impacts and friction normally and refreshes the contacts.
 The loop processes sounds and pending transitions, updates animation and follows the camera target's
 occupied bounds, then builds the world and interface for drawing. A transition that completes during
 the frame can end that sequence before rendering the normal playing frame.

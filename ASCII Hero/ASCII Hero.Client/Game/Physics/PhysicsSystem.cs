@@ -896,6 +896,15 @@ public class PhysicsSystem
         var forceX = (targetVelocityX - player.Velocity.X) * mass * horizontalMultiplier;
         var forceY = (targetVelocityY - player.Velocity.Y) * mass * player.MotorForceMultiplier;
 
+        // Air control cannot press against an immovable side contact; actual impacts still use
+        // ordinary collision friction, and steering away from the surface remains possible.
+        if (!player.IsGrounded && !player.IsClimbing && !player.IsHanging && !player.IsSwimming &&
+            ((forceX < 0 && player.GetContactingBodies(ContactType.SurfaceLeft).Any(body => body.IsImmovable)) ||
+             (forceX > 0 && player.GetContactingBodies(ContactType.SurfaceRight).Any(body => body.IsImmovable))))
+        {
+            forceX = 0;
+        }
+
         // Walking/crawling pushes horizontally against the ground through friction: the force
         // can never exceed the combined friction coefficient times the body's weight (traction),
         // which is what limits how quickly the player speeds up, brakes and turns - more so on a

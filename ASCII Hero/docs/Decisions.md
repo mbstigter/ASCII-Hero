@@ -54,6 +54,9 @@ points to the implementation.
 - **The player chooses when to grip.** Climbing and hanging are deliberate input-driven actions,
   with friction-limited grip and a short re-grab block after release. Up and Jump are distinct
   actions; movement restrictions can come from carried equipment.
+- **Air control does not press into immovable walls.** While airborne and not gripping or swimming,
+  the horizontal motor cannot push into an immovable side contact. Steering away, impact friction,
+  movable objects and wall jumps retain their usual behavior.
 - **Stance is separate from the displayed pose.** The player chooses an upright or compact stance;
   the current situation resolves it into the appropriate ground, grip, swim or airborne artwork.
   This keeps visual poses from becoming independent movement states.
