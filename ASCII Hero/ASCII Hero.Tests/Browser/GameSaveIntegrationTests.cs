@@ -35,12 +35,19 @@ public sealed class GameSaveIntegrationTests
     private sealed class CanvasModule : IJSObjectReference
     {
         public int Draws { get; private set; }
+        public List<(string Layout, Dictionary<string, string> Codes)> TouchConfigurations { get; } = [];
         public ValueTask<T> InvokeAsync<T>(string identifier, object?[]? args) => InvokeAsync<T>(identifier, CancellationToken.None, args);
         public ValueTask<T> InvokeAsync<T>(string identifier, CancellationToken cancellationToken, object?[]? args)
         {
             if (identifier == "drawFrame")
             {
                 Draws++;
+            }
+            if (identifier == "configureTouchControls")
+            {
+                var codes = args![0]!.GetType().GetProperties().ToDictionary(
+                    property => property.Name, property => (string)property.GetValue(args[0])!);
+                TouchConfigurations.Add(((string)args[1]!, codes));
             }
             return ValueTask.FromResult(identifier == "initialize" ? (T)(object)new CellMetrics(16, 32) : default!);
         }
@@ -57,9 +64,31 @@ public sealed class GameSaveIntegrationTests
 
     private sealed class SilentSound : ISoundPlayer
     {
-        public Task InitializeAsync(double masterVolume) => Task.CompletedTask;
+        public bool Initialized { get; private set; }
+        public Action? OnInitialize { get; init; }
+        public Task InitializeAsync(double masterVolume)
+        {
+            Initialized = true;
+            OnInitialize?.Invoke();
+            return Task.CompletedTask;
+        }
         public Task SetSoundsAsync(SoundLibrary sounds) => Task.CompletedTask;
         public void Play(string soundName) { }
+    }
+
+    private sealed class AudioStartupAssets(SilentSound sound) : IAssetFileProvider
+    {
+        private readonly DiskAssetFileProvider _disk = new();
+        public List<string> Requests { get; } = [];
+        public Task<string?> TryReadTextAsync(string relativePath)
+        {
+            Requests.Add(relativePath);
+            if (relativePath != "Assets/Global/Settings.ini")
+            {
+                Assert.IsTrue(sound.Initialized, "Audio must initialize before catalog and interface assets load.");
+            }
+            return _disk.TryReadTextAsync(relativePath);
+        }
     }
 
     private static FieldInfo Field(string name) => typeof(GameLoop).GetField(name, PrivateInstance)!;
@@ -70,6 +99,30 @@ public sealed class GameSaveIntegrationTests
         var loop = new GameLoop(new CanvasBridge(runtime ?? new CanvasRuntime()), new DiskAssetFileProvider(), new SilentSound(), new GameSaveStore(storage));
         await loop.StartAsync("canvas");
         return loop;
+    }
+
+    [TestMethod]
+    public async Task Startup_InitializesAudioBeforeCatalogAndInterfaceAssets()
+    {
+        var sound = new SilentSound();
+        var assets = new AudioStartupAssets(sound);
+        var loop = new GameLoop(new CanvasBridge(new CanvasRuntime()), assets, sound);
+        await loop.StartAsync("canvas");
+        Assert.IsTrue(sound.Initialized);
+        Assert.AreEqual("Assets/Global/Settings.ini", assets.Requests[0]);
+        Assert.IsGreaterThan(1, assets.Requests.Count);
+    }
+
+    [TestMethod]
+    public async Task Startup_StoppedDuringAudioInitializationDoesNotLoadFurtherAssets()
+    {
+        GameLoop? loop = null;
+        var sound = new SilentSound { OnInitialize = () => loop!.Stop() };
+        var assets = new AudioStartupAssets(sound);
+        loop = new GameLoop(new CanvasBridge(new CanvasRuntime()), assets, sound);
+        await loop.StartAsync("canvas");
+        Assert.HasCount(1, assets.Requests);
+        Assert.AreEqual("Assets/Global/Settings.ini", assets.Requests.Single());
     }
 
     [TestMethod]
@@ -124,6 +177,64 @@ public sealed class GameSaveIntegrationTests
         Assert.AreSame(restoredScreen.SelectedPreset, restoredInput.Preset);
         restoredInput.KeyDown("KeyJ");
         Assert.IsTrue(restoredInput.IsAction1KeyDown);
+    }
+
+    [TestMethod]
+    public async Task TouchControls_StartupAndPresetChangesSendActiveCodes()
+    {
+        var storage = new MemoryStorage();
+        var runtime = new CanvasRuntime();
+        var loop = await StartAsync(storage, runtime);
+        var screen = (WorldSelectScreen)Field("_worldSelect").GetValue(loop)!;
+        var input = (InputState)Field("_input").GetValue(loop)!;
+        void AssertConfiguration(KeyBindingsPreset preset)
+        {
+            var (layout, codes) = runtime.Module.TouchConfigurations[^1];
+            Assert.AreEqual("Left", layout);
+            Assert.HasCount(8, codes);
+            Assert.AreEqual(preset.Jump.Code, codes["Jump"]);
+            Assert.AreEqual(preset.MoveLeft.Code, codes["MoveLeft"]);
+            Assert.AreEqual(preset.MoveRight.Code, codes["MoveRight"]);
+            Assert.AreEqual(preset.MoveUp.Code, codes["MoveUp"]);
+            Assert.AreEqual(preset.MoveDown.Code, codes["MoveDown"]);
+            Assert.AreEqual(preset.Action1.Code, codes["Action1"]);
+            Assert.AreEqual(preset.Action2.Code, codes["Action2"]);
+            Assert.AreEqual(preset.GearWheel.Code, codes["GearWheel"]);
+        }
+        Assert.HasCount(1, runtime.Module.TouchConfigurations);
+        AssertConfiguration(screen.SelectedPreset);
+        screen.Update(input, WorldSelectScreen.IntroDurationSeconds);
+        loop.OnKeyDown("ArrowDown");
+        await (Task)Method("OnWorldSelectingFrameAsync").Invoke(loop, [0.1])!;
+        Assert.HasCount(2, runtime.Module.TouchConfigurations);
+        AssertConfiguration(screen.SelectedPreset);
+        Assert.AreEqual("Modern", screen.SelectedPreset.Id);
+    }
+
+    [TestMethod]
+    public async Task TouchLayout_FlipPersistsRestoresAndLeavesBindingsUnchanged()
+    {
+        var storage = new MemoryStorage();
+        var runtime = new CanvasRuntime();
+        var loop = await StartAsync(storage, runtime);
+        var input = (InputState)Field("_input").GetValue(loop)!;
+        var originalPreset = input.Preset;
+        loop.OnKeyDown(originalPreset.MoveLeft.Code);
+        await loop.ToggleTouchLayout();
+        Assert.AreSame(originalPreset, input.Preset);
+        Assert.IsTrue(input.IsLeftKeyDown);
+        Assert.AreEqual("Right", runtime.Module.TouchConfigurations[^1].Layout);
+        var saved = await new GameSaveStore(storage).LoadAsync();
+        Assert.IsNotNull(saved);
+        Assert.AreEqual(TouchLayout.Right, saved.TouchLayout);
+        var reloadedRuntime = new CanvasRuntime();
+        var reloaded = await StartAsync(storage, reloadedRuntime);
+        Assert.AreEqual("Right", reloadedRuntime.Module.TouchConfigurations.Single().Layout);
+        await reloaded.ToggleTouchLayout();
+        Assert.AreEqual(TouchLayout.Left, (await new GameSaveStore(storage).LoadAsync())!.TouchLayout);
+        reloaded.Stop();
+        await reloaded.ToggleTouchLayout();
+        Assert.AreEqual(2, storage.Writes);
     }
 
     [TestMethod]

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ASCII_Hero.Client.Game.Browser;
 using ASCII_Hero.Client.Game.Storage;
 using ASCII_Hero.Client.Game.World;
 using Microsoft.JSInterop;
@@ -76,6 +77,64 @@ public sealed class GameSaveStoreTests
         Assert.IsNull(await store.LoadAsync());
         await store.SaveAsync(Save());
         Assert.AreEqual(original, storage.Data);
+        Assert.AreEqual(0, storage.Writes);
+    }
+
+    [TestMethod]
+    [DataRow(TouchLayout.Left)]
+    [DataRow(TouchLayout.Right)]
+    public async Task TouchLayout_RoundTripsIndependentlyOfPreset(TouchLayout layout)
+    {
+        var storage = new MemoryStorage();
+        var store = new GameSaveStore(storage);
+        await store.LoadAsync();
+        await store.SaveAsync(Save() with { TouchLayout = layout });
+        using var document = JsonDocument.Parse(storage.Data!);
+        Assert.AreEqual(layout.ToString(), document.RootElement.GetProperty("touchLayout").GetString());
+        var restored = await new GameSaveStore(storage).LoadAsync();
+        Assert.IsNotNull(restored);
+        Assert.AreEqual(layout, restored.TouchLayout);
+        Assert.AreEqual("retro-id", restored.PresetId);
+        Assert.AreEqual(new SavedWorldProgress(true, 50, WorldCompletionRating.Silver), restored.Worlds["World"]);
+    }
+
+    [TestMethod]
+    public async Task TouchLayout_LegacySaveDefaultsToLeft()
+    {
+        var storage = new MemoryStorage
+        {
+            Data = "{\"version\":1,\"interfaceColor\":\"Green\",\"presetId\":\"a\",\"worlds\":{}}",
+        };
+        var restored = await new GameSaveStore(storage).LoadAsync();
+        Assert.IsNotNull(restored);
+        Assert.AreEqual(TouchLayout.Left, restored.TouchLayout);
+    }
+
+    [TestMethod]
+    [DataRow("\"Middle\"")]
+    [DataRow("\"right\"")]
+    [DataRow("\"1\"")]
+    [DataRow("1")]
+    [DataRow("null")]
+    public async Task TouchLayout_InvalidSaveIsProtected(string value)
+    {
+        var original = $"{{\"version\":1,\"interfaceColor\":\"Green\",\"presetId\":\"a\",\"worlds\":{{}},\"touchLayout\":{value}}}";
+        var storage = new MemoryStorage { Data = original };
+        var store = new GameSaveStore(storage);
+        Assert.IsNull(await store.LoadAsync());
+        await store.SaveAsync(Save());
+        Assert.AreEqual(original, storage.Data);
+        Assert.AreEqual(0, storage.Writes);
+    }
+
+    [TestMethod]
+    public async Task TouchLayout_InvalidInMemoryValueIsRejected()
+    {
+        var storage = new MemoryStorage();
+        var store = new GameSaveStore(storage);
+        await store.LoadAsync();
+        await Assert.ThrowsExactlyAsync<ArgumentOutOfRangeException>(() =>
+            store.SaveAsync(Save() with { TouchLayout = (TouchLayout)99 }));
         Assert.AreEqual(0, storage.Writes);
     }
 

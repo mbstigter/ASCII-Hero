@@ -2,7 +2,14 @@
 // This module intentionally contains no game logic: it only forwards keyboard events
 // to C#, drives the requestAnimationFrame loop, and draws glyphs onto the canvas.
 import { LightingMask } from './lighting.js';
+import { createTouchControls } from './touch-controls.js';
 
+let touchControls = null;
+let gameCanvas = null;
+const keyboardCodes = new Set();
+const touchCodes = new Set();
+let blurHandler = null;
+let visibilityHandler = null;
 let lightingMask = new LightingMask();
 let lightingCanvas = null;
 let lightingContext = null;
@@ -31,6 +38,7 @@ const fontsLoadedHandler = () => glyphCache.clear();
 
 export async function initialize(canvasElementId, dotNetObjectRef, fontFamily, viewportColumns, viewportRows, fontWidthPixels, fontHeightPixels) {
     const canvas = document.getElementById(canvasElementId);
+    gameCanvas = canvas;
     ctx = canvas.getContext('2d');
 
     dotNetRef = dotNetObjectRef;
@@ -40,11 +48,19 @@ export async function initialize(canvasElementId, dotNetObjectRef, fontFamily, v
         if (e.code === 'Tab' || e.code === 'PageUp' || e.code === 'PageDown') {
             e.preventDefault();
         }
-        dotNetRef.invokeMethodAsync('OnKeyDown', e.code, e.key, e.repeat);
+        keyboardCodes.add(e.code);
+        forwardKeyDown(e.code, e.key, e.repeat);
     };
-    keyupHandler = (e) => dotNetRef.invokeMethodAsync('OnKeyUp', e.code);
+    keyupHandler = (e) => {
+        keyboardCodes.delete(e.code);
+        if (!touchCodes.has(e.code)) forwardKeyUp(e.code);
+    };
     window.addEventListener('keydown', keydownHandler);
     window.addEventListener('keyup', keyupHandler);
+    blurHandler = releaseInput;
+    visibilityHandler = () => { if (document.hidden) releaseInput(); };
+    window.addEventListener('blur', blurHandler);
+    document.addEventListener('visibilitychange', visibilityHandler);
 
     // The keyboard listeners above are on window, which only receives key events
     // once the window/document has focus. The canvas is focusable (tabIndex = -1
@@ -74,6 +90,37 @@ export async function initialize(canvasElementId, dotNetObjectRef, fontFamily, v
     canvas.height = fontHeightPixels * viewportRows;
     applyFontToContext(fontFamily, fontHeightPixels);
     return { cellWidthPixels: fontWidthPixels, cellHeightPixels: fontHeightPixels };
+}
+
+function forwardKeyDown(code, key, repeat) {
+    return dotNetRef.invokeMethodAsync('OnKeyDown', code, key, repeat)
+        .catch(error => console.error('Could not forward key down:', error));
+}
+
+function forwardKeyUp(code) {
+    return dotNetRef.invokeMethodAsync('OnKeyUp', code)
+        .catch(error => console.error('Could not forward key up:', error));
+}
+
+function releaseInput() {
+    touchControls?.releaseAll();
+    if (touchControls) {
+        for (const code of keyboardCodes) forwardKeyUp(code);
+    }
+    keyboardCodes.clear();
+}
+
+export function configureTouchControls(bindings, layout) {
+    if (!touchControls) {
+        touchControls = createTouchControls(gameCanvas, code => {
+            touchCodes.add(code);
+            if (!keyboardCodes.has(code)) forwardKeyDown(code, '', false);
+        }, code => {
+            touchCodes.delete(code);
+            if (!keyboardCodes.has(code)) forwardKeyUp(code);
+        }, () => dotNetRef.invokeMethodAsync('ToggleTouchLayout'));
+    }
+    touchControls?.configure(bindings, layout);
 }
 
 // Applies the configured font (and the textBaseline drawing glyphs rely on) to the
@@ -192,6 +239,15 @@ function drawLighting(width, height, lighting) {
 }
 
 export function dispose() {
+    releaseInput();
+    touchControls?.dispose();
+    touchControls = null;
+    touchCodes.clear();
+    gameCanvas = null;
+    window.removeEventListener('blur', blurHandler);
+    document.removeEventListener('visibilitychange', visibilityHandler);
+    blurHandler = null;
+    visibilityHandler = null;
     lightingCanvas = null;
     lightingContext = null;
     lightingImage = null;

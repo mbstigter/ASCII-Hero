@@ -92,11 +92,33 @@ completion medal reuses `SpriteLoader`, `SpriteClip`, `FrameAnimator` and palett
 `EndScreenRenderer` draws it in screen coordinates without the world camera. `CanvasBridge` sends
 glyphs and lighting rectangles as parallel arrays,
 avoiding a separate serialized object for every glyph or rectangle. Its `game-interop.js` module
-handles the canvas, keyboard events and animation-frame callbacks. `InputState` turns keyboard
-state and the selected `KeyBindingsPreset` into gameplay queries.
+handles the canvas, keyboard events and animation-frame callbacks. On coarse-pointer or touch-capable
+browsers it creates the isolated `touch-controls.js` adapter: a transparent, Shadow DOM overlay with
+an eight-way D-pad, Jump, Action1, Action2, gear ring, Escape and a side-flip button. The adapter fits the
+canvas and overlay to the visual viewport with aspect-preserving letterboxing, including resize and
+orientation changes; desktop canvas sizing is unchanged. Each key-emitting control captures one pointer
+and releases its keys on cancellation, capture loss, focus loss, reconfiguration and disposal. The
+side-flip button tracks pointer release or cancellation with window listeners rather than capture.
+`game-interop.js` tracks keyboard and touch holds separately so releasing one source cannot release
+another's held key; both forward the same `OnKeyDown(code, key, repeat)` and `OnKeyUp(code)` callbacks.
+Touch sends an empty character value, avoiding text-entry and uppercase development shortcuts.
+`InputState` turns keyboard state and the selected `KeyBindingsPreset` into gameplay queries and is
+unchanged by touch input.
+
+`CanvasBridge.ConfigureTouchControlsAsync` sends the active preset's four movement codes, Jump,
+Action1, Action2 and GearWheel plus the independent `TouchLayout` (`Left` or `Right`). Startup and every
+preset change refresh that mapping. Jump has its own zone, separate from Action1 and Action2; there
+is no touch-specific key-binding preset.
+`GameLoop.ToggleTouchLayout` flips the D-pad side, refreshes the overlay and saves the choice through
+`GameSaveStore`; the default is `Left`. The optional `touchLayout` field in version 1 saves uses the
+same stable enum names. Older saves without it use `Left`; an invalid value protects the save from
+overwrite just like other invalid settings.
 
 Audio and storage use separate adapters: `WebAudioSoundPlayer` calls `audio.js`, and
-`BrowserGameSaveStorage` calls `game-storage.js`. `GameSaveStore` validates versioned browser
+`BrowserGameSaveStorage` calls `game-storage.js`. Audio initialization immediately attempts to resume
+playback if browser policy permits it. Capture-phase keyboard, pointer and touch gesture listeners
+retry activation and recover suspended or interrupted contexts; no asynchronous .NET round-trip
+precedes gesture activation. `GameSaveStore` validates versioned browser
 progress and serializes writes. If existing data is unreadable or has an unsupported format, it logs
 an error and does not overwrite that data during the session. `WorldSelectScreen` and
 `GearRingScreen` hold menu state separately from their renderers; `EasterEggCode` handles Easter egg
@@ -109,9 +131,11 @@ The GitHub Pages workflow publishes the client and generates the asset manifest.
 ## Startup and world loading
 
 1. On its first render, `Home.razor` creates the browser adapters, asset provider and `GameLoop`,
-   then calls `StartAsync`. The loop loads catalog metadata and global settings, initializes the
-   canvas and audio, restores saved choices, and prepares world selection. The catalog reads titles
-   and thumbnails, not full playable worlds.
+   then calls `StartAsync`. The loop reads global settings and initializes audio before loading
+   catalog metadata and interface assets, so gestures during loading can activate sound. It initializes
+   the canvas, restores saved choices, and prepares world selection. It then configures touch controls
+   with the restored key codes and layout, so the first control gesture can unlock audio.
+   The catalog reads titles and thumbnails, not full playable worlds.
 2. Confirming a world starts asynchronous loading and displays progress. `World2D.LoadAsync` reads
    settings and shared libraries, parses one object grid for both world dimensions and placements,
    loads assets, creates placements, and resolves links between switches and targets. Parallax art

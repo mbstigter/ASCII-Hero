@@ -68,7 +68,10 @@ collision geometry.
 
 Input crosses the browser boundary as keyboard state. The browser forwards physical key codes and
 character-producing keys separately: gameplay bindings use physical codes, while Easter egg code
-entry uses characters. Gameplay reads game-oriented input rather than DOM events.
+entry uses characters. Gameplay reads game-oriented input rather than DOM events. An isolated
+browser touch overlay emits the active preset's physical codes through the same callbacks on
+touch-capable devices, without changing game rules or input state. Touch layout is a saved interface
+choice independent of keyboard bindings.
 
 Sound definitions are data-driven. Gameplay queues sound names, and the audio adapter plays the
 resolved definitions. For authoring details, see the [asset format](AssetFormat.md).

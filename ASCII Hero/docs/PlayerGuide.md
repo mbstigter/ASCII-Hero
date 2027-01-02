@@ -25,6 +25,19 @@ selection remains active; try again from a compatible pose. Escape cancels the s
 is unavailable in worlds that hide the HUD or have no gear slots. During play, Escape opens the exit
 confirmation; Escape again cancels it. Enter or a confirm key accepts a menu or prompt.
 
+### Touch controls
+
+Touch-capable tablets show a transparent overlay aligned with the game canvas. Hold or slide on the
+faint D-pad for eight-way movement; four arrows surround its neutral centre and it fades in while
+touched. The opposite side has a diamond of buttons: `Gear` at the top, `Jump` at the bottom,
+`1` (Action1) on the right, and `2` (Action2) on the left. Hold Gear and use the D-pad to choose,
+then release Gear to select. `Esc` in the top corner pauses with the existing exit prompt;
+tap it again to resume. Jump or Action1 confirms menus. Multiple controls can be held simultaneously.
+
+Tap `⇄` to swap sides. The D-pad starts on the left; the choice is saved independently of the keyboard
+preset. Controls follow whichever preset is selected, with Jump separate from both actions. The first
+touch gesture also activates audio when the browser requires it. Keyboard controls remain available.
+
 ## Getting around
 
 Walk and jump between platforms, and watch for ladders, ropes and other surfaces you can grab. On

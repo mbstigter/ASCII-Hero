@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using ASCII_Hero.Client.Game.Browser;
 using ASCII_Hero.Client.Game.World;
 
 namespace ASCII_Hero.Client.Game.Storage;
@@ -14,7 +15,10 @@ public sealed class GameSaveStorageException(string message, Exception innerExce
 
 public sealed record SavedWorldProgress(bool Completed, int HighScore, WorldCompletionRating BestMedal);
 
-public sealed record GameSaveData(string InterfaceColor, string PresetId, Dictionary<string, SavedWorldProgress> Worlds);
+public sealed record GameSaveData(string InterfaceColor, string PresetId, Dictionary<string, SavedWorldProgress> Worlds)
+{
+    public TouchLayout TouchLayout { get; init; } = TouchLayout.Left;
+}
 
 /// <summary>Reads and writes the versioned browser save without replacing unreadable data.</summary>
 public sealed class GameSaveStore(IGameSaveStorage storage)
@@ -92,6 +96,15 @@ public sealed class GameSaveStore(IGameSaveStorage storage)
             throw new JsonException("Missing or invalid save settings.");
         }
 
+        var touchLayout = TouchLayout.Left;
+        if (root.TryGetProperty("touchLayout", out var layout)
+            && (layout.ValueKind != JsonValueKind.String
+                || !Enum.TryParse(layout.GetString(), out touchLayout) || !Enum.IsDefined(touchLayout)
+                || touchLayout.ToString() != layout.GetString()))
+        {
+            throw new JsonException("Invalid touch layout.");
+        }
+
         var result = new Dictionary<string, SavedWorldProgress>(StringComparer.Ordinal);
         foreach (var item in worlds.EnumerateObject())
         {
@@ -108,11 +121,15 @@ public sealed class GameSaveStore(IGameSaveStorage storage)
                 throw new JsonException($"Invalid progress for world '{item.Name}'.");
             }
         }
-        return new GameSaveData(color.GetString()!, preset.GetString()!, result);
+        return new GameSaveData(color.GetString()!, preset.GetString()!, result) { TouchLayout = touchLayout };
     }
 
     private static string Serialize(GameSaveData data)
     {
+        if (!Enum.IsDefined(data.TouchLayout))
+        {
+            throw new ArgumentOutOfRangeException(nameof(data), "Invalid touch layout.");
+        }
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream))
         {
@@ -120,6 +137,7 @@ public sealed class GameSaveStore(IGameSaveStorage storage)
             writer.WriteNumber("version", CurrentVersion);
             writer.WriteString("interfaceColor", data.InterfaceColor);
             writer.WriteString("presetId", data.PresetId);
+            writer.WriteString("touchLayout", data.TouchLayout.ToString());
             writer.WriteStartObject("worlds");
             foreach (var (name, progress) in data.Worlds)
             {

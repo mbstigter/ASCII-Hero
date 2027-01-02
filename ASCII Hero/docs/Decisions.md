@@ -71,6 +71,18 @@ points to the implementation.
 
 - **The game loop is independent of Blazor rendering.** C# owns game state and rules; browser
   adapters handle input, Canvas, sound and storage. This keeps the core testable without a browser.
+- **Touch is a browser input adapter, not a gameplay mode.** On touch-capable or coarse-pointer
+  devices, an isolated transparent overlay synthesizes the active preset's movement, Jump, Action1,
+  Action2 and gear-ring codes, plus Escape, through the existing key callbacks. Jump has its own zone,
+  separate from Action1 and Action2. C# supplies codes at startup and on preset changes; no new
+  bindings, game rules or `InputState` changes are introduced. Per-control pointer capture supports
+  simultaneous holds; cancellation, capture loss, focus loss and disposal release keys. Keyboard and
+  touch ownership are kept separate. Only touch devices fit the canvas and overlay to the visual
+  viewport with letterboxing.
+- **Touch handedness is independent of key bindings.** `TouchLayout` selects the D-pad side:
+  `Left` by default, or `Right`. A small side-flip button changes and saves it through the same
+  browser save as other interface choices, without changing the selected preset. Legacy saves
+  without the layout field retain the default.
 - **World lighting does not alter the interface.** Lighting is composited over the world, then the
   screen-space interface is drawn separately.
 - **Lighting rules live in C#.** World-cell light contributions and shadows are resolved before
@@ -123,7 +135,12 @@ points to the implementation.
 ## Feedback and persistence
 
 - **Sound is data-driven and synthesized.** Events name sounds in a library; an omitted or unknown
-  sound does not trigger a hard-coded substitute. Player movement sounds can follow pose animation.
+  sound does not trigger a hard-coded substitute. Audio initializes as soon as global volume settings
+  are known, before catalog and interface assets load, and immediately attempts playback activation.
+  When browser policy requires a gesture, capture-phase keyboard, pointer and touch listeners retry
+  directly, without a .NET round-trip. The same path recovers suspended or interrupted contexts;
+  touch controls are configured only after audio initialization. Player movement sounds can follow
+  pose animation.
 - **Player event effects follow the player.** Pickup effects can instead remain at their placement
   when configured as persistent markers. Death and completion use a fixed delay; portal entry and
   arrival wait only when the corresponding player effect is configured. These delays are independent

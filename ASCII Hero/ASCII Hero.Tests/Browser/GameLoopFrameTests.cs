@@ -367,7 +367,7 @@ public sealed class GameLoopFrameTests
         Assert.Contains(parallaxName, new string([.. visibleGlyphs.Select(glyph => glyph.Character)]));
 
         Method("UpdateOverlayToggles").Invoke(loop, [0.9]);
-        Assert.IsTrue((double)Field("_parallaxOverlayRemainingSeconds").GetValue(loop)! > 0);
+        Assert.IsGreaterThan(0, (double)Field("_parallaxOverlayRemainingSeconds").GetValue(loop)!);
         Method("UpdateOverlayToggles").Invoke(loop, [0.1]);
         Assert.AreEqual(0, (double)Field("_parallaxOverlayRemainingSeconds").GetValue(loop)!);
         var expiredGlyphs = new List<Glyph>();

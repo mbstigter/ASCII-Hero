@@ -8,23 +8,29 @@ let noiseBuffer = null;
 let sounds = new Map();
 let unlockHandler = null;
 let userHasInteracted = false;
+const activationEvents = ['keydown', 'pointerdown', 'pointerup', 'touchstart', 'touchend'];
 
 export function initialize(masterVolume) {
+    userHasInteracted = false;
     audioContext = new (window.AudioContext || window.webkitAudioContext)();
     masterGain = audioContext.createGain();
     masterGain.gain.value = masterVolume;
     masterGain.connect(audioContext.destination);
 
-    // Browsers keep an AudioContext suspended until the user has interacted with the page, so it
-    // is resumed on the first key press/click.
+    // Try immediately when autoplay is permitted; retry directly inside gestures when it is not.
+    resumeAudio().catch(error => console.error('Could not start game audio:', error));
     unlockHandler = () => {
         userHasInteracted = true;
-        if (audioContext && audioContext.state === 'suspended') {
-            audioContext.resume();
-        }
+        resumeAudio().catch(error => console.error('Could not unlock game audio:', error));
     };
-    window.addEventListener('keydown', unlockHandler);
-    window.addEventListener('pointerdown', unlockHandler);
+    for (const event of activationEvents) window.addEventListener(event, unlockHandler, true);
+}
+
+function resumeAudio() {
+    if (audioContext && (audioContext.state === 'suspended' || audioContext.state === 'interrupted')) {
+        return audioContext.resume();
+    }
+    return Promise.resolve();
 }
 
 export function setSounds(definitions) {
@@ -32,12 +38,13 @@ export function setSounds(definitions) {
 }
 
 export function play(name) {
-    if (audioContext && audioContext.state === 'suspended' && userHasInteracted) {
-        audioContext.resume().then(() => {
-            if (audioContext.state === 'running') {
+    if (audioContext && (audioContext.state === 'suspended' || audioContext.state === 'interrupted') && userHasInteracted) {
+        const context = audioContext;
+        resumeAudio().then(() => {
+            if (audioContext === context && context.state === 'running') {
                 play(name);
             }
-        });
+        }).catch(error => console.error('Could not resume game audio:', error));
         return;
     }
 
@@ -138,10 +145,10 @@ function getNoiseBuffer() {
 
 export function dispose() {
     if (unlockHandler) {
-        window.removeEventListener('keydown', unlockHandler);
-        window.removeEventListener('pointerdown', unlockHandler);
+        for (const event of activationEvents) window.removeEventListener(event, unlockHandler, true);
         unlockHandler = null;
     }
+    userHasInteracted = false;
     if (audioContext) {
         audioContext.close();
         audioContext = null;

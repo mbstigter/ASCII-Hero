@@ -84,6 +84,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     private WorldSelectScreen _worldSelect = null!;
     private string? _savedColorName;
     private string? _savedPresetId;
+    private TouchLayout _touchLayout = TouchLayout.Left;
 
     /// <summary>Unspent time carried between frames by the fixed-timestep physics loop (always less than one fixed step).</summary>
     private double _physicsAccumulatorSeconds;
@@ -221,13 +222,27 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
 
     public async Task StartAsync(string canvasElementId)
     {
+        var globalSettingsContent = await assetFileProvider.TryReadTextAsync($"{AssetPathResolver.GlobalRoot}/Settings.ini");
+        var globalSettings = IniDocument.Parse(globalSettingsContent ?? string.Empty);
+        if (_isStopped)
+        {
+            return;
+        }
+        var soundEnabled = !bool.TryParse(globalSettings.TryGetValue("Sound", "Enabled"), out var parsedSoundEnabled) || parsedSoundEnabled;
+        var masterVolume = IniValueParser.TryParseDouble(globalSettings.TryGetValue("Sound", "MasterVolume"), out var parsedMasterVolume)
+            ? Math.Clamp(parsedMasterVolume, 0.0, 1.0)
+            : 1.0;
+        await soundPlayer.InitializeAsync(soundEnabled ? masterVolume : 0.0);
+        if (_isStopped)
+        {
+            return;
+        }
+
         var worlds = await WorldCatalog.LoadAllAsync(assetFileProvider);
         ApplyInterfaceColors(await InterfaceColors.LoadAsync(assetFileProvider));
         _completionMedalSprite = await new SpriteLoader(assetFileProvider)
             .LoadAsync("CompletionMedal", ["bronze", "silver", "gold"], worldName: null);
 
-        var globalSettingsContent = await assetFileProvider.TryReadTextAsync($"{AssetPathResolver.GlobalRoot}/Settings.ini");
-        var globalSettings = IniDocument.Parse(globalSettingsContent ?? string.Empty);
         var presets = KeyBindingsPreset.Load(globalSettings);
         _input.Preset = presets[0];
         var fontFamily = globalSettings.TryGetValue("Render", "FontFamily") ?? RenderConstants.DefaultFontFamily;
@@ -270,12 +285,6 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
 
         ApplyCellMetrics(cellMetrics, viewportColumns, viewportRows);
 
-        var soundEnabled = !bool.TryParse(globalSettings.TryGetValue("Sound", "Enabled"), out var parsedSoundEnabled) || parsedSoundEnabled;
-        var masterVolume = IniValueParser.TryParseDouble(globalSettings.TryGetValue("Sound", "MasterVolume"), out var parsedMasterVolume)
-            ? Math.Clamp(parsedMasterVolume, 0.0, 1.0)
-            : 1.0;
-        await soundPlayer.InitializeAsync(soundEnabled ? masterVolume : 0.0);
-
         // Register the global sounds for the menu; a world's own library replaces them once loaded.
         var globalSounds = await SoundLibrary.LoadAsync(assetFileProvider, null);
         if (_isStopped)
@@ -316,8 +325,10 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         _input.Preset = worldSelect.SelectedPreset;
         _savedPresetId = saved?.PresetId ?? worldSelect.SelectedPreset.Id;
         _savedColorName = saved?.InterfaceColor ?? _colors.ForegroundName;
+        _touchLayout = saved?.TouchLayout ?? TouchLayout.Left;
         _worldSelect = worldSelect;
         _mode = GameMode.WorldSelecting;
+        await canvasBridge.ConfigureTouchControlsAsync(_input.Preset, _touchLayout);
     }
 
     /// <summary>Stores the interface colors and applies them to the fixed HUD/overlay widgets.</summary>
@@ -402,6 +413,21 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     {
         _easterEggKeys.Remove(code);
         _input.KeyUp(code);
+    }
+
+    [JSInvokable]
+    public async Task ToggleTouchLayout()
+    {
+        if (_isStopped)
+        {
+            return;
+        }
+        _touchLayout = _touchLayout == TouchLayout.Left ? TouchLayout.Right : TouchLayout.Left;
+        await canvasBridge.ConfigureTouchControlsAsync(_input.Preset, _touchLayout);
+        if (!_isStopped)
+        {
+            await SaveProgressAsync();
+        }
     }
 
     [JSInvokable]
@@ -518,6 +544,11 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
         if (_worldSelect.SelectedPresetIndex != previousPresetIndex)
         {
             _savedPresetId = _worldSelect.SelectedPreset.Id;
+            await canvasBridge.ConfigureTouchControlsAsync(_input.Preset, _touchLayout);
+            if (_isStopped)
+            {
+                return;
+            }
         }
         if (_worldSelect.ColorCycleDirection != 0 || _worldSelect.SelectedPresetIndex != previousPresetIndex)
         {
@@ -841,7 +872,7 @@ public class GameLoop(CanvasBridge canvasBridge, IAssetFileProvider assetFilePro
     private Task SaveProgressAsync() => saveStore is null
         ? Task.CompletedTask
         : saveStore.SaveAsync(new GameSaveData(_savedColorName ?? _colors.ForegroundName,
-            _savedPresetId ?? _worldSelect.SelectedPreset.Id, _worldSelect.SnapshotProgress()));
+            _savedPresetId ?? _worldSelect.SelectedPreset.Id, _worldSelect.SnapshotProgress()) { TouchLayout = _touchLayout });
 
     private void OpenEndScreen(GameMode mode)
     {

@@ -39,6 +39,24 @@ public class CanvasBridge(IJSRuntime jsRuntime) : IAsyncDisposable
         return await _module.InvokeAsync<CellMetrics>("initialize", canvasElementId, _dotNetRef, fontFamily, viewportColumns, viewportRows, fontWidthPixels, fontHeightPixels);
     }
 
+    public async Task ConfigureTouchControlsAsync(KeyBindingsPreset preset, TouchLayout layout)
+    {
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("configureTouchControls", new
+            {
+                MoveLeft = preset.MoveLeft.Code,
+                MoveRight = preset.MoveRight.Code,
+                MoveUp = preset.MoveUp.Code,
+                MoveDown = preset.MoveDown.Code,
+                Jump = preset.Jump.Code,
+                Action1 = preset.Action1.Code,
+                Action2 = preset.Action2.Code,
+                GearWheel = preset.GearWheel.Code,
+            }, layout.ToString());
+        }
+    }
+
     public async Task DrawFrameAsync(int width, int height, double cellWidthPixels, double cellHeightPixels, IReadOnlyList<Rendering.Glyph> glyphs, string? backdropColor,
             Rendering.LightingFrame? lighting = null, int? worldGlyphCount = null, Rendering.LightingFrame? interfaceBackdrop = null)
     {
